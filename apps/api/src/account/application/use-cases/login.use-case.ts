@@ -77,6 +77,17 @@ export interface LoginResult {
 }
 
 /**
+ * A fixed, non-secret argon2id hash of a dummy password that is never a real
+ * credential. Verifying against it on the "unknown email" branch pays the
+ * same argon2 cost as the "wrong password" branch, so response latency never
+ * betrays whether an email is registered (anti-timing-enumeration,
+ * InitialPrompt.md §10). Generated with the same default cost parameters as
+ * Argon2PasswordHasher (m=19456, t=2, p=1).
+ */
+const DECOY_PASSWORD_HASH =
+  '$argon2id$v=19$m=19456,t=2,p=1$pNMbhiql4VL5HDBRA2p4Lw$reO3yHDxMqKjRDaE+8cnnsNYJmJMMRvd4CfOexz8A10';
+
+/**
  * Authenticates credentials, enforces brute-force lockout, and issues a
  * fresh access/refresh token pair on success (InitialPrompt.md §6/§10).
  * Unknown email and wrong password both fail with the exact same
@@ -94,6 +105,10 @@ export class LoginUseCase {
     const user = await this.deps.userRepository.findByEmail(input.email);
 
     if (user === null) {
+      // Anti-timing-enumeration (InitialPrompt.md §10): pay the same argon2
+      // verify() cost as a real wrong-password attempt would, so "no such
+      // account" is not measurably faster than "wrong password".
+      await this.deps.passwordHasher.verify(DECOY_PASSWORD_HASH, input.password);
       throw new InvalidCredentialsError();
     }
 
