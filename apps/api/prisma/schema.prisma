@@ -46,6 +46,13 @@ model User {
   /// queries must filter `deletedAt: null`.
   deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
 
+  /// Brute-force lockout bookkeeping (InitialPrompt.md §10). Reset to 0/null
+  /// on a successful login; incremented on a failed attempt, at which point
+  /// `lockedUntil` is (re)set once `failedLoginCount` reaches the configured
+  /// threshold — see account/domain/lockout-policy.ts.
+  failedLoginCount Int       @default(0) @map("failed_login_count")
+  lockedUntil      DateTime? @map("locked_until") @db.Timestamptz(3)
+
   refreshTokens  RefreshToken[]
   trackedItems   TrackedItem[]
   episodeWatches EpisodeWatch[]
