@@ -1,16 +1,15 @@
+import type { RefreshTokenRecord as FullRefreshTokenRecord } from './refresh-token.record.js';
+
 /**
  * Pure decision logic for refresh-token rotation/reuse-detection (no I/O).
  * The application layer loads the record by tokenHash and acts on the
  * returned decision (InitialPrompt.md §10 "rotation des refresh tokens").
+ *
+ * This policy never needs `userId`, so it derives its own working type from
+ * the canonical `RefreshTokenRecord` (single source of truth in
+ * refresh-token.record.ts) rather than redeclaring the shared fields.
  */
-export interface RefreshTokenRecord {
-  id: string;
-  familyId: string;
-  tokenHash: string;
-  expiresAt: Date;
-  revokedAt: Date | null;
-  replacedByTokenId: string | null;
-}
+export type RefreshTokenRecord = Omit<FullRefreshTokenRecord, 'userId'>;
 
 export type RefreshTokenRotationDecision =
   | { outcome: 'rotate'; token: RefreshTokenRecord }

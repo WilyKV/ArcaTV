@@ -1,15 +1,6 @@
 import { RefreshTokenInvalidError, RefreshTokenReusedError } from '../../domain/errors.js';
+import type { RefreshTokenRecord } from '../../domain/refresh-token.record.js';
 import { RefreshTokenRotationPolicy } from '../../domain/refresh-token-rotation-policy.js';
-
-export interface RefreshTokenRecord {
-  id: string;
-  userId: string;
-  familyId: string;
-  tokenHash: string;
-  expiresAt: Date;
-  revokedAt: Date | null;
-  replacedByTokenId: string | null;
-}
 
 export interface RefreshTokenRepositoryPort {
   findByTokenHash(hash: string): Promise<RefreshTokenRecord | null>;

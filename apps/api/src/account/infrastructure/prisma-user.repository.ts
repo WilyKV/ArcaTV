@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { EmailAlreadyExistsError } from '../domain/errors.js';
+import type { PublicUser } from '../domain/public-user.js';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
 
 export interface PrismaUserRepositoryLockoutConfig {
@@ -15,13 +16,6 @@ export interface UserAccountRecord {
   passwordHash: string;
   failedAttempts: number;
   lockedUntil: Date | null;
-}
-
-export interface PublicUser {
-  id: string;
-  email: string;
-  displayName: string;
-  createdAt: string;
 }
 
 function isUniqueConstraintViolation(error: unknown): boolean {

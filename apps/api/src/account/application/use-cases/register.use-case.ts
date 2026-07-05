@@ -1,11 +1,5 @@
 import { EmailAlreadyExistsError } from '../../domain/errors.js';
-
-export interface PublicUser {
-  id: string;
-  email: string;
-  displayName: string;
-  createdAt: string;
-}
+import type { PublicUser } from '../../domain/public-user.js';
 
 export interface RegisterUserRepositoryPort {
   findByEmail(email: string): Promise<{ id: string } | null>;

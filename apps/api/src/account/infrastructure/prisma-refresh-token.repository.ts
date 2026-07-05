@@ -1,17 +1,8 @@
 import { Injectable } from '@nestjs/common';
 
 import { RefreshTokenReusedError } from '../domain/errors.js';
+import type { RefreshTokenRecord } from '../domain/refresh-token.record.js';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
-
-export interface RefreshTokenRecord {
-  id: string;
-  userId: string;
-  familyId: string;
-  tokenHash: string;
-  expiresAt: Date;
-  revokedAt: Date | null;
-  replacedByTokenId: string | null;
-}
 
 /**
  * Prisma-backed implementation of the refresh-token repository ports used by
