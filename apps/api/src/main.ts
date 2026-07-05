@@ -3,11 +3,11 @@ import 'reflect-metadata';
 import { VersioningType } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { ZodValidationPipe } from 'nestjs-zod';
 
 import { AppModule } from './app.module.js';
+import { configureSecurityHeaders } from './common/security/security-headers.js';
 import { ProblemDetailsFilter } from './common/filters/problem-details.filter.js';
 
 async function bootstrap(): Promise<void> {
@@ -15,24 +15,7 @@ async function bootstrap(): Promise<void> {
 
   app.useLogger(app.get(Logger));
 
-  app.use(
-    helmet({
-      contentSecurityPolicy: {
-        directives: {
-          defaultSrc: ["'self'"],
-          scriptSrc: ["'self'"],
-          styleSrc: ["'self'"],
-          imgSrc: ["'self'", 'data:', 'https://image.tmdb.org'],
-          connectSrc: ["'self'"],
-          objectSrc: ["'none'"],
-          frameAncestors: ["'none'"],
-          baseUri: ["'self'"],
-        },
-      },
-      referrerPolicy: { policy: 'no-referrer' },
-      crossOriginResourcePolicy: { policy: 'same-site' },
-    }),
-  );
+  configureSecurityHeaders(app);
 
   app.enableCors({
     origin: (process.env['CORS_ORIGIN'] ?? 'http://localhost:5180').split(','),
