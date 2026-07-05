@@ -1,0 +1,15 @@
+{
+  "app": {
+    "name": "Bingelog"
+  },
+  "home": {
+    "title": "Welcome to Bingelog",
+    "subtitle": "Your show and movie library, coming soon.",
+    "status": "API status"
+  },
+  "health": {
+    "loading": "Checking API connection…",
+    "ok": "API is healthy",
+    "error": "API unavailable"
+  }
+}

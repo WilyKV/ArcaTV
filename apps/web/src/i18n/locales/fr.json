@@ -1,0 +1,15 @@
+{
+  "app": {
+    "name": "Bingelog"
+  },
+  "home": {
+    "title": "Bienvenue sur Bingelog",
+    "subtitle": "Votre bibliothèque de séries et de films, bientôt ici.",
+    "status": "Statut de l'API"
+  },
+  "health": {
+    "loading": "Vérification de la connexion à l'API…",
+    "ok": "API opérationnelle",
+    "error": "API indisponible"
+  }
+}
