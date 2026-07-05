@@ -24,9 +24,12 @@ import { LogoutUseCase } from './logout.use-case.js';
 function createDeps(stored: { id: string; revokedAt: Date | null } | null) {
   const refreshTokenRepository = {
     findByTokenHash: jest.fn(
-      async (_hash: string): Promise<{ id: string; revokedAt: Date | null } | null> => stored,
+      (_hash: string): Promise<{ id: string; revokedAt: Date | null } | null> =>
+        Promise.resolve(stored),
     ),
-    revoke: jest.fn(async (_id: string, _patch?: { replacedByTokenId?: string }) => undefined),
+    revoke: jest.fn(
+      (_id: string, _patch?: { replacedByTokenId?: string }) => Promise.resolve(undefined),
+    ),
   };
   const refreshTokenHasher = { hash: jest.fn((token: string): string => `hash(${token})`) };
 

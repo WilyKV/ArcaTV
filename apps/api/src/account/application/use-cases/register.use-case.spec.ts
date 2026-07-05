@@ -37,26 +37,31 @@ interface PublicUser {
 
 function createUserRepositoryMock() {
   return {
-    findByEmail: jest.fn(async (_email: string): Promise<{ id: string } | null> => null),
+    findByEmail: jest.fn(
+      (_email: string): Promise<{ id: string } | null> => Promise.resolve(null),
+    ),
     create: jest.fn(
-      async (input: {
+      (input: {
         email: string;
         passwordHash: string;
         displayName: string;
-      }): Promise<PublicUser> => ({
-        id: 'user-1',
-        email: input.email,
-        displayName: input.displayName,
-        createdAt: '2026-07-05T12:00:00.000Z',
-      }),
+      }): Promise<PublicUser> =>
+        Promise.resolve({
+          id: 'user-1',
+          email: input.email,
+          displayName: input.displayName,
+          createdAt: '2026-07-05T12:00:00.000Z',
+        }),
     ),
   };
 }
 
 function createPasswordHasherMock() {
   return {
-    hash: jest.fn(async (plain: string): Promise<string> => `hashed(${plain})`),
-    verify: jest.fn(async (_hash: string, _plain: string): Promise<boolean> => true),
+    hash: jest.fn((plain: string): Promise<string> => Promise.resolve(`hashed(${plain})`)),
+    verify: jest.fn(
+      (_hash: string, _plain: string): Promise<boolean> => Promise.resolve(true),
+    ),
   };
 }
 
