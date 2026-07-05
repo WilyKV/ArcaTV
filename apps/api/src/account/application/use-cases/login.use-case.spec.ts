@@ -120,6 +120,11 @@ function createDeps(user: UserAccountRecord | null) {
     })),
   };
   const clock = { now: jest.fn((): Date => NOW) };
+  // Injected (InitialPrompt.md §7 coherence): LoginUseCase no longer calls
+  // node:crypto's randomUUID() inline, it asks this port instead — same
+  // shape as `clock` being injected instead of `new Date()` being called
+  // inline.
+  const idGenerator = { generate: jest.fn((): string => 'generated-family-id') };
 
   return {
     userRepository,
@@ -128,6 +133,7 @@ function createDeps(user: UserAccountRecord | null) {
     refreshTokenRepository,
     tokenService,
     clock,
+    idGenerator,
   };
 }
 

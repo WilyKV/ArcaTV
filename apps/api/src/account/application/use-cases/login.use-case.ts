@@ -1,7 +1,6 @@
-import { randomUUID } from 'node:crypto';
-
 import { AccountLockedError, InvalidCredentialsError } from '../../domain/errors.js';
 import { LockoutPolicy, type LockoutPolicyConfig, type LockoutState } from '../../domain/lockout-policy.js';
+import type { IdGeneratorPort as LoginIdGeneratorPort } from '../ports/id-generator.port.js';
 import type { RefreshTokenHasherPort as LoginRefreshTokenHasherPort } from '../ports/refresh-token-hasher.port.js';
 
 export interface LoginUserAccountRecord {
@@ -59,6 +58,7 @@ export interface LoginUseCaseDeps {
   refreshTokenRepository: LoginRefreshTokenRepositoryPort;
   tokenService: LoginTokenServicePort;
   clock: LoginClockPort;
+  idGenerator: LoginIdGeneratorPort;
   lockout: LockoutPolicyConfig;
 }
 
@@ -135,7 +135,7 @@ export class LoginUseCase {
 
     await this.deps.refreshTokenRepository.create({
       userId,
-      familyId: randomUUID(),
+      familyId: this.deps.idGenerator.generate(),
       tokenHash,
       expiresAt,
     });

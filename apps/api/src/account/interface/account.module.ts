@@ -11,6 +11,7 @@ import { RefreshUseCase } from '../application/use-cases/refresh.use-case.js';
 import { RegisterUseCase } from '../application/use-cases/register.use-case.js';
 import { Argon2PasswordHasher } from '../infrastructure/argon2-password-hasher.js';
 import { JwtTokenService } from '../infrastructure/jwt-token.service.js';
+import { NodeCryptoIdGenerator } from '../infrastructure/node-crypto-id-generator.js';
 import { PrismaRefreshTokenRepository } from '../infrastructure/prisma-refresh-token.repository.js';
 import { PrismaUserRepository } from '../infrastructure/prisma-user.repository.js';
 import { Sha256RefreshTokenHasher } from '../infrastructure/sha256-refresh-token-hasher.js';
@@ -56,6 +57,10 @@ const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
       provide: Sha256RefreshTokenHasher,
       useFactory: (): Sha256RefreshTokenHasher => new Sha256RefreshTokenHasher(),
     },
+    {
+      provide: NodeCryptoIdGenerator,
+      useFactory: (): NodeCryptoIdGenerator => new NodeCryptoIdGenerator(),
+    },
     // Plain JwtService instance (no JwtModule registration): the secret is
     // resolved lazily per-sign-call (see JwtTokenService) instead of at
     // module bootstrap, so a missing JWT_ACCESS_SECRET only breaks actually
@@ -88,6 +93,7 @@ const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
         PrismaRefreshTokenRepository,
         JwtTokenService,
         SystemClock,
+        NodeCryptoIdGenerator,
       ],
       useFactory: (
         userRepository: PrismaUserRepository,
@@ -96,6 +102,7 @@ const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
         refreshTokenRepository: PrismaRefreshTokenRepository,
         tokenService: JwtTokenService,
         clock: SystemClock,
+        idGenerator: NodeCryptoIdGenerator,
       ): LoginUseCase =>
         new LoginUseCase({
           userRepository,
@@ -104,6 +111,7 @@ const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
           refreshTokenRepository,
           tokenService,
           clock,
+          idGenerator,
           lockout: { maxFailedAttempts: MAX_FAILED_ATTEMPTS, lockoutDurationMs: LOCKOUT_DURATION_MS },
         }),
     },
