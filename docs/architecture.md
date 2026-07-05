@@ -91,18 +91,31 @@ num_nonnulls(...) = 1`. Prisma n'a pas de support déclaratif pour les contraint
 - Idempotency-Key sur les opérations sensibles (import, mutations en lot) : prévu
   pour M1, pas encore implémenté (aucune route sensible n'existe encore).
 
-## 6. Sécurité (posture M0)
+## 6. Sécurité
 
-- En-têtes de sécurité via Helmet : CSP stricte, HSTS, `X-Content-Type-Options`,
+### Posture M0 (établie)
+
+- **En-têtes de sécurité** via Helmet : CSP stricte, HSTS, `X-Content-Type-Options`,
   `Referrer-Policy`, etc.
-- CORS explicitement restreint à l'origine du front (`CORS_ORIGIN`).
-- Secrets uniquement via variables d'environnement (`.env`, git-ignoré) ; hook
+- **CORS** explicitement restreint à l'origine du front (`CORS_ORIGIN`, `credentials: true`).
+- **Secrets** uniquement via variables d'environnement (`.env`, git-ignoré) ; hook
   pre-commit **gitleaks** actif dès le tout premier commit du dépôt.
-- Logs structurés JSON (pino / `nestjs-pino`), sans secrets ni données personnelles.
-- Ce qui **n'est pas encore fait** (volontairement hors périmètre M0) : auth
-  applicative (JWT + rotation, argon2id), rate limiting, anti-CSRF, chiffrement au
-  repos des données sensibles. Voir `InitialPrompt.md` §10 pour le détail attendu ;
-  ces éléments arrivent avec le module `account/auth`.
+- **Logs structurés JSON** (pino / `nestjs-pino`), sans secrets ni données personnelles.
+- **Authentification applicative** (email/password, JWT courte durée + refresh tokens
+  en rotation, argon2id) — voir `docs/adr/0005-strategie-auth-csrf.md`.
+- **Anti-CSRF** : SameSite=Lax + endpoints POST-only + access tokens en JSON
+  (défense ASVS L2) — voir `docs/adr/0005-strategie-auth-csrf.md`.
+- **Gestion RGPD** : soft-delete avec anonymisation d'email, droit à l'oubli
+  — voir `docs/adr/0006-soft-delete-email-rgpd.md`.
+
+### En cours d'ajout (durcissements)
+
+- **Rate limiting** : protection contre les attaques par force brute sur les routes
+  sensibles (`/auth/login`, `/auth/register`). À venir.
+- **Permissions-Policy** : directive HTTP pour déclarer les permissions du navigateur
+  (caméra, micro, localisation, etc.). À venir.
+- **Chiffrement au repos** : données sensibles chiffrées en base. Hors périmètre M0,
+  évaluation préalable requise (impact sur les requêtes, clés de chiffrement).
 
 ## 7. Choix de stack — justification résumée
 
@@ -114,11 +127,29 @@ num_nonnulls(...) = 1`. Prisma n'a pas de support déclaratif pour les contraint
 | React 19 + Vite + TanStack   | Écosystème mature, typé bout-en-bout avec `packages/shared`, PWA de premier ordre via `vite-plugin-pwa`.   |
 | AGPL-3.0 + nom « Bingelog »  | Voir `docs/adr/0003-licence-et-nom.md`.                                                                    |
 | Clever Cloud                 | Voir `docs/adr/0004-deploiement-clever-cloud.md`.                                                          |
+| Shared Kernel (`@bingelog/shared`) | Source de vérité unique pour les enums métier, DTOs, schémas Zod. Voir `docs/adr/0007-shared-kernel.md`. |
+
+### Pattern : monolithe modulaire Prisma
+
+Le schéma Prisma (`apps/api/prisma/schema.prisma`) est **unique et partagé** par tous
+les modules (contextes métier). Il n'y a pas de schéma par module. Cette approche
+accepte un couplage léger au niveau données, tout en maintenant une séparation stricte
+au niveau code (chaque module NestJS gère ses propres entités, repositories, use-cases).
+
+**Justification** : Pour un petit monorepo (3-4 contextes), un seul schéma permet :
+- Une source de vérité unique pour la structure de données
+- Des migrations versionnées et coordonnées
+- Une maintenabilité simplifiée
+
+À mesure que le projet grandit (M4+), cette approche sera réévaluée ; une séparation
+par schéma partiel (ex. `account` + `content`) sera possible si des équipes indépendantes
+requièrent une autonomie de déploiement.
 
 ## 8. Ce qui reste à faire après M0
 
-- Auth applicative (JWT courte durée + refresh en rotation, argon2id, cookies
-  httpOnly/Secure/SameSite) — en TDD, prochaine étape immédiate.
-- M1 — import GDPR fiable : en attente de l'export réel à inspecter (voir
+- **Durcissements sécurité** : rate limiting, Permissions-Policy. Voir §6 ci-dessus.
+- **Suppression RGPD** : anonymisation d'email à l'effacement de compte (fin de
+  l'implémentation du soft-delete). Voir `docs/adr/0006-soft-delete-email-rgpd.md`.
+- **M1** — Import GDPR fiable : en attente de l'export réel à inspecter (voir
   `docs/import-schema.md`).
-- M2 à M6 : voir `InitialPrompt.md` §16.
+- **M2 à M6** : voir `InitialPrompt.md` §16.
