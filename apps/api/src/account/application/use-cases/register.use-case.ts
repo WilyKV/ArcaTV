@@ -10,9 +10,13 @@ export interface RegisterUserRepositoryPort {
   }): Promise<PublicUser>;
 }
 
+// ISP (InitialPrompt.md §7): RegisterUseCase only ever calls `hash`, never
+// `verify` — the port is scoped to exactly what this use-case needs, rather
+// than the full password-hasher surface (Argon2PasswordHasher still
+// satisfies this structurally, it just also happens to expose `verify` for
+// LoginUseCase's port).
 export interface RegisterPasswordHasherPort {
   hash(plain: string): Promise<string>;
-  verify(hash: string, plain: string): Promise<boolean>;
 }
 
 export interface RegisterUseCaseDeps {
