@@ -1,0 +1,264 @@
+import { describe, expect, it, jest } from '@jest/globals';
+
+import { AccountLockedError, InvalidCredentialsError } from '../../domain/errors.js';
+import { LoginUseCase } from './login.use-case.js';
+
+/**
+ * Pure use-case unit test with mocked ports (InitialPrompt.md §10:
+ * verrouillage après échecs + anti-énumération). Documents the expected
+ * contract for the (not-yet-written) production code:
+ *
+ *   interface UserAccountRecord {
+ *     id: string; email: string; passwordHash: string;
+ *     failedAttempts: number; lockedUntil: Date | null;
+ *   }
+ *   interface UserRepositoryPort {
+ *     findByEmail(email: string): Promise<UserAccountRecord | null>;
+ *     updateLockoutState(userId: string, state: { failedAttempts: number; lockedUntil: Date | null }): Promise<void>;
+ *   }
+ *   interface PasswordHasherPort { verify(hash: string, plain: string): Promise<boolean> }
+ *   interface RefreshTokenHasherPort { hash(token: string): string }
+ *   interface RefreshTokenRepositoryPort {
+ *     create(input: { userId: string; familyId: string; tokenHash: string; expiresAt: Date }): Promise<{ id: string }>;
+ *   }
+ *   interface TokenServicePort {
+ *     signAccessToken(userId: string): { token: string; expiresIn: number };
+ *     generateRefreshToken(): { token: string; expiresAt: Date };
+ *   }
+ *   interface ClockPort { now(): Date }
+ *
+ *   class LoginUseCase {
+ *     constructor(deps: {
+ *       userRepository: UserRepositoryPort;
+ *       passwordHasher: PasswordHasherPort;
+ *       refreshTokenHasher: RefreshTokenHasherPort;
+ *       refreshTokenRepository: RefreshTokenRepositoryPort;
+ *       tokenService: TokenServicePort;
+ *       clock: ClockPort;
+ *       lockout: { maxFailedAttempts: number; lockoutDurationMs: number };
+ *     });
+ *     execute(input: { email: string; password: string }): Promise<{
+ *       accessToken: string; expiresIn: number; refreshToken: string;
+ *     }>;
+ *   }
+ */
+
+const NOW = new Date('2026-07-05T12:00:00.000Z');
+
+interface UserAccountRecord {
+  id: string;
+  email: string;
+  passwordHash: string;
+  failedAttempts: number;
+  lockedUntil: Date | null;
+}
+
+function buildUser(overrides: Partial<UserAccountRecord> = {}): UserAccountRecord {
+  return {
+    id: 'user-1',
+    email: 'jane@bingelog.test',
+    passwordHash: 'hashed-password',
+    failedAttempts: 0,
+    lockedUntil: null,
+    ...overrides,
+  };
+}
+
+function createDeps(user: UserAccountRecord | null) {
+  const userRepository = {
+    findByEmail: jest.fn(async (_email: string): Promise<UserAccountRecord | null> => user),
+    updateLockoutState: jest.fn(
+      async (_userId: string, _state: { failedAttempts: number; lockedUntil: Date | null }) =>
+        undefined,
+    ),
+  };
+  const passwordHasher = {
+    verify: jest.fn(async (_hash: string, _plain: string): Promise<boolean> => true),
+  };
+  const refreshTokenHasher = { hash: jest.fn((token: string): string => `hash(${token})`) };
+  const refreshTokenRepository = {
+    create: jest.fn(
+      async (_input: {
+        userId: string;
+        familyId: string;
+        tokenHash: string;
+        expiresAt: Date;
+      }): Promise<{ id: string }> => ({ id: 'refresh-record-1' }),
+    ),
+  };
+  const tokenService = {
+    signAccessToken: jest.fn((_userId: string) => ({ token: 'access-token', expiresIn: 900 })),
+    generateRefreshToken: jest.fn(() => ({
+      token: 'raw-refresh-token',
+      expiresAt: new Date(NOW.getTime() + 30 * 24 * 60 * 60 * 1000),
+    })),
+  };
+  const clock = { now: jest.fn((): Date => NOW) };
+
+  return {
+    userRepository,
+    passwordHasher,
+    refreshTokenHasher,
+    refreshTokenRepository,
+    tokenService,
+    clock,
+  };
+}
+
+function createUseCase(deps: ReturnType<typeof createDeps>) {
+  return new LoginUseCase({
+    ...deps,
+    lockout: { maxFailedAttempts: 5, lockoutDurationMs: 15 * 60 * 1000 },
+  });
+}
+
+describe('LoginUseCase', () => {
+  it('issues an access token and a refresh token for valid credentials', async () => {
+    const deps = createDeps(buildUser());
+    const useCase = createUseCase(deps);
+
+    const result = await useCase.execute({
+      email: 'jane@bingelog.test',
+      password: 'correct-password',
+    });
+
+    expect(deps.passwordHasher.verify).toHaveBeenCalledWith('hashed-password', 'correct-password');
+    expect(result.accessToken).toBe('access-token');
+    expect(result.expiresIn).toBe(900);
+    expect(result.refreshToken).toBe('raw-refresh-token');
+  });
+
+  it('stores only the HASH of the refresh token, never the raw value', async () => {
+    const deps = createDeps(buildUser());
+    const useCase = createUseCase(deps);
+
+    await useCase.execute({ email: 'jane@bingelog.test', password: 'correct-password' });
+
+    expect(deps.refreshTokenRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ tokenHash: 'hash(raw-refresh-token)' }),
+    );
+    const [[createArg]] = deps.refreshTokenRepository.create.mock.calls;
+    expect(createArg?.tokenHash).not.toBe('raw-refresh-token');
+  });
+
+  it('assigns a fresh, non-empty familyId to the refresh token issued at login', async () => {
+    const deps = createDeps(buildUser());
+    const useCase = createUseCase(deps);
+
+    await useCase.execute({ email: 'jane@bingelog.test', password: 'correct-password' });
+
+    const [[createArg]] = deps.refreshTokenRepository.create.mock.calls;
+    expect(typeof createArg?.familyId).toBe('string');
+    expect(createArg?.familyId.length).toBeGreaterThan(0);
+  });
+
+  it('resets the failed-attempt counter on a successful login', async () => {
+    const deps = createDeps(buildUser({ failedAttempts: 3 }));
+    const useCase = createUseCase(deps);
+
+    await useCase.execute({ email: 'jane@bingelog.test', password: 'correct-password' });
+
+    expect(deps.userRepository.updateLockoutState).toHaveBeenCalledWith('user-1', {
+      failedAttempts: 0,
+      lockedUntil: null,
+    });
+  });
+
+  it('rejects an unknown email with InvalidCredentialsError', async () => {
+    const deps = createDeps(null);
+    const useCase = createUseCase(deps);
+
+    await expect(
+      useCase.execute({ email: 'ghost@bingelog.test', password: 'whatever' }),
+    ).rejects.toBeInstanceOf(InvalidCredentialsError);
+  });
+
+  it('rejects a wrong password with InvalidCredentialsError', async () => {
+    const deps = createDeps(buildUser());
+    deps.passwordHasher.verify.mockResolvedValue(false);
+    const useCase = createUseCase(deps);
+
+    await expect(
+      useCase.execute({ email: 'jane@bingelog.test', password: 'wrong-password' }),
+    ).rejects.toBeInstanceOf(InvalidCredentialsError);
+  });
+
+  it('throws the exact same error for an unknown email and for a wrong password (anti-enumeration)', async () => {
+    const unknownEmailDeps = createDeps(null);
+    const wrongPasswordDeps = createDeps(buildUser());
+    wrongPasswordDeps.passwordHasher.verify.mockResolvedValue(false);
+
+    const [unknownEmailError, wrongPasswordError] = await Promise.all([
+      createUseCase(unknownEmailDeps)
+        .execute({ email: 'ghost@bingelog.test', password: 'whatever' })
+        .catch((error: unknown) => error),
+      createUseCase(wrongPasswordDeps)
+        .execute({ email: 'jane@bingelog.test', password: 'wrong-password' })
+        .catch((error: unknown) => error),
+    ]);
+
+    expect(unknownEmailError).toBeInstanceOf(InvalidCredentialsError);
+    expect(wrongPasswordError).toBeInstanceOf(InvalidCredentialsError);
+    expect((unknownEmailError as InvalidCredentialsError).message).toBe(
+      (wrongPasswordError as InvalidCredentialsError).message,
+    );
+  });
+
+  it('increments failedAttempts on a wrong password without locking below the threshold', async () => {
+    const deps = createDeps(buildUser({ failedAttempts: 2 }));
+    deps.passwordHasher.verify.mockResolvedValue(false);
+    const useCase = createUseCase(deps);
+
+    await expect(
+      useCase.execute({ email: 'jane@bingelog.test', password: 'wrong-password' }),
+    ).rejects.toBeInstanceOf(InvalidCredentialsError);
+
+    expect(deps.userRepository.updateLockoutState).toHaveBeenCalledWith('user-1', {
+      failedAttempts: 3,
+      lockedUntil: null,
+    });
+  });
+
+  it('locks the account once the max failed attempts is reached', async () => {
+    const deps = createDeps(buildUser({ failedAttempts: 4 }));
+    deps.passwordHasher.verify.mockResolvedValue(false);
+    const useCase = createUseCase(deps);
+
+    await expect(
+      useCase.execute({ email: 'jane@bingelog.test', password: 'wrong-password' }),
+    ).rejects.toBeInstanceOf(InvalidCredentialsError);
+
+    expect(deps.userRepository.updateLockoutState).toHaveBeenCalledWith('user-1', {
+      failedAttempts: 5,
+      lockedUntil: new Date(NOW.getTime() + 15 * 60 * 1000),
+    });
+  });
+
+  it('rejects with AccountLockedError, without even checking the password, while locked', async () => {
+    const deps = createDeps(
+      buildUser({ failedAttempts: 5, lockedUntil: new Date(NOW.getTime() + 60_000) }),
+    );
+    const useCase = createUseCase(deps);
+
+    await expect(
+      useCase.execute({ email: 'jane@bingelog.test', password: 'correct-password' }),
+    ).rejects.toBeInstanceOf(AccountLockedError);
+
+    expect(deps.passwordHasher.verify).not.toHaveBeenCalled();
+  });
+
+  it('allows a login attempt again once the lock window has elapsed', async () => {
+    const deps = createDeps(
+      buildUser({ failedAttempts: 5, lockedUntil: new Date(NOW.getTime() - 1) }),
+    );
+    const useCase = createUseCase(deps);
+
+    const result = await useCase.execute({
+      email: 'jane@bingelog.test',
+      password: 'correct-password',
+    });
+
+    expect(result.accessToken).toBe('access-token');
+    expect(deps.passwordHasher.verify).toHaveBeenCalled();
+  });
+});
