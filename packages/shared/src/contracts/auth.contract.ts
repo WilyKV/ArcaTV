@@ -1,0 +1,99 @@
+import { z } from 'zod';
+
+/**
+ * Contracts for the `account` (auth) module: register/login/refresh request
+ * and response bodies (InitialPrompt.md §6 "Auth", §9 "Conception de
+ * l'API"). Kept in packages/shared so apps/web validates forms against the
+ * exact same rules the API enforces — one source of truth.
+ *
+ * Password policy note: InitialPrompt.md does not pin down an exact
+ * length/complexity policy, only "argon2id" hashing and ASVS L2 posture
+ * (§10). The policy below (12-128 chars, all four character classes) is a
+ * documented default consistent with ASVS L2 password requirements — treat
+ * it as a decision the product owner can tighten/loosen, not an immutable
+ * spec.
+ */
+export const MIN_PASSWORD_LENGTH = 12;
+export const MAX_PASSWORD_LENGTH = 128;
+
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(3)
+  .max(254)
+  .email('Must be a valid email address.');
+
+export const passwordSchema = z
+  .string()
+  .min(MIN_PASSWORD_LENGTH, `Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`)
+  .max(MAX_PASSWORD_LENGTH, `Password must be at most ${MAX_PASSWORD_LENGTH} characters long.`)
+  .regex(/[a-z]/, 'Password must contain at least one lowercase letter.')
+  .regex(/[A-Z]/, 'Password must contain at least one uppercase letter.')
+  .regex(/[0-9]/, 'Password must contain at least one digit.')
+  .regex(/[^a-zA-Z0-9]/, 'Password must contain at least one special character.');
+
+export const displayNameSchema = z
+  .string()
+  .trim()
+  .min(2, 'Display name must be at least 2 characters long.')
+  .max(50, 'Display name must be at most 50 characters long.');
+
+export const registerRequestSchema = z
+  .object({
+    email: emailSchema,
+    password: passwordSchema,
+    displayName: displayNameSchema,
+  })
+  .strict();
+
+export type RegisterRequest = z.infer<typeof registerRequestSchema>;
+
+/**
+ * What the API returns for a newly created account. Deliberately `.strict()`
+ * so this schema doubles as a regression guard: if a future change ever
+ * spreads the raw Prisma `User` row into the response, an accidental
+ * `passwordHash` (or `password`) field fails validation instead of leaking
+ * silently (InitialPrompt.md §10).
+ */
+export const registerResponseSchema = z
+  .object({
+    id: z.string().uuid(),
+    email: emailSchema,
+    displayName: displayNameSchema,
+    createdAt: z.string().datetime(),
+  })
+  .strict();
+
+export type RegisterResponse = z.infer<typeof registerResponseSchema>;
+
+export const loginRequestSchema = z
+  .object({
+    email: emailSchema,
+    // Deliberately *not* reusing passwordSchema: login must accept whatever
+    // password an existing account was created with — the strength policy
+    // only gates *new* passwords at registration time. Tightening the
+    // policy later must never lock out existing users at login.
+    password: z.string().min(1, 'Password is required.'),
+  })
+  .strict();
+
+export type LoginRequest = z.infer<typeof loginRequestSchema>;
+
+/**
+ * Shared response shape for both POST /auth/login and POST /auth/refresh.
+ * The refresh token itself never appears here — it only ever travels as an
+ * httpOnly/Secure/SameSite cookie (InitialPrompt.md §6/§10). `.strict()`
+ * turns that omission into a regression-tested contract instead of a mere
+ * convention: a server accidentally adding `refreshToken` to the body would
+ * fail this schema.
+ */
+export const accessTokenResponseSchema = z
+  .object({
+    accessToken: z.string().min(1),
+    tokenType: z.literal('Bearer'),
+    expiresIn: z.number().int().positive(),
+  })
+  .strict();
+
+export type AccessTokenResponse = z.infer<typeof accessTokenResponseSchema>;
