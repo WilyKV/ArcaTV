@@ -1,5 +1,16 @@
-import { Body, Controller, HttpCode, HttpStatus, Post, Req, Res, UseFilters } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Req,
+  Res,
+  UseFilters,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import {
   accessTokenResponseSchema,
   registerResponseSchema,
@@ -31,14 +42,21 @@ export class AccountController {
     private readonly logoutUseCase: LogoutUseCase,
   ) {}
 
+  // InitialPrompt.md §10 rate limiting: max 15 req/60s/IP. Overrides the
+  // module's 'default' throttler (set at the login threshold) downward.
   @Post('register')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
   async register(@Body() body: RegisterRequestDto): Promise<RegisterResponse> {
     const user = await this.registerUseCase.execute(body);
     return registerResponseSchema.parse(user);
   }
 
+  // InitialPrompt.md §10 rate limiting: max 20 req/60s/IP (the module's
+  // 'default' throttler threshold).
   @Post('login')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
   async login(
     @Body() body: LoginRequestDto,
     @Res({ passthrough: true }) response: Response,

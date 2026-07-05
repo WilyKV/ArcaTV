@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { ThrottlerModule } from '@nestjs/throttler';
 
 import { PrismaModule } from '../../common/prisma/prisma.module.js';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
@@ -25,7 +26,18 @@ const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 @Module({
-  imports: [PrismaModule],
+  imports: [
+    PrismaModule,
+    // Per-IP throttling dedicated to /auth/* (InitialPrompt.md §10). A single
+    // 'default' named throttler set at the LOGIN threshold, only applied to
+    // handlers explicitly guarded with `@UseGuards(ThrottlerGuard)` (i.e.
+    // login/register) — other routes (health, refresh, logout) are unaffected
+    // since the guard never runs for them. The register route overrides this
+    // default's limit downward via `@Throttle` (see account.controller.ts).
+    // Thresholds sit above the cumulative call counts the existing
+    // account.integration-spec.ts suite makes against one app instance.
+    ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 20 }]),
+  ],
   controllers: [AccountController],
   providers: [
     {
