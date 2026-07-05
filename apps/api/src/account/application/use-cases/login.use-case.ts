@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { AccountLockedError, InvalidCredentialsError } from '../../domain/errors.js';
 import { LockoutPolicy, type LockoutPolicyConfig, type LockoutState } from '../../domain/lockout-policy.js';
+import type { RefreshTokenHasherPort as LoginRefreshTokenHasherPort } from '../ports/refresh-token-hasher.port.js';
 
 export interface LoginUserAccountRecord {
   id: string;
@@ -31,10 +32,6 @@ export interface LoginUserRepositoryPort {
 
 export interface LoginPasswordHasherPort {
   verify(hash: string, plain: string): Promise<boolean>;
-}
-
-export interface LoginRefreshTokenHasherPort {
-  hash(token: string): string;
 }
 
 export interface LoginRefreshTokenRepositoryPort {

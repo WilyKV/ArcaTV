@@ -1,10 +1,8 @@
+import type { RefreshTokenHasherPort as LogoutRefreshTokenHasherPort } from '../ports/refresh-token-hasher.port.js';
+
 export interface LogoutRefreshTokenRepositoryPort {
   findByTokenHash(hash: string): Promise<{ id: string; revokedAt: Date | null } | null>;
   revoke(id: string, patch?: { replacedByTokenId?: string }): Promise<void>;
-}
-
-export interface LogoutRefreshTokenHasherPort {
-  hash(token: string): string;
 }
 
 export interface LogoutUseCaseDeps {

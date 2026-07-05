@@ -1,6 +1,7 @@
 import { RefreshTokenInvalidError, RefreshTokenReusedError } from '../../domain/errors.js';
 import type { RefreshTokenRecord } from '../../domain/refresh-token.record.js';
 import { RefreshTokenRotationPolicy } from '../../domain/refresh-token-rotation-policy.js';
+import type { RefreshTokenHasherPort } from '../ports/refresh-token-hasher.port.js';
 
 export interface RefreshTokenRepositoryPort {
   findByTokenHash(hash: string): Promise<RefreshTokenRecord | null>;
@@ -19,10 +20,6 @@ export interface RefreshTokenRepositoryPort {
     expiresAt: Date;
   }): Promise<{ id: string }>;
   revokeFamily(familyId: string): Promise<void>;
-}
-
-export interface RefreshTokenHasherPort {
-  hash(token: string): string;
 }
 
 export interface RefreshTokenServicePort {
