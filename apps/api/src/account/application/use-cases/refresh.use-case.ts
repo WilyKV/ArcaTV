@@ -13,13 +13,20 @@ export interface RefreshTokenRecord {
 
 export interface RefreshTokenRepositoryPort {
   findByTokenHash(hash: string): Promise<RefreshTokenRecord | null>;
-  create(input: {
+  /**
+   * Atomically inserts the rotated child token and revokes the stale parent
+   * in a single DB transaction, guarded by `WHERE id = staleTokenId AND
+   * revokedAt IS NULL`. Must reject (propagating reuse detection) instead of
+   * succeeding when a concurrent request has already rotated the same stale
+   * token (InitialPrompt.md §10).
+   */
+  rotate(input: {
+    staleTokenId: string;
     userId: string;
     familyId: string;
     tokenHash: string;
     expiresAt: Date;
   }): Promise<{ id: string }>;
-  revoke(id: string, patch: { replacedByTokenId?: string }): Promise<void>;
   revokeFamily(familyId: string): Promise<void>;
 }
 
@@ -87,13 +94,13 @@ export class RefreshUseCase {
     const { token: refreshToken, expiresAt } = this.deps.tokenService.generateRefreshToken();
     const tokenHash = this.deps.refreshTokenHasher.hash(refreshToken);
 
-    const created = await this.deps.refreshTokenRepository.create({
+    await this.deps.refreshTokenRepository.rotate({
+      staleTokenId: current.id,
       userId: current.userId,
       familyId: current.familyId,
       tokenHash,
       expiresAt,
     });
-    await this.deps.refreshTokenRepository.revoke(current.id, { replacedByTokenId: created.id });
 
     return { accessToken, expiresIn, refreshToken };
   }
