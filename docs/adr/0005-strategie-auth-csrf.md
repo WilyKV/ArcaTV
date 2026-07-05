@@ -41,11 +41,12 @@ dont seul le hash SHA-256 est persiste en base. Le refresh token n'est jamais un
 - **Volume de rotation** : si le refresh token est compromis, il peut être remplacé
   atomiquement en base sans reconfigurer des secrets.
 
-**Note** : La variable d'environnement `JWT_REFRESH_SECRET` est actuellement définie dans
-`env.schema.ts` mais n'est jamais utilisée. C'est un vestige d'une phase de design où
-l'on aurait pu signer les refresh tokens en JWT. Cette variable doit être conservée comme
-réservation future OU retirée explicitement (décision à acter au niveau du projet) ; ne
-pas la supprimer sans discussion préalable.
+**Note** : La variable d'environnement `JWT_REFRESH_SECRET` était définie dans
+`env.schema.ts` mais n'était jamais utilisée — un vestige d'une phase de design où l'on
+aurait pu signer les refresh tokens en JWT. Décision actée : elle a été **retirée**
+de `env.schema.ts`, `.env.example` et `docker-compose.yml` (phase de refactoring qualité,
+2026-07-05), puisque les refresh tokens opaques hashés SHA-256 (voir ci-dessus) n'en ont
+et n'en auront jamais besoin.
 
 ### 3. Refresh token en cookie httpOnly + Secure + SameSite=Lax
 
