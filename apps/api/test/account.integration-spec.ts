@@ -64,7 +64,6 @@ describe('account (register/login/refresh/logout) — integration', () => {
     const databaseUrl = container.getConnectionUri();
     process.env['DATABASE_URL'] = databaseUrl;
     process.env['JWT_ACCESS_SECRET'] = 'test-access-secret-not-used-in-production';
-    process.env['JWT_REFRESH_SECRET'] = 'test-refresh-secret-not-used-in-production';
 
     execFileSync('pnpm', ['exec', 'prisma', 'migrate', 'deploy'], {
       cwd: apiRootDir,
