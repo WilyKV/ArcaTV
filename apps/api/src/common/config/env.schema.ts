@@ -1,6 +1,15 @@
 import { z } from 'zod';
 
 /**
+ * docker-compose always sets these env vars, even when the underlying .env
+ * value is blank (`TMDB_API_KEY: ${TMDB_API_KEY:-}` resolves to `""`, not
+ * "unset"). Treat an empty string the same as "not provided" so genuinely
+ * optional keys don't fail validation just because compose forwarded them.
+ */
+const optionalString = (schema: z.ZodString) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
+
+/**
  * Validates process.env at bootstrap. Fails fast with a clear error instead of
  * surfacing obscure runtime failures deep inside a module (e.g. a missing
  * DATABASE_URL only breaking on the first Prisma query).
@@ -9,12 +18,12 @@ export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_PORT_INTERNAL: z.coerce.number().int().positive().default(3000),
   CORS_ORIGIN: z.string().min(1).default('http://localhost:5180'),
-  DATABASE_URL: z.string().min(1).optional(),
-  JWT_ACCESS_SECRET: z.string().min(1).optional(),
-  JWT_REFRESH_SECRET: z.string().min(1).optional(),
-  TMDB_API_KEY: z.string().min(1).optional(),
-  TMDB_API_BASE_URL: z.string().url().optional(),
-  SENTRY_DSN: z.string().optional(),
+  DATABASE_URL: optionalString(z.string().min(1)),
+  JWT_ACCESS_SECRET: optionalString(z.string().min(1)),
+  JWT_REFRESH_SECRET: optionalString(z.string().min(1)),
+  TMDB_API_KEY: optionalString(z.string().min(1)),
+  TMDB_API_BASE_URL: optionalString(z.string().url()),
+  SENTRY_DSN: optionalString(z.string()),
 });
 
 export type Env = z.infer<typeof envSchema>;

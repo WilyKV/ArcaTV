@@ -20,7 +20,7 @@
     "typecheck": "turbo run typecheck",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "prepare": "husky",
+    "prepare": "husky || true",
     "secrets:scan": "gitleaks detect --source . --config .gitleaks.toml --no-git -v"
   },
   "devDependencies": {
