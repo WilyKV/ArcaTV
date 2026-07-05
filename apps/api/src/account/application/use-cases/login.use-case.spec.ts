@@ -112,6 +112,24 @@ function createUseCase(deps: ReturnType<typeof createDeps>) {
   });
 }
 
+/**
+ * `mock.calls` is typed as `Array<Args>`, so under `noUncheckedIndexedAccess`
+ * reading (and nested-destructuring) its first element is `Args | undefined`.
+ * This guard narrows that away with an explicit failure message instead of
+ * silently letting `createArg` be `undefined` (which optional chaining would
+ * have done, weakening the assertions below).
+ */
+function firstCallArg(
+  mockFn: ReturnType<typeof createDeps>['refreshTokenRepository']['create'],
+): { userId: string; familyId: string; tokenHash: string; expiresAt: Date } {
+  const [call] = mockFn.mock.calls;
+  if (call === undefined) {
+    throw new Error('Expected refreshTokenRepository.create to have been called at least once');
+  }
+  const [arg] = call;
+  return arg;
+}
+
 describe('LoginUseCase', () => {
   it('issues an access token and a refresh token for valid credentials', async () => {
     const deps = createDeps(buildUser());
@@ -137,8 +155,8 @@ describe('LoginUseCase', () => {
     expect(deps.refreshTokenRepository.create).toHaveBeenCalledWith(
       expect.objectContaining({ tokenHash: 'hash(raw-refresh-token)' }),
     );
-    const [[createArg]] = deps.refreshTokenRepository.create.mock.calls;
-    expect(createArg?.tokenHash).not.toBe('raw-refresh-token');
+    const createArg = firstCallArg(deps.refreshTokenRepository.create);
+    expect(createArg.tokenHash).not.toBe('raw-refresh-token');
   });
 
   it('assigns a fresh, non-empty familyId to the refresh token issued at login', async () => {
@@ -147,9 +165,9 @@ describe('LoginUseCase', () => {
 
     await useCase.execute({ email: 'jane@bingelog.test', password: 'correct-password' });
 
-    const [[createArg]] = deps.refreshTokenRepository.create.mock.calls;
-    expect(typeof createArg?.familyId).toBe('string');
-    expect(createArg?.familyId.length).toBeGreaterThan(0);
+    const createArg = firstCallArg(deps.refreshTokenRepository.create);
+    expect(typeof createArg.familyId).toBe('string');
+    expect(createArg.familyId.length).toBeGreaterThan(0);
   });
 
   it('resets the failed-attempt counter on a successful login', async () => {

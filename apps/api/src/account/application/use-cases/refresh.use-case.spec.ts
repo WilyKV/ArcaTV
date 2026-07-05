@@ -183,10 +183,16 @@ describe('RefreshUseCase', () => {
     );
     const useCase = new RefreshUseCase(deps);
 
-    const error = await useCase
-      .execute({ refreshToken: 'presented-token' })
-      .catch((caught: unknown) => caught as RefreshTokenReusedError);
-
-    expect(error.familyId).toBe('family-compromised');
+    expect.assertions(2);
+    try {
+      await useCase.execute({ refreshToken: 'presented-token' });
+    } catch (caught: unknown) {
+      // Narrow via `instanceof` (asserted first) before reading `familyId`,
+      // rather than casting a `RefreshResult | RefreshTokenReusedError`
+      // union — `RefreshResult` has no `familyId`, which is exactly what
+      // tripped up the previous `.catch((caught) => caught as ...)` typing.
+      expect(caught).toBeInstanceOf(RefreshTokenReusedError);
+      expect((caught as RefreshTokenReusedError).familyId).toBe('family-compromised');
+    }
   });
 });

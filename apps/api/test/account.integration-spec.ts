@@ -243,20 +243,35 @@ describe('account (register/login/refresh/logout) — integration', () => {
     it(
       'rotates the refresh token, detects replay of the rotated-away token, revokes the whole family, and honors logout',
       async () => {
+        // NOTE: this scenario deliberately does NOT use `request.agent(...)`.
+        // The `refresh_token` cookie carries the `Secure` attribute (asserted
+        // below and in the login test) — as required, it must never be sent
+        // back over a non-TLS connection. supertest serves the Nest app over
+        // plain `http:`, and its underlying cookie jar (`cookiejar`) correctly
+        // implements RFC 6265 by refusing to resend a `Secure` cookie on such
+        // a connection. An automatic-jar `agent` would therefore silently
+        // drop `refresh_token` on every subsequent request, which is not a
+        // test bug to work around by weakening the `Secure` attribute — it is
+        // exactly the tool's cookie jar being incompatible with a genuinely
+        // secure cookie under plain HTTP. Instead we extract `refresh_token`
+        // from each response's `Set-Cookie` header ourselves and forward it
+        // explicitly with `.set('Cookie', ...)`, mirroring the pattern already
+        // used below (reuse-detection step) and in the "expired refresh
+        // token" and "no secrets in logs" scenarios in this same file.
         const email = 'lifecycle@bingelog.test';
-        const agent = request.agent(httpServer());
 
-        await agent
+        await request(httpServer())
           .post('/api/v1/auth/register')
           .send({ email, password: STRONG_PASSWORD, displayName: 'Lifecycle User' })
           .expect(201);
 
-        const loginResponse = await agent
+        const loginResponse = await request(httpServer())
           .post('/api/v1/auth/login')
           .send({ email, password: STRONG_PASSWORD })
           .expect(200);
         const originalRefreshCookie = extractCookie(loginResponse, 'refresh_token');
         expect(originalRefreshCookie).toBeDefined();
+        expect(originalRefreshCookie).toMatch(/Secure/i);
 
         const user = await prisma.user.findUniqueOrThrow({ where: { email } });
         const [originalTokenRow] = await prisma.refreshToken.findMany({
@@ -266,9 +281,13 @@ describe('account (register/login/refresh/logout) — integration', () => {
         const familyId = originalTokenRow?.familyId;
 
         // --- rotation ---
-        const refreshResponse = await agent.post('/api/v1/auth/refresh').expect(200);
+        const refreshResponse = await request(httpServer())
+          .post('/api/v1/auth/refresh')
+          .set('Cookie', originalRefreshCookie ?? '')
+          .expect(200);
         const rotatedRefreshCookie = extractCookie(refreshResponse, 'refresh_token');
         expect(rotatedRefreshCookie).toBeDefined();
+        expect(rotatedRefreshCookie).toMatch(/Secure/i);
         expect(cookieValue(rotatedRefreshCookie ?? '')).not.toBe(
           cookieValue(originalRefreshCookie ?? ''),
         );
@@ -302,18 +321,27 @@ describe('account (register/login/refresh/logout) — integration', () => {
         });
         expect(currentAfterReplay.revokedAt).not.toBeNull();
 
-        const attemptWithFormerlyValidCookie = await agent.post('/api/v1/auth/refresh');
+        // The rotated (post-refresh) cookie was, until the replay above, the
+        // one still-valid credential in the family. It must now be rejected
+        // too, since reuse detection burns the entire family.
+        const attemptWithFormerlyValidCookie = await request(httpServer())
+          .post('/api/v1/auth/refresh')
+          .set('Cookie', rotatedRefreshCookie ?? '');
         expect(attemptWithFormerlyValidCookie.status).toBe(401);
 
         // --- logout ---
         // The family is burned by the reuse detection above; re-authenticate
         // to get a fresh session to exercise logout against.
-        await agent
+        const reloginResponse = await request(httpServer())
           .post('/api/v1/auth/login')
           .send({ email, password: STRONG_PASSWORD })
           .expect(200);
+        const sessionCookieForLogout = extractCookie(reloginResponse, 'refresh_token');
+        expect(sessionCookieForLogout).toBeDefined();
 
-        const logoutResponse = await agent.post('/api/v1/auth/logout');
+        const logoutResponse = await request(httpServer())
+          .post('/api/v1/auth/logout')
+          .set('Cookie', sessionCookieForLogout ?? '');
         expect([200, 204]).toContain(logoutResponse.status);
 
         const clearedCookie = extractCookie(logoutResponse, 'refresh_token');
