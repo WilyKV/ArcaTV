@@ -1,0 +1,324 @@
+// Bingelog — initial data model (M0-T6).
+//
+// Scope note: entities are the "core" ones agreed in InitialPrompt.md §8. The
+// exact shape of ImportJob/ImportRecord's raw payload is intentionally generic
+// (Json) — the real GDPR export schema is not coded against yet (see
+// docs/import-schema.md); only bookkeeping (status, counters, idempotence key)
+// is modeled here. It will be refined in M1 once a real export is inspected.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TrackStatus {
+  PLANNED
+  WATCHING
+  COMPLETED
+  DROPPED
+
+  @@map("track_status")
+}
+
+enum ImportStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  COMPLETED_WITH_ERRORS
+  FAILED
+
+  @@map("import_status")
+}
+
+model User {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  displayName  String    @map("display_name")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Soft-delete: rows are never physically removed on account deletion so
+  /// referential history (e.g. import audit trail) survives; application
+  /// queries must filter `deletedAt: null`.
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  refreshTokens  RefreshToken[]
+  trackedItems   TrackedItem[]
+  episodeWatches EpisodeWatch[]
+  ratings        Rating[]
+  lists          List[]
+  favorites      Favorite[]
+  importJobs     ImportJob[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  /// Groups every token descending from the same original login. On reuse of
+  /// an already-rotated (revoked) token, the whole family is revoked — a
+  /// standard defense against refresh-token replay.
+  familyId          String    @map("family_id") @db.Uuid
+  tokenHash         String    @unique @map("token_hash")
+  issuedAt          DateTime  @default(now()) @map("issued_at") @db.Timestamptz(3)
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(3)
+  replacedByTokenId String?   @map("replaced_by_token_id") @db.Uuid
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+model Show {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  tmdbId        Int       @unique @map("tmdb_id")
+  tvdbId        Int?      @map("tvdb_id")
+  imdbId        String?   @map("imdb_id")
+  title         String
+  originalTitle String?   @map("original_title")
+  overview      String?
+  posterPath    String?   @map("poster_path")
+  firstAirDate  DateTime? @map("first_air_date") @db.Date
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  seasons      Season[]
+  trackedItems TrackedItem[]
+  ratings      Rating[]
+  listItems    ListItem[]
+  favorites    Favorite[]
+
+  @@index([tvdbId])
+  @@index([imdbId])
+  @@map("shows")
+}
+
+model Season {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  showId       String    @map("show_id") @db.Uuid
+  seasonNumber Int       @map("season_number")
+  tmdbId       Int?      @map("tmdb_id")
+  title        String?
+  overview     String?
+  posterPath   String?   @map("poster_path")
+  airDate      DateTime? @map("air_date") @db.Date
+
+  show     Show      @relation(fields: [showId], references: [id], onDelete: Cascade)
+  episodes Episode[]
+  ratings  Rating[]
+
+  @@unique([showId, seasonNumber])
+  @@map("seasons")
+}
+
+model Episode {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  seasonId       String    @map("season_id") @db.Uuid
+  episodeNumber  Int       @map("episode_number")
+  tmdbId         Int?      @map("tmdb_id")
+  title          String?
+  overview       String?
+  airDate        DateTime? @map("air_date") @db.Date
+  runtimeMinutes Int?      @map("runtime_minutes")
+
+  season  Season         @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  watches EpisodeWatch[]
+  ratings Rating[]
+
+  @@unique([seasonId, episodeNumber])
+  @@map("episodes")
+}
+
+model Movie {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  tmdbId         Int       @unique @map("tmdb_id")
+  imdbId         String?   @map("imdb_id")
+  title          String
+  originalTitle  String?   @map("original_title")
+  overview       String?
+  posterPath     String?   @map("poster_path")
+  releaseDate    DateTime? @map("release_date") @db.Date
+  runtimeMinutes Int?      @map("runtime_minutes")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  trackedItems TrackedItem[]
+  ratings      Rating[]
+  listItems    ListItem[]
+  favorites    Favorite[]
+
+  @@index([imdbId])
+  @@map("movies")
+}
+
+/// A user's tracked show or movie. showId/movieId are mutually exclusive
+/// (exactly one set) — enforced by a CHECK constraint added by hand in the
+/// initial migration (Prisma has no declarative CHECK support yet).
+model TrackedItem {
+  id        String      @id @default(uuid(7)) @db.Uuid
+  userId    String      @map("user_id") @db.Uuid
+  showId    String?     @map("show_id") @db.Uuid
+  movieId   String?     @map("movie_id") @db.Uuid
+  status    TrackStatus
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  show  Show?  @relation(fields: [showId], references: [id], onDelete: Cascade)
+  movie Movie? @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, showId])
+  @@unique([userId, movieId])
+  @@index([userId])
+  @@map("tracked_items")
+}
+
+model EpisodeWatch {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  episodeId String   @map("episode_id") @db.Uuid
+  watchedAt DateTime @default(now()) @map("watched_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  episode Episode @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, episodeId])
+  @@index([userId])
+  @@map("episode_watches")
+}
+
+/// A rating targets exactly one of show/season/episode/movie — enforced by a
+/// CHECK constraint added by hand in the initial migration.
+model Rating {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  showId    String?  @map("show_id") @db.Uuid
+  seasonId  String?  @map("season_id") @db.Uuid
+  episodeId String?  @map("episode_id") @db.Uuid
+  movieId   String?  @map("movie_id") @db.Uuid
+  /// 1-10 personal score.
+  score     Int
+  comment   String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  show    Show?    @relation(fields: [showId], references: [id], onDelete: Cascade)
+  season  Season?  @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  episode Episode? @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  movie   Movie?   @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, showId])
+  @@unique([userId, seasonId])
+  @@unique([userId, episodeId])
+  @@unique([userId, movieId])
+  @@index([userId])
+  @@map("ratings")
+}
+
+model List {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  name        String
+  description String?
+  isPublic    Boolean  @default(false) @map("is_public")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items ListItem[]
+
+  @@index([userId])
+  @@map("lists")
+}
+
+/// A list item targets exactly one of show/movie — enforced by a CHECK
+/// constraint added by hand in the initial migration.
+model ListItem {
+  id       String   @id @default(uuid(7)) @db.Uuid
+  listId   String   @map("list_id") @db.Uuid
+  showId   String?  @map("show_id") @db.Uuid
+  movieId  String?  @map("movie_id") @db.Uuid
+  position Int      @default(0)
+  addedAt  DateTime @default(now()) @map("added_at") @db.Timestamptz(3)
+
+  list  List   @relation(fields: [listId], references: [id], onDelete: Cascade)
+  show  Show?  @relation(fields: [showId], references: [id], onDelete: Cascade)
+  movie Movie? @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@unique([listId, showId])
+  @@unique([listId, movieId])
+  @@index([listId])
+  @@map("list_items")
+}
+
+/// A favorite targets exactly one of show/movie — enforced by a CHECK
+/// constraint added by hand in the initial migration.
+model Favorite {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  showId    String?  @map("show_id") @db.Uuid
+  movieId   String?  @map("movie_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  show  Show?  @relation(fields: [showId], references: [id], onDelete: Cascade)
+  movie Movie? @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, showId])
+  @@unique([userId, movieId])
+  @@map("favorites")
+}
+
+/// Traceability + report for one GDPR export ingestion run. See §5 of
+/// InitialPrompt.md — the import pipeline itself is M1 scope; only the job
+/// bookkeeping needed to guarantee idempotence (fileChecksum) lives here.
+model ImportJob {
+  id                String       @id @default(uuid(7)) @db.Uuid
+  userId            String       @map("user_id") @db.Uuid
+  status            ImportStatus @default(PENDING)
+  /// e.g. "tvtime-v2" (consolidated CSV) or "tvtime-legacy" (multi-file export).
+  sourceFormat      String?      @map("source_format")
+  fileName          String?      @map("file_name")
+  /// SHA-256 of the uploaded file; re-uploading the same file is a no-op.
+  fileChecksum      String?      @map("file_checksum")
+  totalRecords      Int?         @map("total_records")
+  processedRecords  Int          @default(0) @map("processed_records")
+  unresolvedRecords Int          @default(0) @map("unresolved_records")
+  startedAt         DateTime?    @map("started_at") @db.Timestamptz(3)
+  completedAt       DateTime?    @map("completed_at") @db.Timestamptz(3)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  records ImportRecord[]
+
+  @@unique([userId, fileChecksum])
+  @@index([userId])
+  @@map("import_jobs")
+}
+
+/// One source row from an import, kept for audit/manual resolution. `rawPayload`
+/// is intentionally opaque (Json) until M1 fixes the real column mapping.
+model ImportRecord {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  importJobId    String   @map("import_job_id") @db.Uuid
+  rowNumber      Int?     @map("row_number")
+  rawPayload     Json     @map("raw_payload")
+  resolved       Boolean  @default(false)
+  resolutionNote String?  @map("resolution_note")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  importJob ImportJob @relation(fields: [importJobId], references: [id], onDelete: Cascade)
+
+  @@index([importJobId])
+  @@map("import_records")
+}
