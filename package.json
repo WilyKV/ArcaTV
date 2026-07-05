@@ -37,7 +37,14 @@
     "typescript-eslint": "^8.11.0"
   },
   "pnpm": {
-    "onlyBuiltDependencies": ["@nestjs/core", "@prisma/client", "@prisma/engines", "esbuild", "prisma"],
+    "onlyBuiltDependencies": [
+      "@nestjs/core",
+      "@prisma/client",
+      "@prisma/engines",
+      "argon2",
+      "esbuild",
+      "prisma"
+    ],
     "overrides": {
       "multer": "^2.2.0",
       "lodash": "^4.18.1"
