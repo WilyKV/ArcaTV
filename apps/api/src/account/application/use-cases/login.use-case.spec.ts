@@ -14,9 +14,19 @@ import { LoginUseCase } from './login.use-case.js';
  *   }
  *   interface UserRepositoryPort {
  *     findByEmail(email: string): Promise<UserAccountRecord | null>;
+ *     // Hardening (InitialPrompt.md §10): the failure counter must be bumped
+ *     // via a single ATOMIC repository operation (e.g. a DB-side
+ *     // `failedLoginCount = failedLoginCount + 1` update), never by reading
+ *     // the current count in the use-case and writing back a pre-computed
+ *     // value — that read-modify-write shape silently loses increments when
+ *     // two failed logins race concurrently.
+ *     incrementFailedAttempts(userId: string, now: Date): Promise<{ failedAttempts: number; lockedUntil: Date | null }>;
  *     updateLockoutState(userId: string, state: { failedAttempts: number; lockedUntil: Date | null }): Promise<void>;
  *   }
  *   interface PasswordHasherPort { verify(hash: string, plain: string): Promise<boolean> }
+ *   // Hardening (InitialPrompt.md §10, anti-timing-enumeration): verify()
+ *   // must be called against a constant decoy hash even when the email is
+ *   // unknown, so "no such account" and "wrong password" take the same time.
  *   interface RefreshTokenHasherPort { hash(token: string): string }
  *   interface RefreshTokenRepositoryPort {
  *     create(input: { userId: string; familyId: string; tokenHash: string; expiresAt: Date }): Promise<{ id: string }>;
@@ -66,24 +76,40 @@ function buildUser(overrides: Partial<UserAccountRecord> = {}): UserAccountRecor
 
 function createDeps(user: UserAccountRecord | null) {
   const userRepository = {
-    findByEmail: jest.fn(async (_email: string): Promise<UserAccountRecord | null> => user),
+    findByEmail: jest.fn(
+      (_email: string): Promise<UserAccountRecord | null> => Promise.resolve(user),
+    ),
+    // Atomic failure-counter increment (InitialPrompt.md §10 hardening): the
+    // repository — not the use-case — owns computing the next count/lock
+    // state, in a single DB round-trip. Default resolves to "one more than
+    // whatever the fixture's initial failedAttempts was"; individual tests
+    // override this per-scenario via `.mockResolvedValue(...)`.
+    incrementFailedAttempts: jest.fn(
+      (
+        _userId: string,
+        _now: Date,
+      ): Promise<{ failedAttempts: number; lockedUntil: Date | null }> =>
+        Promise.resolve({ failedAttempts: (user?.failedAttempts ?? 0) + 1, lockedUntil: null }),
+    ),
     updateLockoutState: jest.fn(
-      async (_userId: string, _state: { failedAttempts: number; lockedUntil: Date | null }) =>
-        undefined,
+      (_userId: string, _state: { failedAttempts: number; lockedUntil: Date | null }) =>
+        Promise.resolve(undefined),
     ),
   };
   const passwordHasher = {
-    verify: jest.fn(async (_hash: string, _plain: string): Promise<boolean> => true),
+    verify: jest.fn(
+      (_hash: string, _plain: string): Promise<boolean> => Promise.resolve(true),
+    ),
   };
   const refreshTokenHasher = { hash: jest.fn((token: string): string => `hash(${token})`) };
   const refreshTokenRepository = {
     create: jest.fn(
-      async (_input: {
+      (_input: {
         userId: string;
         familyId: string;
         tokenHash: string;
         expiresAt: Date;
-      }): Promise<{ id: string }> => ({ id: 'refresh-record-1' }),
+      }): Promise<{ id: string }> => Promise.resolve({ id: 'refresh-record-1' }),
     ),
   };
   const tokenService = {
@@ -222,34 +248,76 @@ describe('LoginUseCase', () => {
     );
   });
 
-  it('increments failedAttempts on a wrong password without locking below the threshold', async () => {
+  it('increments the failed-attempt counter via the atomic repository operation (not a stale read+write) on a wrong password', async () => {
     const deps = createDeps(buildUser({ failedAttempts: 2 }));
     deps.passwordHasher.verify.mockResolvedValue(false);
-    const useCase = createUseCase(deps);
-
-    await expect(
-      useCase.execute({ email: 'jane@bingelog.test', password: 'wrong-password' }),
-    ).rejects.toBeInstanceOf(InvalidCredentialsError);
-
-    expect(deps.userRepository.updateLockoutState).toHaveBeenCalledWith('user-1', {
+    deps.userRepository.incrementFailedAttempts.mockResolvedValue({
       failedAttempts: 3,
       lockedUntil: null,
     });
-  });
-
-  it('locks the account once the max failed attempts is reached', async () => {
-    const deps = createDeps(buildUser({ failedAttempts: 4 }));
-    deps.passwordHasher.verify.mockResolvedValue(false);
     const useCase = createUseCase(deps);
 
     await expect(
       useCase.execute({ email: 'jane@bingelog.test', password: 'wrong-password' }),
     ).rejects.toBeInstanceOf(InvalidCredentialsError);
 
-    expect(deps.userRepository.updateLockoutState).toHaveBeenCalledWith('user-1', {
+    expect(deps.userRepository.incrementFailedAttempts).toHaveBeenCalledWith('user-1', NOW);
+  });
+
+  it('locks the account once the atomically-incremented counter reaches the max failed attempts', async () => {
+    const deps = createDeps(buildUser({ failedAttempts: 4 }));
+    deps.passwordHasher.verify.mockResolvedValue(false);
+    deps.userRepository.incrementFailedAttempts.mockResolvedValue({
       failedAttempts: 5,
       lockedUntil: new Date(NOW.getTime() + 15 * 60 * 1000),
     });
+    const useCase = createUseCase(deps);
+
+    await expect(
+      useCase.execute({ email: 'jane@bingelog.test', password: 'wrong-password' }),
+    ).rejects.toBeInstanceOf(InvalidCredentialsError);
+
+    expect(deps.userRepository.incrementFailedAttempts).toHaveBeenCalledWith('user-1', NOW);
+  });
+
+  it('never bumps the failure counter via a blind read-modify-write, on any wrong-password attempt (atomicity hardening, InitialPrompt.md §10)', async () => {
+    const deps = createDeps(buildUser({ failedAttempts: 0 }));
+    deps.passwordHasher.verify.mockResolvedValue(false);
+    deps.userRepository.incrementFailedAttempts.mockResolvedValue({
+      failedAttempts: 1,
+      lockedUntil: null,
+    });
+    const useCase = createUseCase(deps);
+
+    await expect(
+      useCase.execute({ email: 'jane@bingelog.test', password: 'wrong-password' }),
+    ).rejects.toBeInstanceOf(InvalidCredentialsError);
+
+    // `updateLockoutState` is a blind "set to this precomputed value" write.
+    // Using it for failures is exactly the read-then-write shape that lets
+    // two concurrent failed logins both read failedAttempts=N and both write
+    // back N+1, silently losing one increment. The failure path must go
+    // through the atomic `incrementFailedAttempts` operation instead, and
+    // only that one.
+    expect(deps.userRepository.updateLockoutState).not.toHaveBeenCalled();
+    expect(deps.userRepository.incrementFailedAttempts).toHaveBeenCalledTimes(1);
+  });
+
+  it('still calls the password hasher (against a decoy hash) when the email is unknown, to equalize response timing (anti-timing-enumeration, InitialPrompt.md §10)', async () => {
+    const deps = createDeps(null);
+    const useCase = createUseCase(deps);
+
+    await expect(
+      useCase.execute({ email: 'ghost@bingelog.test', password: 'whatever' }),
+    ).rejects.toBeInstanceOf(InvalidCredentialsError);
+
+    // Returning immediately for an unknown email (skipping the hash
+    // comparison entirely) makes the "no such account" path measurably
+    // faster than the "wrong password" path, letting an attacker enumerate
+    // valid emails purely from response latency. A decoy verify() call
+    // against a constant, non-secret dummy hash must run on this path too.
+    expect(deps.passwordHasher.verify).toHaveBeenCalledTimes(1);
+    expect(deps.passwordHasher.verify).toHaveBeenCalledWith(expect.any(String), 'whatever');
   });
 
   it('rejects with AccountLockedError, without even checking the password, while locked', async () => {

@@ -14,8 +14,20 @@ import { RefreshUseCase } from './refresh.use-case.js';
  *   }
  *   interface RefreshTokenRepositoryPort {
  *     findByTokenHash(hash: string): Promise<RefreshTokenRecord | null>;
- *     create(input: { userId: string; familyId: string; tokenHash: string; expiresAt: Date }): Promise<{ id: string }>;
- *     revoke(id: string, patch: { replacedByTokenId?: string }): Promise<void>;
+ *     // Hardening (InitialPrompt.md §10): persisting the rotation must be a
+ *     // SINGLE atomic repository operation (one DB transaction inserting the
+ *     // new token row and revoking the stale one), never two independent
+ *     // `create()` + `revoke()` calls. Two independent awaited calls leave a
+ *     // window where a concurrent request presenting the same stale token
+ *     // can also read it as "not yet revoked" and also rotate it, minting a
+ *     // second live child in the same family instead of being rejected.
+ *     rotate(input: {
+ *       staleTokenId: string;
+ *       userId: string;
+ *       familyId: string;
+ *       tokenHash: string;
+ *       expiresAt: Date;
+ *     }): Promise<{ id: string }>;
  *     revokeFamily(familyId: string): Promise<void>;
  *   }
  *   interface RefreshTokenHasherPort { hash(token: string): string }
@@ -66,18 +78,21 @@ function buildRecord(overrides: Partial<RefreshTokenRecord> = {}): RefreshTokenR
 function createDeps(stored: RefreshTokenRecord | null) {
   const refreshTokenRepository = {
     findByTokenHash: jest.fn(
-      async (_hash: string): Promise<RefreshTokenRecord | null> => stored,
+      (_hash: string): Promise<RefreshTokenRecord | null> => Promise.resolve(stored),
     ),
-    create: jest.fn(
-      async (_input: {
+    // Atomic rotation (InitialPrompt.md §10 hardening): a single repository
+    // call replaces the old independent create()+revoke() pair, so the
+    // insert-new/revoke-old pair can be wrapped in one DB transaction.
+    rotate: jest.fn(
+      (_input: {
+        staleTokenId: string;
         userId: string;
         familyId: string;
         tokenHash: string;
         expiresAt: Date;
-      }): Promise<{ id: string }> => ({ id: 'refresh-2' }),
+      }): Promise<{ id: string }> => Promise.resolve({ id: 'refresh-2' }),
     ),
-    revoke: jest.fn(async (_id: string, _patch: { replacedByTokenId?: string }) => undefined),
-    revokeFamily: jest.fn(async (_familyId: string) => undefined),
+    revokeFamily: jest.fn((_familyId: string) => Promise.resolve(undefined)),
   };
   const refreshTokenHasher = { hash: jest.fn((token: string): string => `hash(${token})`) };
   const tokenService = {
@@ -112,20 +127,25 @@ describe('RefreshUseCase', () => {
 
     await useCase.execute({ refreshToken: 'presented-token' });
 
-    expect(deps.refreshTokenRepository.create).toHaveBeenCalledWith(
+    expect(deps.refreshTokenRepository.rotate).toHaveBeenCalledWith(
       expect.objectContaining({ familyId: 'family-42' }),
     );
   });
 
-  it('revokes the consumed token and links it to its replacement', async () => {
+  it('persists the rotation (revoking the consumed token and linking it to its replacement) via a single atomic repository call', async () => {
     const deps = createDeps(buildRecord({ id: 'old-refresh-id' }));
     const useCase = new RefreshUseCase(deps);
 
     await useCase.execute({ refreshToken: 'presented-token' });
 
-    expect(deps.refreshTokenRepository.revoke).toHaveBeenCalledWith(
-      'old-refresh-id',
-      expect.objectContaining({ replacedByTokenId: 'refresh-2' }),
+    // Hardening (InitialPrompt.md §10): the insert-new/revoke-old pair must
+    // go through ONE atomic `rotate()` call keyed on the stale token's id,
+    // never two independent `create()` + `revoke()` calls — that gap is
+    // exactly what lets a concurrent request replay the same stale token and
+    // also succeed, minting a second live child in the same family.
+    expect(deps.refreshTokenRepository.rotate).toHaveBeenCalledTimes(1);
+    expect(deps.refreshTokenRepository.rotate).toHaveBeenCalledWith(
+      expect.objectContaining({ staleTokenId: 'old-refresh-id' }),
     );
   });
 
@@ -135,7 +155,7 @@ describe('RefreshUseCase', () => {
 
     await useCase.execute({ refreshToken: 'presented-token' });
 
-    expect(deps.refreshTokenRepository.create).toHaveBeenCalledWith(
+    expect(deps.refreshTokenRepository.rotate).toHaveBeenCalledWith(
       expect.objectContaining({ tokenHash: 'hash(new-raw-refresh-token)' }),
     );
   });
@@ -147,7 +167,7 @@ describe('RefreshUseCase', () => {
     await expect(useCase.execute({ refreshToken: 'unknown-token' })).rejects.toBeInstanceOf(
       RefreshTokenInvalidError,
     );
-    expect(deps.refreshTokenRepository.create).not.toHaveBeenCalled();
+    expect(deps.refreshTokenRepository.rotate).not.toHaveBeenCalled();
   });
 
   it('rejects with RefreshTokenInvalidError when the stored token is past its expiresAt', async () => {
@@ -174,7 +194,7 @@ describe('RefreshUseCase', () => {
     );
 
     expect(deps.refreshTokenRepository.revokeFamily).toHaveBeenCalledWith('family-compromised');
-    expect(deps.refreshTokenRepository.create).not.toHaveBeenCalled();
+    expect(deps.refreshTokenRepository.rotate).not.toHaveBeenCalled();
   });
 
   it('exposes the compromised familyId on the thrown RefreshTokenReusedError', async () => {
