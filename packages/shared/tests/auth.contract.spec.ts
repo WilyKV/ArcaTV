@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  accessTokenResponseSchema,
+  emailSchema,
+  loginRequestSchema,
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+  passwordSchema,
+  registerRequestSchema,
+  registerResponseSchema,
+} from '../src/contracts/auth.contract.js';
+
+const STRONG_PASSWORD = 'Correct-Horse9!';
+
+describe('emailSchema', () => {
+  it('accepts a well-formed address and normalizes case/whitespace', () => {
+    const result = emailSchema.safeParse('  Jane.Doe@Example.COM  ');
+
+    expect(result.success).toBe(true);
+    expect(result.success && result.data).toBe('jane.doe@example.com');
+  });
+
+  it.each(['not-an-email', 'missing-domain@', '@missing-local.com', ''])(
+    'rejects the malformed address %j',
+    (value) => {
+      expect(emailSchema.safeParse(value).success).toBe(false);
+    },
+  );
+});
+
+describe('passwordSchema (strong password policy)', () => {
+  it('accepts a password meeting the length and character-class requirements', () => {
+    expect(passwordSchema.safeParse(STRONG_PASSWORD).success).toBe(true);
+  });
+
+  it(`rejects a password shorter than ${MIN_PASSWORD_LENGTH} characters`, () => {
+    expect(passwordSchema.safeParse('Ab1!Ab1!').success).toBe(false);
+  });
+
+  it(`rejects a password longer than ${MAX_PASSWORD_LENGTH} characters`, () => {
+    const tooLong = `Aa1!${'x'.repeat(MAX_PASSWORD_LENGTH)}`;
+    expect(passwordSchema.safeParse(tooLong).success).toBe(false);
+  });
+
+  it('rejects a password with no uppercase letter', () => {
+    expect(passwordSchema.safeParse('correct-horse-9!').success).toBe(false);
+  });
+
+  it('rejects a password with no lowercase letter', () => {
+    expect(passwordSchema.safeParse('CORRECT-HORSE-9!').success).toBe(false);
+  });
+
+  it('rejects a password with no digit', () => {
+    expect(passwordSchema.safeParse('Correct-Horse-Battery!').success).toBe(false);
+  });
+
+  it('rejects a password with no special character', () => {
+    expect(passwordSchema.safeParse('CorrectHorseBattery9').success).toBe(false);
+  });
+
+  it('rejects a long but low-entropy all-lowercase password purely on character-class grounds', () => {
+    expect(passwordSchema.safeParse('passwordpasswordpassword').success).toBe(false);
+  });
+});
+
+describe('registerRequestSchema', () => {
+  const validPayload = {
+    email: 'new-user@bingelog.test',
+    password: STRONG_PASSWORD,
+    displayName: 'Jane Doe',
+  };
+
+  it('accepts a well-formed registration payload', () => {
+    expect(registerRequestSchema.safeParse(validPayload).success).toBe(true);
+  });
+
+  it('rejects a weak password', () => {
+    const result = registerRequestSchema.safeParse({ ...validPayload, password: 'weak' });
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects an invalid email', () => {
+    const result = registerRequestSchema.safeParse({ ...validPayload, email: 'not-an-email' });
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a payload carrying unexpected extra fields (e.g. a client-supplied role)', () => {
+    const result = registerRequestSchema.safeParse({ ...validPayload, role: 'admin' });
+    expect(result.success).toBe(false);
+  });
+});
+
+describe('registerResponseSchema', () => {
+  const validResponse = {
+    id: '018f5e3a-9c3e-7c3a-9c3e-9c3e9c3e9c3e',
+    email: 'new-user@bingelog.test',
+    displayName: 'Jane Doe',
+    createdAt: '2026-07-05T12:00:00.000Z',
+  };
+
+  it('accepts the public shape of a freshly created account', () => {
+    expect(registerResponseSchema.safeParse(validResponse).success).toBe(true);
+  });
+
+  it('rejects a payload leaking a passwordHash field', () => {
+    const result = registerResponseSchema.safeParse({
+      ...validResponse,
+      passwordHash: '$argon2id$v=19$m=65536,t=3,p=4$...',
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a payload leaking a raw password field', () => {
+    const result = registerResponseSchema.safeParse({
+      ...validResponse,
+      password: STRONG_PASSWORD,
+    });
+
+    expect(result.success).toBe(false);
+  });
+});
+
+describe('loginRequestSchema', () => {
+  it('accepts any non-empty password (strength is only enforced at registration time)', () => {
+    const result = loginRequestSchema.safeParse({
+      email: 'existing-user@bingelog.test',
+      password: 'whatever-was-set-before-the-policy-existed',
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  it('rejects an empty password', () => {
+    const result = loginRequestSchema.safeParse({
+      email: 'existing-user@bingelog.test',
+      password: '',
+    });
+
+    expect(result.success).toBe(false);
+  });
+});
+
+describe('accessTokenResponseSchema', () => {
+  const validResponse = {
+    accessToken: 'header.payload.signature',
+    tokenType: 'Bearer',
+    expiresIn: 900,
+  };
+
+  it('accepts a well-formed access token envelope', () => {
+    expect(accessTokenResponseSchema.safeParse(validResponse).success).toBe(true);
+  });
+
+  it('rejects a tokenType other than "Bearer"', () => {
+    const result = accessTokenResponseSchema.safeParse({ ...validResponse, tokenType: 'Basic' });
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a non-positive expiresIn', () => {
+    const result = accessTokenResponseSchema.safeParse({ ...validResponse, expiresIn: 0 });
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a payload leaking the refresh token in the response body', () => {
+    const result = accessTokenResponseSchema.safeParse({
+      ...validResponse,
+      refreshToken: 'should-only-ever-live-in-an-httpOnly-cookie',
+    });
+
+    expect(result.success).toBe(false);
+  });
+});
