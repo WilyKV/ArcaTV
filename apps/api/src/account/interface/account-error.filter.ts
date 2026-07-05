@@ -1,5 +1,5 @@
 import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
-import { Catch } from '@nestjs/common';
+import { Catch, Logger } from '@nestjs/common';
 import { createProblemDetails } from '@bingelog/shared';
 import type { Request, Response } from 'express';
 
@@ -43,11 +43,24 @@ function statusFor(exception: AccountDomainError): number {
   RefreshTokenReusedError,
 )
 export class AccountErrorFilter implements ExceptionFilter {
+  private readonly logger = new Logger(AccountErrorFilter.name);
+
   catch(exception: AccountDomainError, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
     const status = statusFor(exception);
+
+    if (exception instanceof RefreshTokenReusedError) {
+      // Security-correlation log (InitialPrompt.md §10): a reused refresh
+      // token is a theft/replay signal. `familyId` is never returned to the
+      // client (the response body only carries `code`/`detail`) but is
+      // logged server-side so an operator can correlate this event with the
+      // `revokeFamily` write and the rest of that family's request history.
+      this.logger.warn(
+        `Refresh token reuse detected; revoked token family ${exception.familyId}`,
+      );
+    }
 
     const problem = createProblemDetails({
       title: exception.name,
