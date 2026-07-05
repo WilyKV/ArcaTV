@@ -16,13 +16,16 @@ export default [
       '**/node_modules/**',
       '**/generated/**',
       '**/dev-dist/**',
+      // CommonJS test-runner config files (not part of any package's TS project).
+      '**/jest.config.cjs',
+      '**/jest.integration.config.cjs',
     ],
   },
   js.configs.recommended,
   // Root-level plain JS config files (eslint.config.js, commitlint.config.js, ...) are not
   // part of any package's tsconfig — lint them without type-aware rules.
   {
-    files: ['*.js'],
+    files: ['**/*.js'],
     languageOptions: {
       sourceType: 'module',
     },
