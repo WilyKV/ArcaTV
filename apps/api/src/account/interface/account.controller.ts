@@ -1,0 +1,93 @@
+import { Body, Controller, HttpCode, HttpStatus, Post, Req, Res, UseFilters } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import {
+  accessTokenResponseSchema,
+  registerResponseSchema,
+  type AccessTokenResponse,
+  type RegisterResponse,
+} from '@bingelog/shared';
+import type { Request, Response } from 'express';
+
+import { LoginUseCase } from '../application/use-cases/login.use-case.js';
+import { LogoutUseCase } from '../application/use-cases/logout.use-case.js';
+import { RefreshUseCase } from '../application/use-cases/refresh.use-case.js';
+import { RegisterUseCase } from '../application/use-cases/register.use-case.js';
+import { AccountErrorFilter } from './account-error.filter.js';
+import { readCookie } from './cookie.util.js';
+import { LoginRequestDto } from './dto/login.dto.js';
+import { RegisterRequestDto } from './dto/register.dto.js';
+
+const REFRESH_TOKEN_COOKIE = 'refresh_token';
+const REFRESH_TOKEN_COOKIE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
+@ApiTags('auth')
+@Controller('auth')
+@UseFilters(AccountErrorFilter)
+export class AccountController {
+  constructor(
+    private readonly registerUseCase: RegisterUseCase,
+    private readonly loginUseCase: LoginUseCase,
+    private readonly refreshUseCase: RefreshUseCase,
+    private readonly logoutUseCase: LogoutUseCase,
+  ) {}
+
+  @Post('register')
+  async register(@Body() body: RegisterRequestDto): Promise<RegisterResponse> {
+    const user = await this.registerUseCase.execute(body);
+    return registerResponseSchema.parse(user);
+  }
+
+  @Post('login')
+  @HttpCode(HttpStatus.OK)
+  async login(
+    @Body() body: LoginRequestDto,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<AccessTokenResponse> {
+    const result = await this.loginUseCase.execute(body);
+    this.setRefreshTokenCookie(response, result.refreshToken);
+    return this.toAccessTokenResponse(result);
+  }
+
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  async refresh(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<AccessTokenResponse> {
+    const refreshToken = readCookie(request.headers.cookie, REFRESH_TOKEN_COOKIE) ?? '';
+    const result = await this.refreshUseCase.execute({ refreshToken });
+    this.setRefreshTokenCookie(response, result.refreshToken);
+    return this.toAccessTokenResponse(result);
+  }
+
+  @Post('logout')
+  @HttpCode(HttpStatus.OK)
+  async logout(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    const refreshToken = readCookie(request.headers.cookie, REFRESH_TOKEN_COOKIE);
+    if (refreshToken !== undefined) {
+      await this.logoutUseCase.execute({ refreshToken });
+    }
+    response.clearCookie(REFRESH_TOKEN_COOKIE, { path: '/' });
+  }
+
+  private toAccessTokenResponse(result: { accessToken: string; expiresIn: number }): AccessTokenResponse {
+    return accessTokenResponseSchema.parse({
+      accessToken: result.accessToken,
+      tokenType: 'Bearer',
+      expiresIn: result.expiresIn,
+    });
+  }
+
+  private setRefreshTokenCookie(response: Response, token: string): void {
+    response.cookie(REFRESH_TOKEN_COOKIE, token, {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: REFRESH_TOKEN_COOKIE_MAX_AGE_MS,
+    });
+  }
+}

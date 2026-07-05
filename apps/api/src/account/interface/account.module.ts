@@ -1,0 +1,110 @@
+import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
+
+import { PrismaModule } from '../../common/prisma/prisma.module.js';
+import { LoginUseCase } from '../application/use-cases/login.use-case.js';
+import { LogoutUseCase } from '../application/use-cases/logout.use-case.js';
+import { RefreshUseCase } from '../application/use-cases/refresh.use-case.js';
+import { RegisterUseCase } from '../application/use-cases/register.use-case.js';
+import { Argon2PasswordHasher } from '../infrastructure/argon2-password-hasher.js';
+import { JwtTokenService } from '../infrastructure/jwt-token.service.js';
+import { PrismaRefreshTokenRepository } from '../infrastructure/prisma-refresh-token.repository.js';
+import { PrismaUserRepository } from '../infrastructure/prisma-user.repository.js';
+import { Sha256RefreshTokenHasher } from '../infrastructure/sha256-refresh-token-hasher.js';
+import { SystemClock } from '../infrastructure/system-clock.js';
+import { AccountController } from './account.controller.js';
+
+/** Brute-force lockout thresholds (InitialPrompt.md §10). */
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCKOUT_DURATION_MS = 15 * 60 * 1000;
+
+/** Access/refresh token lifetimes. */
+const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
+const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+@Module({
+  imports: [PrismaModule],
+  controllers: [AccountController],
+  providers: [
+    PrismaUserRepository,
+    PrismaRefreshTokenRepository,
+    { provide: Argon2PasswordHasher, useFactory: (): Argon2PasswordHasher => new Argon2PasswordHasher() },
+    { provide: SystemClock, useFactory: (): SystemClock => new SystemClock() },
+    {
+      provide: Sha256RefreshTokenHasher,
+      useFactory: (): Sha256RefreshTokenHasher => new Sha256RefreshTokenHasher(),
+    },
+    // Plain JwtService instance (no JwtModule registration): the secret is
+    // resolved lazily per-sign-call (see JwtTokenService) instead of at
+    // module bootstrap, so a missing JWT_ACCESS_SECRET only breaks actually
+    // signing in — it never prevents unrelated modules from starting up.
+    { provide: JwtService, useFactory: (): JwtService => new JwtService() },
+    {
+      provide: JwtTokenService,
+      inject: [JwtService, ConfigService],
+      useFactory: (jwtService: JwtService, config: ConfigService): JwtTokenService =>
+        new JwtTokenService(jwtService, {
+          accessTokenTtlSeconds: ACCESS_TOKEN_TTL_SECONDS,
+          refreshTokenTtlMs: REFRESH_TOKEN_TTL_MS,
+          getAccessTokenSecret: () => config.getOrThrow<string>('JWT_ACCESS_SECRET'),
+        }),
+    },
+    {
+      provide: RegisterUseCase,
+      inject: [PrismaUserRepository, Argon2PasswordHasher],
+      useFactory: (
+        userRepository: PrismaUserRepository,
+        passwordHasher: Argon2PasswordHasher,
+      ): RegisterUseCase => new RegisterUseCase({ userRepository, passwordHasher }),
+    },
+    {
+      provide: LoginUseCase,
+      inject: [
+        PrismaUserRepository,
+        Argon2PasswordHasher,
+        Sha256RefreshTokenHasher,
+        PrismaRefreshTokenRepository,
+        JwtTokenService,
+        SystemClock,
+      ],
+      useFactory: (
+        userRepository: PrismaUserRepository,
+        passwordHasher: Argon2PasswordHasher,
+        refreshTokenHasher: Sha256RefreshTokenHasher,
+        refreshTokenRepository: PrismaRefreshTokenRepository,
+        tokenService: JwtTokenService,
+        clock: SystemClock,
+      ): LoginUseCase =>
+        new LoginUseCase({
+          userRepository,
+          passwordHasher,
+          refreshTokenHasher,
+          refreshTokenRepository,
+          tokenService,
+          clock,
+          lockout: { maxFailedAttempts: MAX_FAILED_ATTEMPTS, lockoutDurationMs: LOCKOUT_DURATION_MS },
+        }),
+    },
+    {
+      provide: RefreshUseCase,
+      inject: [PrismaRefreshTokenRepository, Sha256RefreshTokenHasher, JwtTokenService, SystemClock],
+      useFactory: (
+        refreshTokenRepository: PrismaRefreshTokenRepository,
+        refreshTokenHasher: Sha256RefreshTokenHasher,
+        tokenService: JwtTokenService,
+        clock: SystemClock,
+      ): RefreshUseCase =>
+        new RefreshUseCase({ refreshTokenRepository, refreshTokenHasher, tokenService, clock }),
+    },
+    {
+      provide: LogoutUseCase,
+      inject: [PrismaRefreshTokenRepository, Sha256RefreshTokenHasher],
+      useFactory: (
+        refreshTokenRepository: PrismaRefreshTokenRepository,
+        refreshTokenHasher: Sha256RefreshTokenHasher,
+      ): LogoutUseCase => new LogoutUseCase({ refreshTokenRepository, refreshTokenHasher }),
+    },
+  ],
+})
+export class AccountModule {}
