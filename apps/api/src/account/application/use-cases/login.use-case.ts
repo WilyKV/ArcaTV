@@ -13,6 +13,16 @@ export interface LoginUserAccountRecord {
 
 export interface LoginUserRepositoryPort {
   findByEmail(email: string): Promise<LoginUserAccountRecord | null>;
+  /**
+   * Atomically bumps the failed-login counter (and conditionally sets
+   * lockedUntil once the threshold is reached) in a single DB operation —
+   * never a use-case-side read-modify-write, which would silently lose
+   * increments under concurrent failed attempts (InitialPrompt.md §10).
+   */
+  incrementFailedAttempts(
+    userId: string,
+    now: Date,
+  ): Promise<{ failedAttempts: number; lockedUntil: Date | null }>;
   updateLockoutState(
     userId: string,
     state: { failedAttempts: number; lockedUntil: Date | null },
@@ -94,7 +104,7 @@ export class LoginUseCase {
 
     const passwordMatches = await this.deps.passwordHasher.verify(user.passwordHash, input.password);
     if (!passwordMatches) {
-      await this.registerFailure(user.id, state, now);
+      await this.deps.userRepository.incrementFailedAttempts(user.id, now);
       throw new InvalidCredentialsError();
     }
 
@@ -104,11 +114,6 @@ export class LoginUseCase {
     );
 
     return this.issueTokens(user.id);
-  }
-
-  private async registerFailure(userId: string, state: LockoutState, now: Date): Promise<void> {
-    const nextState = this.lockoutPolicy.registerFailedAttempt(state, now);
-    await this.deps.userRepository.updateLockoutState(userId, nextState);
   }
 
   private async issueTokens(userId: string): Promise<LoginResult> {

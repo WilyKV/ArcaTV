@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 
 import { PrismaModule } from '../../common/prisma/prisma.module.js';
+import { PrismaService } from '../../common/prisma/prisma.service.js';
 import { LoginUseCase } from '../application/use-cases/login.use-case.js';
 import { LogoutUseCase } from '../application/use-cases/logout.use-case.js';
 import { RefreshUseCase } from '../application/use-cases/refresh.use-case.js';
@@ -27,7 +28,15 @@ const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
   imports: [PrismaModule],
   controllers: [AccountController],
   providers: [
-    PrismaUserRepository,
+    {
+      provide: PrismaUserRepository,
+      inject: [PrismaService],
+      useFactory: (prisma: PrismaService): PrismaUserRepository =>
+        new PrismaUserRepository(prisma, {
+          maxFailedAttempts: MAX_FAILED_ATTEMPTS,
+          lockoutDurationMs: LOCKOUT_DURATION_MS,
+        }),
+    },
     PrismaRefreshTokenRepository,
     { provide: Argon2PasswordHasher, useFactory: (): Argon2PasswordHasher => new Argon2PasswordHasher() },
     { provide: SystemClock, useFactory: (): SystemClock => new SystemClock() },

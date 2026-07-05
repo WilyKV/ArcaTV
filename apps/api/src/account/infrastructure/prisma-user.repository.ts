@@ -4,6 +4,11 @@ import { Prisma } from '@prisma/client';
 import { EmailAlreadyExistsError } from '../domain/errors.js';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
 
+export interface PrismaUserRepositoryLockoutConfig {
+  maxFailedAttempts: number;
+  lockoutDurationMs: number;
+}
+
 export interface UserAccountRecord {
   id: string;
   email: string;
@@ -30,7 +35,10 @@ function isUniqueConstraintViolation(error: unknown): boolean {
  */
 @Injectable()
 export class PrismaUserRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly lockout: PrismaUserRepositoryLockoutConfig,
+  ) {}
 
   async findByEmail(email: string): Promise<UserAccountRecord | null> {
     const user = await this.prisma.user.findUnique({ where: { email } });
@@ -76,5 +84,40 @@ export class PrismaUserRepository {
       where: { id: userId },
       data: { failedLoginCount: state.failedAttempts, lockedUntil: state.lockedUntil },
     });
+  }
+
+  /**
+   * Bumps `failed_login_count` and conditionally sets `locked_until` in a
+   * single atomic `UPDATE ... RETURNING` statement (InitialPrompt.md §10):
+   * Postgres resolves `failed_login_count + 1` server-side under the row's
+   * own lock, so two concurrent failed logins can never both read the same
+   * stale count and silently lose an increment the way a use-case-side
+   * read-modify-write would.
+   */
+  async incrementFailedAttempts(
+    userId: string,
+    now: Date,
+  ): Promise<{ failedAttempts: number; lockedUntil: Date | null }> {
+    const lockedUntilIfThresholdReached = new Date(now.getTime() + this.lockout.lockoutDurationMs);
+    const rows = await this.prisma.$queryRaw<
+      Array<{ failed_login_count: number; locked_until: Date | null }>
+    >(Prisma.sql`
+      UPDATE users
+      SET failed_login_count = failed_login_count + 1,
+          locked_until = CASE
+            WHEN failed_login_count + 1 >= ${this.lockout.maxFailedAttempts}
+            THEN ${lockedUntilIfThresholdReached}
+            ELSE locked_until
+          END
+      WHERE id = ${userId}::uuid
+      RETURNING failed_login_count, locked_until
+    `);
+
+    const row = rows[0];
+    if (row === undefined) {
+      throw new Error(`Cannot increment failed attempts: user ${userId} not found.`);
+    }
+
+    return { failedAttempts: row.failed_login_count, lockedUntil: row.locked_until };
   }
 }
