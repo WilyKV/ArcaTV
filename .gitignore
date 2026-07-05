@@ -1,0 +1,51 @@
+# --- Node / pnpm ---
+node_modules/
+.pnpm-store/
+dist/
+build/
+out/
+coverage/
+*.tsbuildinfo
+.turbo/
+.eslintcache
+
+# --- Env / secrets ---
+.env
+.env.*
+!.env.example
+
+# --- Logs ---
+*.log
+npm-debug.log*
+pnpm-debug.log*
+logs/
+
+# --- IDE / OS ---
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# --- Docker ---
+*.pid
+
+# --- Prisma ---
+apps/api/prisma/dev.db
+apps/api/generated/
+
+# --- PWA / build artifacts ---
+apps/web/dist/
+apps/web/dev-dist/
+apps/web/.vite/
+
+# --- Testcontainers / test artifacts ---
+test-results/
+playwright-report/
+
+# --- Misc ---
+*.local
+.cache/

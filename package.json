@@ -1,0 +1,22 @@
+{
+  "name": "bingelog",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Bingelog — suivi de séries et films, PWA installable, import GDPR depuis TV Time.",
+  "license": "AGPL-3.0-only",
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "packageManager": "pnpm@10.33.4",
+  "type": "module",
+  "scripts": {
+    "prepare": "husky",
+    "secrets:scan": "gitleaks detect --source . --config .gitleaks.toml --no-git -v"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^19.5.0",
+    "@commitlint/config-conventional": "^19.5.0",
+    "husky": "^9.1.7"
+  }
+}

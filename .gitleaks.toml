@@ -1,0 +1,24 @@
+title = "Bingelog gitleaks config"
+
+# Extend the default gitleaks ruleset (broad coverage of known secret formats)
+# and layer project-specific allowlisting on top of it.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Global allowlist"
+paths = [
+  '''(^|/)\.env\.example$''',
+  '''(^|/)pnpm-lock\.yaml$''',
+  '''(^|/)LICENSE$''',
+  '''(^|/).*\.md$''',
+  '''(^|/)fixtures?/.*''',
+  '''(^|/)__fixtures__/.*''',
+]
+
+# Common false positives: TMDB/JWT sample values used only in tests/docs.
+regexes = [
+  '''example''',
+  '''changeme''',
+  '''placeholder''',
+]
