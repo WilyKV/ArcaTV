@@ -36,12 +36,6 @@ describe('Security headers (e2e, InitialPrompt.md §10)', () => {
     }).compile();
 
     app = moduleRef.createNestApplication();
-    // `configureSecurityHeaders` does not exist yet (see the import note
-    // above) so it currently type-checks as `any`, which trips
-    // `no-unsafe-call`. This directive — like the rest of this RED-phase
-    // test — should stop being necessary, and should be removed, once the
-    // Green-phase developer adds a properly-typed export.
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-call
     configureSecurityHeaders(app);
     app.setGlobalPrefix('api');
     app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
