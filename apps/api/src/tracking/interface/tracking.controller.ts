@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, Res, UseFilters, UseGuards } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiExtraModels, ApiOkResponse, ApiResponse, ApiTags, getSchemaPath } from '@nestjs/swagger';
 import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import {
   bulkMarkWatchedResponseSchema,
@@ -30,12 +30,19 @@ import { UnmarkEpisodeWatchedUseCase } from '../application/use-cases/unmark-epi
 import { UpdateTrackedItemStatusUseCase } from '../application/use-cases/update-tracked-item-status.use-case.js';
 import { toDateOnlyString } from './date.util.js';
 import { AddTrackedItemDto } from './dto/add-tracked-item.dto.js';
+import { BulkMarkWatchedResponseDto } from './dto/bulk-mark-watched-response.dto.js';
 import { EpisodeIdParamDto } from './dto/episode-id-param.dto.js';
+import { EpisodeWatchResponseDto } from './dto/episode-watch-response.dto.js';
 import { LibraryQueryDto } from './dto/library-query.dto.js';
+import { LibraryResponseDto } from './dto/library-response.dto.js';
 import { MarkEpisodeWatchedBodyDto } from './dto/mark-episode-watched-body.dto.js';
 import { MarkSeasonWatchedParamDto } from './dto/mark-season-watched-param.dto.js';
 import { MarkUpToEpisodeParamDto } from './dto/mark-up-to-episode-param.dto.js';
+import { NextEpisodeResponseDto } from './dto/next-episode-response.dto.js';
+import { MovieProgressResponseDto, ShowProgressResponseDto } from './dto/progress-response.dto.js';
 import { TrackedItemIdParamDto } from './dto/tracked-item-id-param.dto.js';
+import { TrackedItemResponseDto } from './dto/tracked-item-response.dto.js';
+import { TrackingProblemDetailsDto } from './dto/tracking-problem-details.dto.js';
 import { UpdateTrackedItemStatusDto } from './dto/update-tracked-item-status.dto.js';
 import { TrackingErrorFilter } from './tracking-error.filter.js';
 
@@ -76,6 +83,27 @@ export class TrackingController {
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
   @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true })
+  @ApiResponse({ status: 201, type: TrackedItemResponseDto, description: 'A new tracked item was created.' })
+  @ApiResponse({
+    status: 200,
+    type: TrackedItemResponseDto,
+    description: 'The (tmdbId, mediaType) pair was already tracked by this user — idempotent re-add, no duplicate.',
+  })
+  @ApiResponse({
+    status: 400,
+    type: TrackingProblemDetailsDto,
+    description: 'Invalid tmdbId/mediaType/status (validated before any catalog sync).',
+  })
+  @ApiResponse({
+    status: 404,
+    type: TrackingProblemDetailsDto,
+    description: 'No such show/movie on TMDB (code MEDIA_NOT_FOUND).',
+  })
+  @ApiResponse({
+    status: 503,
+    type: TrackingProblemDetailsDto,
+    description: 'TMDB is unreachable (code TMDB_UNAVAILABLE).',
+  })
   async createTrackedItem(
     @CurrentUser() userId: string,
     @Body() body: AddTrackedItemDto,
@@ -102,6 +130,17 @@ export class TrackingController {
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
   @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true })
+  @ApiOkResponse({ type: TrackedItemResponseDto, description: 'The tracked item now has the requested status.' })
+  @ApiResponse({
+    status: 400,
+    type: TrackingProblemDetailsDto,
+    description: 'Unknown status literal.',
+  })
+  @ApiResponse({
+    status: 404,
+    type: TrackingProblemDetailsDto,
+    description: "No such tracked item, or it doesn't belong to the caller (code TRACKED_ITEM_NOT_FOUND).",
+  })
   async updateTrackedItemStatus(
     @CurrentUser() userId: string,
     @Param() params: TrackedItemIdParamDto,
@@ -127,11 +166,27 @@ export class TrackingController {
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
   @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true })
+  @ApiResponse({ status: 204, description: 'The tracked item was deleted. Episode watch history is never erased.' })
+  @ApiResponse({
+    status: 404,
+    type: TrackingProblemDetailsDto,
+    description: "No such tracked item, or it doesn't belong to the caller (code TRACKED_ITEM_NOT_FOUND).",
+  })
   async deleteTrackedItem(@CurrentUser() userId: string, @Param() params: TrackedItemIdParamDto): Promise<void> {
     await this.deleteTrackedItemUseCase.execute({ userId, trackedItemId: params.trackedItemId });
   }
 
   @Get('items/:trackedItemId/progress')
+  @ApiExtraModels(ShowProgressResponseDto, MovieProgressResponseDto)
+  @ApiOkResponse({
+    description: 'Episode progress for a show, or status alone for a movie.',
+    schema: { oneOf: [{ $ref: getSchemaPath(ShowProgressResponseDto) }, { $ref: getSchemaPath(MovieProgressResponseDto) }] },
+  })
+  @ApiResponse({
+    status: 404,
+    type: TrackingProblemDetailsDto,
+    description: "No such tracked item, or it doesn't belong to the caller (code TRACKED_ITEM_NOT_FOUND).",
+  })
   async getProgress(
     @CurrentUser() userId: string,
     @Param() params: TrackedItemIdParamDto,
@@ -141,6 +196,15 @@ export class TrackingController {
   }
 
   @Get('items/:trackedItemId/next-episode')
+  @ApiOkResponse({
+    type: NextEpisodeResponseDto,
+    description: 'The next unwatched episode, or `episode: null` when fully caught up (never a 404).',
+  })
+  @ApiResponse({
+    status: 404,
+    type: TrackingProblemDetailsDto,
+    description: "No such tracked item, or it doesn't belong to the caller (code TRACKED_ITEM_NOT_FOUND).",
+  })
   async getNextEpisode(
     @CurrentUser() userId: string,
     @Param() params: TrackedItemIdParamDto,
@@ -165,6 +229,20 @@ export class TrackingController {
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
   @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true })
+  @ApiOkResponse({
+    type: EpisodeWatchResponseDto,
+    description: 'The episode is marked watched (idempotent — re-marking updates watchedAt in place).',
+  })
+  @ApiResponse({
+    status: 400,
+    type: TrackingProblemDetailsDto,
+    description: 'watchedAt is not a valid ISO-8601 datetime, or falls outside the allowed bounds.',
+  })
+  @ApiResponse({
+    status: 404,
+    type: TrackingProblemDetailsDto,
+    description: 'No such episode (code EPISODE_NOT_FOUND).',
+  })
   async markEpisodeWatched(
     @CurrentUser() userId: string,
     @Param() params: EpisodeIdParamDto,
@@ -186,6 +264,15 @@ export class TrackingController {
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
   @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true })
+  @ApiResponse({
+    status: 204,
+    description: 'The episode is unmarked (idempotent — unmarking an already-unwatched episode is a no-op).',
+  })
+  @ApiResponse({
+    status: 404,
+    type: TrackingProblemDetailsDto,
+    description: 'No such episode (code EPISODE_NOT_FOUND).',
+  })
   async unmarkEpisodeWatched(@CurrentUser() userId: string, @Param() params: EpisodeIdParamDto): Promise<void> {
     await this.unmarkEpisodeWatchedUseCase.execute({ userId, episodeId: params.episodeId });
   }
@@ -195,6 +282,20 @@ export class TrackingController {
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
   @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true })
+  @ApiOkResponse({
+    type: BulkMarkWatchedResponseDto,
+    description: 'Count of previously-unwatched episodes newly marked (0 for a movie or an already-watched season).',
+  })
+  @ApiResponse({
+    status: 400,
+    type: TrackingProblemDetailsDto,
+    description: 'Non-integer or negative :seasonNumber.',
+  })
+  @ApiResponse({
+    status: 404,
+    type: TrackingProblemDetailsDto,
+    description: "No such tracked item, or it doesn't belong to the caller (code TRACKED_ITEM_NOT_FOUND).",
+  })
   async markSeasonWatched(
     @CurrentUser() userId: string,
     @Param() params: MarkSeasonWatchedParamDto,
@@ -212,6 +313,16 @@ export class TrackingController {
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
   @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true })
+  @ApiOkResponse({
+    type: BulkMarkWatchedResponseDto,
+    description: 'Count of previously-unwatched episodes newly marked, up to and including the target episode.',
+  })
+  @ApiResponse({
+    status: 404,
+    type: TrackingProblemDetailsDto,
+    description:
+      "No such tracked item (code TRACKED_ITEM_NOT_FOUND), or :episodeId doesn't belong to that show's episodes (code EPISODE_NOT_FOUND).",
+  })
   async markUpToEpisode(
     @CurrentUser() userId: string,
     @Param() params: MarkUpToEpisodeParamDto,
@@ -225,6 +336,12 @@ export class TrackingController {
   }
 
   @Get('library')
+  @ApiOkResponse({ type: LibraryResponseDto, description: "The caller's tracked items, filtered/paginated." })
+  @ApiResponse({
+    status: 400,
+    type: TrackingProblemDetailsDto,
+    description: 'Invalid status/page/pageSize.',
+  })
   async listLibrary(@CurrentUser() userId: string, @Query() query: LibraryQueryDto): Promise<LibraryResponse> {
     const result = await this.listLibraryUseCase.execute({
       userId,
