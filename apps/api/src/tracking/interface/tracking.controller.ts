@@ -1,5 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, Res, UseFilters } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, Res, UseFilters, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import {
   bulkMarkWatchedResponseSchema,
   episodeWatchResponseSchema,
@@ -73,6 +74,9 @@ export class TrackingController {
   ) {}
 
   @Post('items')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
+  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true })
   async createTrackedItem(
     @CurrentUser() userId: string,
     @Body() body: AddTrackedItemDto,
@@ -96,6 +100,9 @@ export class TrackingController {
   }
 
   @Patch('items/:trackedItemId/status')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
+  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true })
   async updateTrackedItemStatus(
     @CurrentUser() userId: string,
     @Param() params: TrackedItemIdParamDto,
@@ -111,6 +118,9 @@ export class TrackingController {
 
   @Delete('items/:trackedItemId')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
+  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true })
   async deleteTrackedItem(@CurrentUser() userId: string, @Param() params: TrackedItemIdParamDto): Promise<void> {
     await this.deleteTrackedItemUseCase.execute({ userId, trackedItemId: params.trackedItemId });
   }
@@ -146,6 +156,9 @@ export class TrackingController {
 
   @Post('episodes/:episodeId/watched')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
+  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true })
   async markEpisodeWatched(
     @CurrentUser() userId: string,
     @Param() params: EpisodeIdParamDto,
@@ -164,12 +177,18 @@ export class TrackingController {
 
   @Delete('episodes/:episodeId/watched')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
+  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true })
   async unmarkEpisodeWatched(@CurrentUser() userId: string, @Param() params: EpisodeIdParamDto): Promise<void> {
     await this.unmarkEpisodeWatchedUseCase.execute({ userId, episodeId: params.episodeId });
   }
 
   @Post('items/:trackedItemId/seasons/:seasonNumber/watched')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
+  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true })
   async markSeasonWatched(
     @CurrentUser() userId: string,
     @Param() params: MarkSeasonWatchedParamDto,
@@ -184,6 +203,9 @@ export class TrackingController {
 
   @Post('items/:trackedItemId/episodes/:episodeId/watched-up-to')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
+  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true })
   async markUpToEpisode(
     @CurrentUser() userId: string,
     @Param() params: MarkUpToEpisodeParamDto,

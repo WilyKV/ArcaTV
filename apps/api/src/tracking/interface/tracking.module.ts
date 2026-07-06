@@ -1,10 +1,12 @@
 import { Module } from '@nestjs/common';
+import { ThrottlerModule } from '@nestjs/throttler';
 
 import { CatalogModule } from '../../catalog/interface/catalog.module.js';
 import { GetMovieDetailsUseCase } from '../../catalog/application/use-cases/get-movie-details.use-case.js';
 import { GetOrSyncShowUseCase } from '../../catalog/application/use-cases/get-or-sync-show.use-case.js';
 import { PrismaModule } from '../../common/prisma/prisma.module.js';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
+import { THROTTLER_CONFIG } from '../../common/throttler/throttler.config.js';
 import { CreateTrackedItemUseCase } from '../application/use-cases/create-tracked-item.use-case.js';
 import { DeleteTrackedItemUseCase } from '../application/use-cases/delete-tracked-item.use-case.js';
 import { GetNextEpisodeUseCase } from '../application/use-cases/get-next-episode.use-case.js';
@@ -39,7 +41,7 @@ function trackedItemReader(repository: PrismaTrackingRepository): { findById: (i
  * by `CatalogModule` instead of re-implementing TMDB sync.
  */
 @Module({
-  imports: [PrismaModule, CatalogModule],
+  imports: [PrismaModule, CatalogModule, ThrottlerModule.forRoot(THROTTLER_CONFIG)],
   controllers: [TrackingController],
   providers: [
     {
