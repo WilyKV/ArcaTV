@@ -18,6 +18,7 @@ datasource db {
 enum TrackStatus {
   PLANNED
   WATCHING
+  PAUSED
   COMPLETED
   DROPPED
 
