@@ -362,6 +362,121 @@ describe('TmdbHttpClient', () => {
       expect(fetchFn).not.toHaveBeenCalled();
     });
   });
+
+  describe('network error (non-abort: DNS/ECONNREFUSED/TLS/socket-reset...) → retried then TmdbUnavailableError(retryable=true)', () => {
+    /**
+     * NOTE FOR GREEN-PHASE DEVELOPER (bug M1):
+     * `attemptFetch` currently only special-cases AbortError (`isAbortError`)
+     * — any OTHER exception thrown by `this.fetchFn(...)` (a generic
+     * `TypeError('fetch failed')`, `Error('ECONNREFUSED')`, a TLS failure,
+     * a socket reset...) is rethrown completely unchanged via the bare
+     * `throw error;` in `attemptFetch`'s catch block. That exception then
+     * propagates straight out of `requestJson`'s loop — it is NEVER
+     * retried and NEVER converted to a `TmdbUnavailableError`, contradicting
+     * `CatalogErrorCode.TMDB_UNAVAILABLE`'s own doc comment in
+     * packages/shared/src/enums/catalog-error-code.enum.ts ("network error,
+     * timeout, 5xx, rate-limit exhaustion" all map to TMDB_UNAVAILABLE).
+     * Fix: in `attemptFetch`, treat a non-abort network error the same way
+     * timeouts already are — return a `{ kind: 'network-error' }` (or
+     * similar) outcome that `requestJson` retries up to `maxRetries` with
+     * backoff, then converts to `TmdbUnavailableError(true)` on the last
+     * attempt — mirroring the existing `{ kind: 'timeout' }` handling.
+     * Until fixed, these tests fail: `fetchFn` is called exactly once (no
+     * retry) and the raw `TypeError`/`Error` propagates to the caller.
+     */
+    it('should retry up to maxRetries times before giving up, exactly like a 5xx', async () => {
+      const fetchFn = jest.fn<TmdbFetchFn>(() => Promise.reject(new TypeError('fetch failed')));
+      const sleepFn = jest.fn<SleepFn>(() => Promise.resolve(undefined));
+      const { client } = buildClient({ fetchFn, sleepFn, maxRetries: 2 });
+
+      await client.getMovieDetails(438631).catch((caught: unknown) => caught);
+
+      // 1 initial attempt + 2 retries = 3 calls, same cadence as the 5xx case.
+      expect(fetchFn).toHaveBeenCalledTimes(3);
+      expect(sleepFn).toHaveBeenCalled();
+    });
+
+    it('should throw a retryable TmdbUnavailableError, never the raw network error, once retries are exhausted', async () => {
+      const fetchFn = jest.fn<TmdbFetchFn>(() => Promise.reject(new Error('ECONNREFUSED')));
+      const sleepFn = jest.fn<SleepFn>(() => Promise.resolve(undefined));
+      const { client } = buildClient({ fetchFn, sleepFn, maxRetries: 1 });
+
+      const error = await client.getMovieDetails(438631).catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(TmdbUnavailableError);
+      expect((error as TmdbUnavailableError).retryable).toBe(true);
+    });
+
+    it('should behave identically for getShowDetails and searchByTitle (not just getMovieDetails)', async () => {
+      const fetchFn = jest.fn<TmdbFetchFn>(() => Promise.reject(new TypeError('fetch failed')));
+      const { client } = buildClient({ fetchFn, sleepFn: jest.fn<SleepFn>(() => Promise.resolve(undefined)), maxRetries: 0 });
+
+      const showError = await client.getShowDetails(1399).catch((caught: unknown) => caught);
+      const searchError = await client
+        .searchByTitle({ title: 'Dune', year: null, mediaType: 'MOVIE' })
+        .catch((caught: unknown) => caught);
+
+      expect(showError).toBeInstanceOf(TmdbUnavailableError);
+      expect(searchError).toBeInstanceOf(TmdbUnavailableError);
+    });
+  });
+
+  describe('findByExternalId', () => {
+    describe('input validation before any network call (security: tvdbId/imdbId come from an untrusted M1 import CSV)', () => {
+      /**
+       * NOTE FOR GREEN-PHASE DEVELOPER (security finding):
+       * Unlike `searchByTitle` (`searchQuerySchema.parse`) and
+       * `getMovieDetails`/`getShowDetails` (`tmdbIdSchema.parse`),
+       * `findByExternalId` currently runs NO zod validation at all before
+       * calling `resolveExternalIdParams` and issuing the network request —
+       * a malformed/hostile CSV row (e.g. a non-integer or negative tvdbId,
+       * or a garbage imdbId) sails straight through to `buildUrl`/`fetchFn`.
+       * Fix: at the top of `findByExternalId`, `.parse()` `query.tvdbId`
+       * with `externalTvdbIdSchema` and `query.imdbId` with
+       * `externalImdbIdSchema` (both newly added to
+       * packages/shared/src/contracts/catalog.contract.ts for this purpose),
+       * mirroring the existing `searchQuerySchema`/`tmdbIdSchema` pattern,
+       * so invalid input is rejected BEFORE ever reaching the network.
+       * Until fixed, every test below fails: `fetchFn` IS called instead of
+       * the promise rejecting beforehand.
+       */
+      it('should reject a non-integer tvdbId without calling fetch', async () => {
+        const { client, fetchFn } = buildClient();
+
+        await expect(client.findByExternalId({ tvdbId: 1.5 })).rejects.toThrow();
+        expect(fetchFn).not.toHaveBeenCalled();
+      });
+
+      it('should reject a negative tvdbId without calling fetch', async () => {
+        const { client, fetchFn } = buildClient();
+
+        await expect(client.findByExternalId({ tvdbId: -1 })).rejects.toThrow();
+        expect(fetchFn).not.toHaveBeenCalled();
+      });
+
+      it('should reject a zero tvdbId without calling fetch', async () => {
+        const { client, fetchFn } = buildClient();
+
+        await expect(client.findByExternalId({ tvdbId: 0 })).rejects.toThrow();
+        expect(fetchFn).not.toHaveBeenCalled();
+      });
+
+      it('should reject a malformed imdbId (not matching ^tt\\d+$) without calling fetch', async () => {
+        const { client, fetchFn } = buildClient();
+
+        await expect(client.findByExternalId({ imdbId: 'not-an-imdb-id' })).rejects.toThrow();
+        expect(fetchFn).not.toHaveBeenCalled();
+      });
+
+      it('should reject an imdbId missing the required "tt" prefix without calling fetch', async () => {
+        const { client, fetchFn } = buildClient();
+
+        await expect(client.findByExternalId({ imdbId: '0944947' })).rejects.toThrow();
+        expect(fetchFn).not.toHaveBeenCalled();
+      });
+    });
+  });
+
   describe('internal concurrency limiter', () => {
     it('should never have more than concurrencyLimit season-detail requests in flight at once', async () => {
       const concurrencyLimit = 2;

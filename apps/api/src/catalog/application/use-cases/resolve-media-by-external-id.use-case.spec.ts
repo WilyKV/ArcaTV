@@ -43,6 +43,19 @@ import { ResolveMediaByExternalIdUseCase } from './resolve-media-by-external-id.
  *     });
  *     execute(query: ExternalIdQuery): Promise<MatchResult>; // MatchResult from @bingelog/shared
  *   }
+ *
+ * IMPORTANT — the real shape of `found.data` (bug B1):
+ * In production, `tmdbProvider` is `TmdbHttpClient` (apps/api/src/catalog/
+ * infrastructure/tmdb-http-client.ts). Its `findByExternalId` does NOT
+ * return a flat `{ tmdbId, title, ... }` payload for a SHOW — it returns
+ * the *nested* `ShowDetails` shape it also uses for `getShowDetails`:
+ * `{ mediaType: 'SHOW', data: { show: { tmdbId, title, ... }, seasons: [...] } }`.
+ * Only the MOVIE branch is flat: `{ mediaType: 'MOVIE', data: { tmdbId, title, ... } }`.
+ * A mock that hands the use-case a flat shape for a SHOW is UNFAITHFUL to
+ * the real provider and hides the fact that this use-case's private
+ * `extractTmdbId(data)` (and catalog-match-cache.adapter.ts's `extractTitle`)
+ * only ever read `data.tmdbId`/`data.title` at the top level — see the
+ * "cache miss — provider finds a match" tests below.
  */
 
 interface CachedMediaRecord {
@@ -67,12 +80,20 @@ function createDeps(cached: CachedMediaRecord | null) {
     ),
   };
   const tmdbProvider = {
+    // Default mock is the REAL TmdbHttpClient shape for a SHOW: nested
+    // under `data.show`, never a flat `{ tmdbId, title }` (see the file-level
+    // "IMPORTANT" doc comment above re: bug B1). Tests that don't care about
+    // this default (cache-hit tests, where the provider is never called)
+    // are unaffected; tests that DO care override it explicitly below.
     findByExternalId: jest.fn(
       (_query: {
         tvdbId?: number;
         imdbId?: string;
       }): Promise<{ mediaType: 'SHOW' | 'MOVIE'; data: unknown }> =>
-        Promise.resolve({ mediaType: 'SHOW', data: { tmdbId: 999, title: 'Provider Show' } }),
+        Promise.resolve({
+          mediaType: 'SHOW',
+          data: { show: { tmdbId: 999, title: 'Provider Show' }, seasons: [] },
+        }),
     ),
   };
 
@@ -106,26 +127,78 @@ describe('ResolveMediaByExternalIdUseCase', () => {
   });
 
   describe('cache miss — provider finds a match', () => {
-    it('should query the provider and upsert the result into the cache, returning matched with the new entityId', async () => {
-      const deps = createDeps(null);
-      deps.tmdbProvider.findByExternalId.mockResolvedValue({
-        mediaType: 'SHOW',
-        data: { tmdbId: 1399, title: 'Game of Thrones' },
-      });
-      deps.cacheRepository.upsertByTmdbId.mockResolvedValue({
-        entityId: 'entity-new',
-        tmdbId: 1399,
-        mediaType: 'SHOW',
-      });
-      const useCase = createUseCase(deps);
+    describe('for a SHOW (real TmdbHttpClient shape: tmdbId/title nested under data.show)', () => {
+      it('should query the provider and upsert the result into the cache, returning matched with the tmdbId taken from data.show.tmdbId', async () => {
+        /**
+         * NOTE FOR GREEN-PHASE DEVELOPER (bug B1):
+         * This is the RED test that exposes B1. Previously this exact test
+         * mocked the provider with a FLAT shape (`{ tmdbId: 999, title: ... }`)
+         * for a SHOW, which `TmdbHttpClient.findByExternalId` never actually
+         * produces — it hid the bug. The mock below now mirrors the real
+         * client's nested output (`{ mediaType: 'SHOW', data: { show: {...},
+         * seasons: [...] } }`, see tmdb-http-client.ts's `findByExternalId` /
+         * `getShowDetails`).
+         *
+         * Expected fix: `resolve-media-by-external-id.use-case.ts`'s private
+         * `extractTmdbId(data)` must branch on `mediaType` (or otherwise
+         * read `data.show.tmdbId` for a SHOW and `data.tmdbId` for a MOVIE)
+         * instead of unconditionally reading `data.tmdbId` at the top level.
+         * Until fixed, `extractTmdbId` throws a plain
+         * `Error('TMDB provider payload is missing a numeric tmdbId.')` for
+         * every SHOW resolved by external id, which is not one of
+         * MediaNotFoundError/AmbiguousMatchError/TmdbUnavailableError, so
+         * `toProviderFailureResult` rethrows it and `execute()` rejects
+         * instead of resolving a `matched` MatchResult — this test fails
+         * (red) until that is fixed.
+         */
+        const deps = createDeps(null);
+        deps.tmdbProvider.findByExternalId.mockResolvedValue({
+          mediaType: 'SHOW',
+          data: { show: { tmdbId: 1399, title: 'Game of Thrones' }, seasons: [] },
+        });
+        deps.cacheRepository.upsertByTmdbId.mockResolvedValue({
+          entityId: 'entity-new',
+          tmdbId: 1399,
+          mediaType: 'SHOW',
+        });
+        const useCase = createUseCase(deps);
 
-      const result = await useCase.execute({ tvdbId: 121361 });
+        const result = await useCase.execute({ tvdbId: 121361 });
 
-      expect(deps.tmdbProvider.findByExternalId).toHaveBeenCalledWith({ tvdbId: 121361 });
-      expect(deps.cacheRepository.upsertByTmdbId).toHaveBeenCalledWith(
-        expect.objectContaining({ tmdbId: 1399, mediaType: 'SHOW' }),
-      );
-      expect(result).toEqual({ status: 'matched', tmdbId: 1399, entityId: 'entity-new' });
+        expect(deps.tmdbProvider.findByExternalId).toHaveBeenCalledWith({ tvdbId: 121361 });
+        expect(deps.cacheRepository.upsertByTmdbId).toHaveBeenCalledWith(
+          expect.objectContaining({ tmdbId: 1399, mediaType: 'SHOW' }),
+        );
+        expect(result).toEqual({ status: 'matched', tmdbId: 1399, entityId: 'entity-new' });
+      });
+    });
+
+    describe('for a MOVIE (real TmdbHttpClient shape: flat data.tmdbId/data.title — contrast/control case)', () => {
+      it('should query the provider and upsert the result into the cache, returning matched with the new entityId', async () => {
+        // Control case: the MOVIE branch of TmdbHttpClient.findByExternalId
+        // IS flat, so this mock is already faithful and this test should
+        // stay green both before and after the B1 fix — it exists to prove
+        // the fix does not regress the (already-correct) MOVIE path.
+        const deps = createDeps(null);
+        deps.tmdbProvider.findByExternalId.mockResolvedValue({
+          mediaType: 'MOVIE',
+          data: { tmdbId: 438631, title: 'Dune' },
+        });
+        deps.cacheRepository.upsertByTmdbId.mockResolvedValue({
+          entityId: 'entity-new',
+          tmdbId: 438631,
+          mediaType: 'MOVIE',
+        });
+        const useCase = createUseCase(deps);
+
+        const result = await useCase.execute({ imdbId: 'tt1160419' });
+
+        expect(deps.tmdbProvider.findByExternalId).toHaveBeenCalledWith({ imdbId: 'tt1160419' });
+        expect(deps.cacheRepository.upsertByTmdbId).toHaveBeenCalledWith(
+          expect.objectContaining({ tmdbId: 438631, mediaType: 'MOVIE' }),
+        );
+        expect(result).toEqual({ status: 'matched', tmdbId: 438631, entityId: 'entity-new' });
+      });
     });
   });
 
