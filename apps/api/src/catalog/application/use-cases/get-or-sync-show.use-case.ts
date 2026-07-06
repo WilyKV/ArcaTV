@@ -1,4 +1,5 @@
 import { MediaNotFoundError, TmdbUnavailableError } from '../../domain/errors.js';
+import type { ClockPort } from '../ports/clock.port.js';
 
 /**
  * Fetches (and caches) the full show + seasons + episodes tree from TMDB,
@@ -54,10 +55,6 @@ export interface GetOrSyncShowTmdbProviderPort {
     show: ShowSyncPayload;
     seasons: Array<{ season: SeasonSyncPayload; episodes: EpisodeSyncPayload[] }>;
   }>;
-}
-
-export interface ClockPort {
-  now(): Date;
 }
 
 export interface GetOrSyncShowUseCaseDeps {

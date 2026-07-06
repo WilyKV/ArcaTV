@@ -1,5 +1,6 @@
 import { externalImdbIdSchema, externalTvdbIdSchema, searchQuerySchema, tmdbIdSchema } from '@bingelog/shared';
 
+import type { CatalogMediaType } from '../application/ports/catalog-media-type.js';
 import { MediaNotFoundError, TmdbUnavailableError } from '../domain/errors.js';
 
 /**
@@ -43,8 +44,6 @@ export interface TmdbHttpClientConfig {
    */
   maxInFlightRequests?: number;
 }
-
-export type CatalogMediaType = 'SHOW' | 'MOVIE';
 
 export interface MediaSearchHit {
   tmdbId: number;
