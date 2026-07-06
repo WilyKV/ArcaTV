@@ -1,38 +1,20 @@
 import { Injectable } from '@nestjs/common';
+import type { EpisodeFiche, SeasonFiche, ShowFiche } from '@bingelog/shared';
 
 import { PrismaCatalogCacheRepository } from './prisma-catalog-cache.repository.js';
 
 /**
  * Bridges the Prisma-backed cache repository (flat-field upserts) to the
- * `{ ..., data: unknown }`-shaped cache port GetOrSyncShowUseCase expects.
- * `data` is opaque at that port's boundary (GetOrSyncShowUseCase itself never
- * reads it); this adapter is the one place that knows it's really a TMDB
- * fiche (ShowFiche/SeasonFiche/EpisodeFiche) and safely reads the fields it
- * needs to persist, without ever assuming a field is present (a malformed or
- * partial payload degrades to `null`/a placeholder rather than throwing).
+ * `ShowFiche`/`SeasonFiche`/`EpisodeFiche`-typed cache port
+ * GetOrSyncShowUseCase expects (get-or-sync-show.use-case.ts). Now that the
+ * port carries a concrete, Zod-inferred fiche instead of an opaque `unknown`
+ * bag, this is a direct field-by-field mapping — no more re-reading each
+ * field by magic string key out of a `Record<string, unknown>`.
  */
 
-function readString(bag: Record<string, unknown>, key: string): string | undefined {
-  const value = bag[key];
-  return typeof value === 'string' ? value : undefined;
-}
-
-function readNullableString(bag: Record<string, unknown>, key: string): string | null {
-  return readString(bag, key) ?? null;
-}
-
-function readNullableNumber(bag: Record<string, unknown>, key: string): number | null {
-  const value = bag[key];
-  return typeof value === 'number' ? value : null;
-}
-
-function readNullableDate(bag: Record<string, unknown>, key: string): Date | null {
-  const raw = readString(bag, key);
-  return raw === undefined ? null : new Date(raw);
-}
-
-function asBag(data: unknown): Record<string, unknown> {
-  return typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {};
+/** TMDB dates are plain `YYYY-MM-DD` strings; `firstAirDate`/`airDate` map to `Date | null` for Prisma. */
+function toDate(value: string | null): Date | null {
+  return value === null ? null : new Date(value);
 }
 
 @Injectable()
@@ -43,43 +25,43 @@ export class GetOrSyncShowCacheAdapter {
     return this.repository.findByTmdbId(tmdbId);
   }
 
-  upsertShow(input: { tmdbId: number; data: unknown }) {
-    const data = asBag(input.data);
+  upsertShow(input: { tmdbId: number; data: ShowFiche }) {
+    const { data } = input;
     return this.repository.upsertShow({
       tmdbId: input.tmdbId,
-      tvdbId: readNullableNumber(data, 'tvdbId'),
-      imdbId: readNullableString(data, 'imdbId'),
-      title: readString(data, 'title') ?? 'Unknown title',
-      originalTitle: readNullableString(data, 'originalTitle'),
-      overview: readNullableString(data, 'overview'),
-      posterPath: readNullableString(data, 'posterPath'),
-      firstAirDate: readNullableDate(data, 'firstAirDate'),
+      tvdbId: data.tvdbId,
+      imdbId: data.imdbId,
+      title: data.title,
+      originalTitle: data.originalTitle,
+      overview: data.overview,
+      posterPath: data.posterPath,
+      firstAirDate: toDate(data.firstAirDate),
     });
   }
 
-  upsertSeason(input: { showId: string; seasonNumber: number; data: unknown }) {
-    const data = asBag(input.data);
+  upsertSeason(input: { showId: string; seasonNumber: number; data: SeasonFiche }) {
+    const { data } = input;
     return this.repository.upsertSeason({
       showId: input.showId,
       seasonNumber: input.seasonNumber,
-      tmdbId: readNullableNumber(data, 'tmdbId'),
-      title: readNullableString(data, 'title'),
-      overview: readNullableString(data, 'overview'),
-      posterPath: readNullableString(data, 'posterPath'),
-      airDate: readNullableDate(data, 'airDate'),
+      tmdbId: data.tmdbId,
+      title: data.title,
+      overview: data.overview,
+      posterPath: data.posterPath,
+      airDate: toDate(data.airDate),
     });
   }
 
-  upsertEpisode(input: { seasonId: string; episodeNumber: number; data: unknown }) {
-    const data = asBag(input.data);
+  upsertEpisode(input: { seasonId: string; episodeNumber: number; data: EpisodeFiche }) {
+    const { data } = input;
     return this.repository.upsertEpisode({
       seasonId: input.seasonId,
       episodeNumber: input.episodeNumber,
-      tmdbId: readNullableNumber(data, 'tmdbId'),
-      title: readNullableString(data, 'title'),
-      overview: readNullableString(data, 'overview'),
-      airDate: readNullableDate(data, 'airDate'),
-      runtimeMinutes: readNullableNumber(data, 'runtimeMinutes'),
+      tmdbId: data.tmdbId,
+      title: data.title,
+      overview: data.overview,
+      airDate: toDate(data.airDate),
+      runtimeMinutes: data.runtimeMinutes,
     });
   }
 

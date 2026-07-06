@@ -7,23 +7,20 @@ import { GetOrSyncShowUseCase } from './get-or-sync-show.use-case.js';
  * Pure use-case unit test with mocked ports — no network, no Prisma
  * (InitialPrompt.md §5/§8: cache serveur des métadonnées, jamais de
  * suppression silencieuse d'une relation utilisateur). This file documents
- * the expected contract for the (not-yet-written) production code:
+ * the expected contract for the production code:
  *
- *   interface ShowSyncFiche { tmdbId: number; tvdbId: number | null; imdbId: string | null;
- *     title: string; originalTitle: string | null; overview: string | null;
- *     posterPath: string | null; firstAirDate: string | null }
- *   interface SeasonSyncFiche { tmdbId: number | null; seasonNumber: number; title: string | null;
- *     overview: string | null; posterPath: string | null; airDate: string | null }
- *   interface EpisodeSyncFiche { tmdbId: number | null; episodeNumber: number; title: string | null;
- *     overview: string | null; airDate: string | null; runtimeMinutes: number | null }
+ *   // ShowFiche / SeasonFiche / EpisodeFiche are @bingelog/shared's
+ *   // Zod-inferred fiche types — the same shapes TmdbHttpClient's mapping
+ *   // layer already produces (tmdb-http-client.ts), so the ports below carry
+ *   // them directly instead of an opaque `unknown` bag.
  *
  *   interface ShowCacheRecord { id: string; tmdbId: number; metadataSyncedAt: Date | null }
  *
  *   interface GetOrSyncShowCacheRepositoryPort {
  *     findByTmdbId(tmdbId: number): Promise<ShowCacheRecord | null>;
- *     upsertShow(input: { tmdbId: number; data: ShowSyncFiche }): Promise<ShowCacheRecord>;
- *     upsertSeason(input: { showId: string; seasonNumber: number; data: SeasonSyncFiche }): Promise<{ id: string }>;
- *     upsertEpisode(input: { seasonId: string; episodeNumber: number; data: EpisodeSyncFiche }): Promise<{ id: string }>;
+ *     upsertShow(input: { tmdbId: number; data: ShowFiche }): Promise<ShowCacheRecord>;
+ *     upsertSeason(input: { showId: string; seasonNumber: number; data: SeasonFiche }): Promise<{ id: string }>;
+ *     upsertEpisode(input: { seasonId: string; episodeNumber: number; data: EpisodeFiche }): Promise<{ id: string }>;
  *     // Exposed on the port for completeness (e.g. a future admin cleanup
  *     // job might need it) — GetOrSyncShowUseCase itself must NEVER call
  *     // these: a season/episode removed upstream on TMDB must not cascade
@@ -36,8 +33,8 @@ import { GetOrSyncShowUseCase } from './get-or-sync-show.use-case.js';
  *     // Resolves with the full show+seasons+episodes payload, or *throws*
  *     // MediaNotFoundError | TmdbUnavailableError.
  *     fetchShowDetails(tmdbId: number): Promise<{
- *       show: ShowSyncFiche;
- *       seasons: Array<{ season: SeasonSyncFiche; episodes: EpisodeSyncFiche[] }>;
+ *       show: ShowFiche;
+ *       seasons: Array<{ season: SeasonFiche; episodes: EpisodeFiche[] }>;
  *     }>;
  *   }
  *
@@ -68,23 +65,65 @@ interface ShowCacheRecord {
   metadataSyncedAt: Date | null;
 }
 
+interface ShowFicheFixture {
+  tmdbId: number;
+  tvdbId: number | null;
+  imdbId: string | null;
+  title: string;
+  originalTitle: string | null;
+  overview: string | null;
+  posterPath: string | null;
+  firstAirDate: string | null;
+}
+
+interface SeasonFicheFixture {
+  tmdbId: number | null;
+  seasonNumber: number;
+  title: string | null;
+  overview: string | null;
+  posterPath: string | null;
+  airDate: string | null;
+}
+
+interface EpisodeFicheFixture {
+  tmdbId: number | null;
+  episodeNumber: number;
+  title: string | null;
+  overview: string | null;
+  airDate: string | null;
+  runtimeMinutes: number | null;
+}
+
 interface ProviderPayload {
-  show: { tmdbId: number; title: string };
-  seasons: Array<{
-    season: { seasonNumber: number; title: string | null };
-    episodes: Array<{ episodeNumber: number; title: string | null }>;
-  }>;
+  show: ShowFicheFixture;
+  seasons: Array<{ season: SeasonFicheFixture; episodes: EpisodeFicheFixture[] }>;
 }
 
 function buildProviderPayload(): ProviderPayload {
   return {
-    show: { tmdbId: 1399, title: 'Game of Thrones' },
+    show: {
+      tmdbId: 1399,
+      tvdbId: null,
+      imdbId: null,
+      title: 'Game of Thrones',
+      originalTitle: null,
+      overview: null,
+      posterPath: null,
+      firstAirDate: null,
+    },
     seasons: [
       {
-        season: { seasonNumber: 1, title: 'Season 1' },
+        season: {
+          tmdbId: null,
+          seasonNumber: 1,
+          title: 'Season 1',
+          overview: null,
+          posterPath: null,
+          airDate: null,
+        },
         episodes: [
-          { episodeNumber: 1, title: 'Winter Is Coming' },
-          { episodeNumber: 2, title: 'The Kingsroad' },
+          { tmdbId: null, episodeNumber: 1, title: 'Winter Is Coming', overview: null, airDate: null, runtimeMinutes: null },
+          { tmdbId: null, episodeNumber: 2, title: 'The Kingsroad', overview: null, airDate: null, runtimeMinutes: null },
         ],
       },
     ],

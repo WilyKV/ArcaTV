@@ -1,3 +1,5 @@
+import type { EpisodeFiche, SeasonFiche, ShowFiche } from '@bingelog/shared';
+
 import { MediaNotFoundError, TmdbUnavailableError } from '../../domain/errors.js';
 import type { ClockPort } from '../ports/clock.port.js';
 
@@ -10,22 +12,18 @@ import type { ClockPort } from '../ports/clock.port.js';
  * repository port exposes delete methods (e.g. for a future admin cleanup
  * job), a season/episode removed upstream on TMDB must never cascade into
  * deleting a local user relation (watch history, ratings...).
+ *
+ * The cache/provider ports below are typed directly against
+ * `@bingelog/shared`'s `ShowFiche`/`SeasonFiche`/`EpisodeFiche` — the same
+ * Zod-inferred shapes `TmdbHttpClient` already maps its responses into
+ * (tmdb-http-client.ts). Previously `data` was typed `unknown` at this
+ * boundary, which bought nothing (both sides of the boundary already agreed
+ * on the concrete fiche shape) while forcing the tmdb-provider adapter to
+ * rebuild each fiche via spread and the cache adapter to re-extract every
+ * field by key from an opaque bag — duplicating field knowledge that
+ * `tmdb-http-client.ts`'s mapping already owns, and losing type safety on a
+ * pointless typed → unknown → re-parsed round trip.
  */
-
-export interface ShowSyncPayload {
-  tmdbId: number;
-  [key: string]: unknown;
-}
-
-export interface SeasonSyncPayload {
-  seasonNumber: number;
-  [key: string]: unknown;
-}
-
-export interface EpisodeSyncPayload {
-  episodeNumber: number;
-  [key: string]: unknown;
-}
 
 export interface ShowCacheRecord {
   id: string;
@@ -35,16 +33,12 @@ export interface ShowCacheRecord {
 
 export interface GetOrSyncShowCacheRepositoryPort {
   findByTmdbId(tmdbId: number): Promise<ShowCacheRecord | null>;
-  upsertShow(input: { tmdbId: number; data: ShowSyncPayload }): Promise<ShowCacheRecord>;
-  upsertSeason(input: {
-    showId: string;
-    seasonNumber: number;
-    data: SeasonSyncPayload;
-  }): Promise<{ id: string }>;
+  upsertShow(input: { tmdbId: number; data: ShowFiche }): Promise<ShowCacheRecord>;
+  upsertSeason(input: { showId: string; seasonNumber: number; data: SeasonFiche }): Promise<{ id: string }>;
   upsertEpisode(input: {
     seasonId: string;
     episodeNumber: number;
-    data: EpisodeSyncPayload;
+    data: EpisodeFiche;
   }): Promise<{ id: string }>;
   deleteSeason(seasonId: string): Promise<void>;
   deleteEpisode(episodeId: string): Promise<void>;
@@ -52,8 +46,8 @@ export interface GetOrSyncShowCacheRepositoryPort {
 
 export interface GetOrSyncShowTmdbProviderPort {
   fetchShowDetails(tmdbId: number): Promise<{
-    show: ShowSyncPayload;
-    seasons: Array<{ season: SeasonSyncPayload; episodes: EpisodeSyncPayload[] }>;
+    show: ShowFiche;
+    seasons: Array<{ season: SeasonFiche; episodes: EpisodeFiche[] }>;
   }>;
 }
 
@@ -98,7 +92,7 @@ export class GetOrSyncShowUseCase {
 
   private async syncSeasons(
     showId: string,
-    seasons: Array<{ season: SeasonSyncPayload; episodes: EpisodeSyncPayload[] }>,
+    seasons: Array<{ season: SeasonFiche; episodes: EpisodeFiche[] }>,
   ): Promise<void> {
     for (const { season, episodes } of seasons) {
       const seasonRecord = await this.deps.cacheRepository.upsertSeason({
@@ -110,7 +104,7 @@ export class GetOrSyncShowUseCase {
     }
   }
 
-  private async syncEpisodes(seasonId: string, episodes: EpisodeSyncPayload[]): Promise<void> {
+  private async syncEpisodes(seasonId: string, episodes: EpisodeFiche[]): Promise<void> {
     for (const episode of episodes) {
       await this.deps.cacheRepository.upsertEpisode({
         seasonId,
