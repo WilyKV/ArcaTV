@@ -6,3 +6,4 @@ export * from './catalog-error-code.enum.js';
 export * from './tracking-error-code.enum.js';
 export * from './favorites-error-code.enum.js';
 export * from './lists-error-code.enum.js';
+export * from './rating-error-code.enum.js';

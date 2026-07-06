@@ -5,3 +5,4 @@ export * from './catalog.dto.js';
 export * from './tracking.dto.js';
 export * from './favorites.dto.js';
 export * from './lists.dto.js';
+export * from './ratings.dto.js';
