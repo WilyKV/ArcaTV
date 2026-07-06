@@ -418,6 +418,28 @@ describe('catalog HTTP endpoints (e2e)', () => {
       },
     );
 
+    /**
+     * Pagination ceiling (security audit / review finding, low severity):
+     * `searchCatalogQuerySchema.page` is bounded at `MAX_CATALOG_SEARCH_PAGE`
+     * (500, see catalog.contract.ts's doc comment) so an unreasonably deep
+     * `page` (e.g. `100000`) — a cheap amplification vector against the
+     * TMDB-backed search use-case, with no legitimate UI use case — is
+     * rejected with 400 *before* any TMDB call, exactly like every other
+     * `page` validation failure above.
+     */
+    it.each(['501', '100000'])(
+      'rejects a page beyond the pagination ceiling (%j): 400, TMDB never called',
+      async (page) => {
+        const response = await request(httpServer())
+          .get('/api/v1/catalog/search')
+          .query({ query: 'Dune', page });
+
+        expect(response.status).toBe(400);
+        expect(response.headers['content-type']).toContain('application/problem+json');
+        expect(tmdbClient.searchByTitle).not.toHaveBeenCalled();
+      },
+    );
+
     it('returns 503 problem+json (code TMDB_UNAVAILABLE) when the provider is down', async () => {
       tmdbClient.searchByTitle.mockRejectedValue(new TmdbUnavailableError(true));
 
