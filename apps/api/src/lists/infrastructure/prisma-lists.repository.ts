@@ -4,6 +4,7 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import type { ListItemRow } from '../application/use-cases/get-list.use-case.js';
 import type { ListSummaryRow } from '../application/use-cases/list-lists.use-case.js';
 import type { ListItemRecord, ListRecord } from '../application/list.js';
+import { DuplicateListNameError } from '../domain/errors.js';
 
 export interface CreateListInput {
   userId: string;
@@ -52,10 +53,26 @@ const MEDIA_INCLUDE = {
 export class PrismaListsRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
+  /**
+   * `CreateListUseCase`'s (userId, name) case-insensitive pre-check is the
+   * primary defense against duplicate names, but a genuine TOCTOU race
+   * still hits the DB's own case-insensitive UNIQUE index
+   * (`lists_user_id_lower_name_key`) — caught here and surfaced as a real
+   * 409 `DuplicateListNameError`, NOT absorbed into an idempotent success
+   * like `createListItem`/favorites (there is no sensible "existing
+   * resource" to return: two distinct rows are racing for one name).
+   */
   async createList(input: CreateListInput): Promise<ListRecord> {
-    return this.prisma.list.create({
-      data: { userId: input.userId, name: input.name, description: input.description ?? null },
-    });
+    try {
+      return await this.prisma.list.create({
+        data: { userId: input.userId, name: input.name, description: input.description ?? null },
+      });
+    } catch (error) {
+      if (!isUniqueConstraintViolation(error)) {
+        throw error;
+      }
+      throw new DuplicateListNameError();
+    }
   }
 
   /**
@@ -84,11 +101,19 @@ export class PrismaListsRepository {
     return this.prisma.list.findUnique({ where: { id: listId } });
   }
 
+  /** Same P2002-race handling as `createList` above — see its doc comment. */
   async updateList(listId: string, input: UpdateListInput): Promise<ListRecord> {
-    return this.prisma.list.update({
-      where: { id: listId },
-      data: { name: input.name, description: input.description ?? null },
-    });
+    try {
+      return await this.prisma.list.update({
+        where: { id: listId },
+        data: { name: input.name, description: input.description ?? null },
+      });
+    } catch (error) {
+      if (!isUniqueConstraintViolation(error)) {
+        throw error;
+      }
+      throw new DuplicateListNameError();
+    }
   }
 
   async deleteList(listId: string): Promise<void> {
