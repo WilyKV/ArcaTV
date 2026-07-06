@@ -22,6 +22,13 @@ import { HealthModule } from './health/health.module.js';
         customProps: () => ({ context: 'HTTP' }),
       },
     }),
+    // NOTE: no `ThrottlerModule.forRoot()` here — `AccountModule` and
+    // `CatalogModule` each import it themselves, both pointing at the exact
+    // same shared `THROTTLER_CONFIG` constant (see
+    // common/throttler/throttler.config.ts for why identical options across
+    // both registrations is what keeps them from clobbering each other once
+    // composed together here, while still letting each module be built and
+    // tested standalone, e.g. apps/api/test/account.integration-spec.ts).
     HealthModule,
     AccountModule,
     CatalogModule,
