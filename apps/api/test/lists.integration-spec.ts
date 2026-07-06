@@ -7,6 +7,7 @@ import { PrismaClient } from '@prisma/client';
 import { describe, expect, it, beforeAll, afterAll } from '@jest/globals';
 
 import { PrismaListsRepository } from '../src/lists/infrastructure/prisma-lists.repository.js';
+import { DuplicateListNameError } from '../src/lists/domain/errors.js';
 
 /**
  * ============================================================================
@@ -138,6 +139,87 @@ describe('PrismaListsRepository (integration)', () => {
       await expect(
         repository.findListByUserAndNameCaseInsensitive(user.id, 'mixed case title'),
       ).resolves.toMatchObject({ name: 'Mixed Case Title' });
+    });
+  });
+
+  describe('P2002 race -> DuplicateListNameError (repository-level, bypasses use-case pre-check)', () => {
+    // ==========================================================================
+    // NOTE FOR THE GREEN-PHASE DEVELOPER (code review Majeur — create-list /
+    // rename-list return 500 instead of 409 under a genuine unique-constraint
+    // race)
+    // ==========================================================================
+    // `CreateListUseCase`/`RenameListUseCase` (apps/api/src/lists/application/
+    // use-cases/{create-list,rename-list}.use-case.ts) do a check-then-create:
+    // they call `findListByUserAndNameCaseInsensitive` first and only throw
+    // `DuplicateListNameError` when THAT lookup already finds a collision.
+    // Under a genuine TOCTOU race — two requests for the SAME (userId, name)
+    // both pass that pre-check before either one has inserted/updated — the
+    // SECOND write still hits the DB's own case-insensitive UNIQUE index
+    // (`lists_user_id_lower_name_key`, see prisma/migrations/
+    // 20260706180000_add_list_name_unique_ci/migration.sql — the index itself
+    // IS already applied) and Prisma raises a raw P2002
+    // (`Prisma.PrismaClientKnownRequestError`).
+    //
+    // `PrismaListsRepository.createList`/`updateList`
+    // (apps/api/src/lists/infrastructure/prisma-lists.repository.ts) do NOT
+    // catch that P2002 today — contrast with `createListItem` in the very
+    // same file, which DOES catch it via the already-defined
+    // `isUniqueConstraintViolation(error)` helper (ADR-0010 idempotence
+    // pattern). The migration's own comment, and this file's original
+    // top-of-file note, both CLAIM `createList` "catches the resulting P2002
+    // ... and surfaces it as DuplicateListNameError" — that claim is false as
+    // of this writing; there is no try/catch around either
+    // `this.prisma.list.create(...)` or `this.prisma.list.update(...)`. An
+    // uncaught P2002 propagates past `ListsErrorFilter` (which only
+    // `@Catch`es the five `ListsDomainError` subclasses — see
+    // apps/api/src/lists/interface/lists-error.filter.ts) straight to Nest's
+    // default exception handling: an unhandled 500, not the intended 409.
+    //
+    // The two tests below call `repository.createList`/`repository.
+    // updateList` DIRECTLY — bypassing the use-case's pre-check entirely —
+    // to force that exact P2002 path DETERMINISTICALLY, instead of relying on
+    // a flaky real race between two concurrent HTTP requests. They are
+    // stricter than the pre-existing tests in the "list name uniqueness"
+    // block above (which only assert a generic `.rejects.toThrow()` and
+    // therefore already pass today even though they get a raw Prisma error,
+    // not `DuplicateListNameError`): these new tests assert the SPECIFIC
+    // error class, which is the whole point of the fix.
+    //
+    // FIX (apps/api/src/lists/infrastructure/prisma-lists.repository.ts):
+    // wrap the body of `createList` AND of `updateList` in a try/catch that
+    // calls the existing `isUniqueConstraintViolation(error)` helper and, on
+    // a match, throws `new DuplicateListNameError()` (import it from
+    // `../domain/errors.js`) instead of letting the raw Prisma error escape.
+    // This mirrors `PrismaFavoritesRepository.create`'s P2002 catch
+    // structurally, but the outcome here must be a THROWN 409, NOT an
+    // idempotent absorbed success like favorites/list-items — there is no
+    // sensible "existing resource" to return instead, since two DIFFERENT
+    // list rows are racing for the same name, not the same logical item.
+    // ==========================================================================
+
+    it('createList: a second createList() call for the same user with a CASE-DIFFERENT name throws DuplicateListNameError, not a raw Prisma error', async () => {
+      const user = await createUser('lists-p2002-create@bingelog.test');
+      await repository.createList({ userId: user.id, name: 'Race Condition Watchlist' });
+
+      await expect(
+        repository.createList({ userId: user.id, name: 'race condition watchlist' }),
+      ).rejects.toThrow(DuplicateListNameError);
+    });
+
+    it("updateList: renaming a list directly (no use-case pre-check) to match another of the SAME user's list names (case-different) throws DuplicateListNameError", async () => {
+      const user = await createUser('lists-p2002-update@bingelog.test');
+      const listOne = await repository.createList({ userId: user.id, name: 'Existing List' });
+      const listTwo = await repository.createList({ userId: user.id, name: 'List To Rename' });
+
+      // Bypasses RenameListUseCase's own findByUserAndNameCaseInsensitive
+      // collision pre-check on purpose — calls the repository method
+      // directly, exactly as a genuine concurrent race would reach it.
+      await expect(repository.updateList(listTwo.id, { name: 'existing list' })).rejects.toThrow(
+        DuplicateListNameError,
+      );
+
+      // Non-regression: listOne itself must be left untouched by the failed update.
+      await expect(repository.findListById(listOne.id)).resolves.toMatchObject({ name: 'Existing List' });
     });
   });
 
