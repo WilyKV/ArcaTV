@@ -219,7 +219,7 @@ describe('PrismaListsRepository (integration)', () => {
       );
 
       // Non-regression: listOne itself must be left untouched by the failed update.
-      await expect(repository.findListById(listOne.id)).resolves.toMatchObject({ name: 'Existing List' });
+      await expect(repository.findListById(listOne.id, user.id)).resolves.toMatchObject({ name: 'Existing List' });
     });
   });
 

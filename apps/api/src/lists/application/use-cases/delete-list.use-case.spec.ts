@@ -17,7 +17,7 @@ import { DeleteListUseCase } from './delete-list.use-case.js';
  *   }
  *
  *   interface DeleteListRepositoryPort {
- *     findById(listId: string): Promise<ListRecord | null>;
+ *     findById(listId: string, userId: string): Promise<ListRecord | null>;
  *     delete(listId: string): Promise<void>;
  *   }
  *
@@ -65,7 +65,9 @@ function buildRecord(overrides: Partial<ListRecord> = {}): ListRecord {
 
 function createDeps() {
   const listRepository = {
-    findById: jest.fn((_listId: string): Promise<ListRecord | null> => Promise.resolve(buildRecord())),
+    findById: jest.fn(
+      (_listId: string, _userId: string): Promise<ListRecord | null> => Promise.resolve(buildRecord()),
+    ),
     delete: jest.fn((_listId: string): Promise<void> => Promise.resolve(undefined)),
   };
 

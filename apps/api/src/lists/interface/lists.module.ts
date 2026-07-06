@@ -23,8 +23,10 @@ import { ListsController } from './lists.controller.js';
  * instead of repeating the same inline object literal below — mirrors
  * tracking.module.ts's `trackedItemReader`.
  */
-function listReader(repository: PrismaListsRepository): { findById: (id: string) => ReturnType<PrismaListsRepository['findListById']> } {
-  return { findById: (id: string) => repository.findListById(id) };
+function listReader(
+  repository: PrismaListsRepository,
+): { findById: (id: string, userId: string) => ReturnType<PrismaListsRepository['findListById']> } {
+  return { findById: (id: string, userId: string) => repository.findListById(id, userId) };
 }
 
 /**
@@ -113,7 +115,7 @@ function listReader(repository: PrismaListsRepository): { findById: (id: string)
         new RemoveListItemUseCase({
           listRepository: listReader(repository),
           listItemRepository: {
-            findById: (itemId) => repository.findListItemById(itemId),
+            findById: (itemId, listId) => repository.findListItemById(itemId, listId),
             delete: (itemId) => repository.deleteListItem(itemId),
           },
         }),

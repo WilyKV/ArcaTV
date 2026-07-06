@@ -31,7 +31,7 @@ export interface GetMovieDetailsPort {
 }
 
 export interface AddListItemListPort {
-  findById(listId: string): Promise<ListRecord | null>;
+  findById(listId: string, userId: string): Promise<ListRecord | null>;
 }
 
 export interface AddListItemRepositoryPort {
@@ -76,7 +76,7 @@ export class AddListItemUseCase {
   }
 
   async executeDetailed(input: AddListItemInput): Promise<AddListItemDetailedResult> {
-    const list = await this.deps.listRepository.findById(input.listId);
+    const list = await this.deps.listRepository.findById(input.listId, input.userId);
     assertOwnedList(list, input.userId);
 
     if (input.mediaType === 'show') {

@@ -14,7 +14,7 @@ import type { ListRecord } from '../list.js';
  */
 
 export interface DeleteListRepositoryPort {
-  findById(listId: string): Promise<ListRecord | null>;
+  findById(listId: string, userId: string): Promise<ListRecord | null>;
   delete(listId: string): Promise<void>;
 }
 
@@ -31,7 +31,7 @@ export class DeleteListUseCase {
   constructor(private readonly deps: DeleteListUseCaseDeps) {}
 
   async execute(input: DeleteListInput): Promise<void> {
-    const list = await this.deps.listRepository.findById(input.listId);
+    const list = await this.deps.listRepository.findById(input.listId, input.userId);
     assertOwnedList(list, input.userId);
     await this.deps.listRepository.delete(input.listId);
   }

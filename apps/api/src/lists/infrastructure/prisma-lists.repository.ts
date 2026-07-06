@@ -97,8 +97,15 @@ export class PrismaListsRepository {
     return rows[0] ?? null;
   }
 
-  async findListById(listId: string): Promise<ListRecord | null> {
-    return this.prisma.list.findUnique({ where: { id: listId } });
+  /**
+   * ADR-0009 layer-3 defense in depth: scoped by `userId` directly in the
+   * `where` clause so a cross-user lookup returns `null` at the query level
+   * already — `assertOwnedList` (layer 4) still runs downstream as a
+   * redundant-by-design second check, so "not found" and "not yours" keep
+   * mapping to the exact same 404.
+   */
+  async findListById(listId: string, userId: string): Promise<ListRecord | null> {
+    return this.prisma.list.findUnique({ where: { id: listId, userId } });
   }
 
   /** Same P2002-race handling as `createList` above — see its doc comment. */
@@ -197,8 +204,14 @@ export class PrismaListsRepository {
     };
   }
 
-  async findListItemById(itemId: string): Promise<ListItemRecord | null> {
-    return this.prisma.listItem.findUnique({ where: { id: itemId } });
+  /**
+   * ADR-0009 layer-3 defense in depth: scoped by `listId` directly in the
+   * `where` clause (the caller already owns `listId` via the preceding
+   * `assertOwnedList` check) — `assertOwnedListItem` (layer 4) still runs
+   * downstream as a redundant-by-design second check.
+   */
+  async findListItemById(itemId: string, listId: string): Promise<ListItemRecord | null> {
+    return this.prisma.listItem.findUnique({ where: { id: itemId, listId } });
   }
 
   async deleteListItem(itemId: string): Promise<void> {

@@ -19,7 +19,7 @@ import { AddListItemUseCase } from './add-list-item.use-case.js';
  *     position: number; addedAt: Date;
  *   }
  *
- *   interface AddListItemListPort { findById(listId: string): Promise<ListRecord | null>; }
+ *   interface AddListItemListPort { findById(listId: string, userId: string): Promise<ListRecord | null>; }
  *
  *   // IDEMPOTENCE (ADR-0010, "catch P2002" pattern — same as
  *   // AddFavoriteRepositoryPort): attempts an INSERT unconditionally
@@ -102,7 +102,9 @@ function buildItem(overrides: Partial<ListItemRecord> = {}): ListItemRecord {
 
 function createDeps() {
   const listRepository = {
-    findById: jest.fn((_listId: string): Promise<ListRecord | null> => Promise.resolve(buildList())),
+    findById: jest.fn(
+      (_listId: string, _userId: string): Promise<ListRecord | null> => Promise.resolve(buildList()),
+    ),
   };
   const listItemRepository = {
     create: jest.fn(
@@ -149,7 +151,7 @@ describe('AddListItemUseCase', () => {
 
     const result = await useCase.execute({ userId: OWNER_ID, listId: LIST_ID, tmdbId: 1399, mediaType: 'show' });
 
-    expect(deps.listRepository.findById).toHaveBeenCalledWith(LIST_ID);
+    expect(deps.listRepository.findById).toHaveBeenCalledWith(LIST_ID, OWNER_ID);
     expect(deps.getOrSyncShow.execute).toHaveBeenCalledWith(1399);
     expect(deps.listItemRepository.create).toHaveBeenCalledWith(
       expect.objectContaining({ listId: LIST_ID, showId: 'show-1' }),

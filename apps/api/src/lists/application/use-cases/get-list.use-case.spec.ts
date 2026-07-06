@@ -37,7 +37,7 @@ import { GetListUseCase } from './get-list.use-case.js';
  *   }
  *
  *   interface GetListRepositoryPort {
- *     findById(listId: string): Promise<ListRecord | null>;
+ *     findById(listId: string, userId: string): Promise<ListRecord | null>;
  *   }
  *
  *   interface GetListItemsReaderPort {
@@ -106,7 +106,9 @@ function itemRow(overrides: Partial<ListItemRow> = {}): ListItemRow {
 
 function createDeps() {
   const listRepository = {
-    findById: jest.fn((_listId: string): Promise<ListRecord | null> => Promise.resolve(buildList())),
+    findById: jest.fn(
+      (_listId: string, _userId: string): Promise<ListRecord | null> => Promise.resolve(buildList()),
+    ),
   };
   const listItemsReader = {
     findAllForList: jest.fn((_listId: string): Promise<ListItemRow[]> => Promise.resolve([itemRow()])),

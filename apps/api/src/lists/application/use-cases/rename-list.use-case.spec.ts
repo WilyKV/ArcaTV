@@ -17,7 +17,7 @@ import { RenameListUseCase } from './rename-list.use-case.js';
  *   }
  *
  *   interface RenameListRepositoryPort {
- *     findById(listId: string): Promise<ListRecord | null>;
+ *     findById(listId: string, userId: string): Promise<ListRecord | null>;
  *     // MUST be able to exclude the list being renamed from the collision
  *     // check (renaming a list to its OWN current name — e.g. only editing
  *     // description — must never 409 against itself).
@@ -74,7 +74,9 @@ function buildRecord(overrides: Partial<ListRecord> = {}): ListRecord {
 
 function createDeps() {
   const listRepository = {
-    findById: jest.fn((_listId: string): Promise<ListRecord | null> => Promise.resolve(buildRecord())),
+    findById: jest.fn(
+      (_listId: string, _userId: string): Promise<ListRecord | null> => Promise.resolve(buildRecord()),
+    ),
     findByUserAndNameCaseInsensitive: jest.fn(
       (_userId: string, _name: string, _excludeListId?: string): Promise<ListRecord | null> => Promise.resolve(null),
     ),

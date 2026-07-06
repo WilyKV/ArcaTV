@@ -19,11 +19,11 @@ import type { ListItemRecord, ListRecord } from '../list.js';
  */
 
 export interface RemoveListItemListPort {
-  findById(listId: string): Promise<ListRecord | null>;
+  findById(listId: string, userId: string): Promise<ListRecord | null>;
 }
 
 export interface RemoveListItemRepositoryPort {
-  findById(itemId: string): Promise<ListItemRecord | null>;
+  findById(itemId: string, listId: string): Promise<ListItemRecord | null>;
   delete(itemId: string): Promise<void>;
 }
 
@@ -42,10 +42,10 @@ export class RemoveListItemUseCase {
   constructor(private readonly deps: RemoveListItemUseCaseDeps) {}
 
   async execute(input: RemoveListItemInput): Promise<void> {
-    const list = await this.deps.listRepository.findById(input.listId);
+    const list = await this.deps.listRepository.findById(input.listId, input.userId);
     assertOwnedList(list, input.userId);
 
-    const item = await this.deps.listItemRepository.findById(input.itemId);
+    const item = await this.deps.listItemRepository.findById(input.itemId, input.listId);
     assertOwnedListItem(item, input.listId);
 
     await this.deps.listItemRepository.delete(input.itemId);

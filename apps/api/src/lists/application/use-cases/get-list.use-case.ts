@@ -22,7 +22,7 @@ export interface ListItemRow {
 }
 
 export interface GetListRepositoryPort {
-  findById(listId: string): Promise<ListRecord | null>;
+  findById(listId: string, userId: string): Promise<ListRecord | null>;
 }
 
 export interface GetListItemsReaderPort {
@@ -49,7 +49,7 @@ export class GetListUseCase {
   constructor(private readonly deps: GetListUseCaseDeps) {}
 
   async execute(input: GetListInput): Promise<GetListResult> {
-    const list = await this.deps.listRepository.findById(input.listId);
+    const list = await this.deps.listRepository.findById(input.listId, input.userId);
     assertOwnedList(list, input.userId);
     const items = await this.deps.listItemsReader.findAllForList(input.listId);
     return { list, items };

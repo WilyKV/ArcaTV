@@ -12,7 +12,7 @@ import type { ListRecord } from '../list.js';
  */
 
 export interface RenameListRepositoryPort {
-  findById(listId: string): Promise<ListRecord | null>;
+  findById(listId: string, userId: string): Promise<ListRecord | null>;
   findByUserAndNameCaseInsensitive(userId: string, name: string, excludeListId?: string): Promise<ListRecord | null>;
   update(listId: string, input: { name: string; description?: string }): Promise<ListRecord>;
 }
@@ -32,7 +32,7 @@ export class RenameListUseCase {
   constructor(private readonly deps: RenameListUseCaseDeps) {}
 
   async execute(input: RenameListInput): Promise<ListRecord> {
-    const list = await this.deps.listRepository.findById(input.listId);
+    const list = await this.deps.listRepository.findById(input.listId, input.userId);
     assertOwnedList(list, input.userId);
 
     const collision = await this.deps.listRepository.findByUserAndNameCaseInsensitive(

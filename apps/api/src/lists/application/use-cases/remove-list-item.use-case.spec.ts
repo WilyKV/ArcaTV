@@ -20,9 +20,9 @@ import { RemoveListItemUseCase } from './remove-list-item.use-case.js';
  *   interface ListRecord { id: string; userId: string; ... }
  *   interface ListItemRecord { id: string; listId: string; ... }
  *
- *   interface RemoveListItemListPort { findById(listId: string): Promise<ListRecord | null>; }
+ *   interface RemoveListItemListPort { findById(listId: string, userId: string): Promise<ListRecord | null>; }
  *   interface RemoveListItemRepositoryPort {
- *     findById(itemId: string): Promise<ListItemRecord | null>;
+ *     findById(itemId: string, listId: string): Promise<ListItemRecord | null>;
  *     delete(itemId: string): Promise<void>;
  *   }
  *
@@ -97,10 +97,14 @@ function itemRecord(overrides: Partial<ListItemRecord> = {}): ListItemRecord {
 
 function createDeps() {
   const listRepository = {
-    findById: jest.fn((listId: string): Promise<ListRecord | null> => Promise.resolve(listRecord(listId))),
+    findById: jest.fn(
+      (listId: string, _userId: string): Promise<ListRecord | null> => Promise.resolve(listRecord(listId)),
+    ),
   };
   const listItemRepository = {
-    findById: jest.fn((_itemId: string): Promise<ListItemRecord | null> => Promise.resolve(itemRecord())),
+    findById: jest.fn(
+      (_itemId: string, _listId: string): Promise<ListItemRecord | null> => Promise.resolve(itemRecord()),
+    ),
     delete: jest.fn((_itemId: string): Promise<void> => Promise.resolve(undefined)),
   };
 

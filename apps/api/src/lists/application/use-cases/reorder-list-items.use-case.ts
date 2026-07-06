@@ -18,7 +18,7 @@ import type { ListRecord } from '../list.js';
  */
 
 export interface ReorderListPort {
-  findById(listId: string): Promise<ListRecord | null>;
+  findById(listId: string, userId: string): Promise<ListRecord | null>;
 }
 
 export interface ReorderListItemsRepositoryPort {
@@ -41,7 +41,7 @@ export class ReorderListItemsUseCase {
   constructor(private readonly deps: ReorderListItemsUseCaseDeps) {}
 
   async execute(input: ReorderListItemsInput): Promise<void> {
-    const list = await this.deps.listRepository.findById(input.listId);
+    const list = await this.deps.listRepository.findById(input.listId, input.userId);
     assertOwnedList(list, input.userId);
 
     const existingItemIds = await this.deps.listItemRepository.findAllIdsForList(input.listId);

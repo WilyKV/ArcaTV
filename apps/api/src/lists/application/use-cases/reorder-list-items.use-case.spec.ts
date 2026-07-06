@@ -16,7 +16,7 @@ import { ReorderListItemsUseCase } from './reorder-list-items.use-case.js';
  *
  *   interface ListRecord { id: string; userId: string; ... }
  *
- *   interface ReorderListPort { findById(listId: string): Promise<ListRecord | null>; }
+ *   interface ReorderListPort { findById(listId: string, userId: string): Promise<ListRecord | null>; }
  *   interface ReorderListItemsRepositoryPort {
  *     findAllIdsForList(listId: string): Promise<string[]>;
  *     // Applies the FULL plan inside one $transaction — no partial
@@ -80,7 +80,9 @@ function buildList(overrides: Partial<ListRecord> = {}): ListRecord {
 
 function createDeps() {
   const listRepository = {
-    findById: jest.fn((_listId: string): Promise<ListRecord | null> => Promise.resolve(buildList())),
+    findById: jest.fn(
+      (_listId: string, _userId: string): Promise<ListRecord | null> => Promise.resolve(buildList()),
+    ),
   };
   const listItemRepository = {
     findAllIdsForList: jest.fn((_listId: string): Promise<string[]> => Promise.resolve([ITEM_A, ITEM_B, ITEM_C])),
