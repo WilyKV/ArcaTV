@@ -10,7 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import {
   accessTokenResponseSchema,
   registerResponseSchema,
@@ -44,19 +44,23 @@ export class AccountController {
 
   // InitialPrompt.md §10 rate limiting: max 15 req/60s/IP. Overrides the
   // module's 'default' throttler (set at the login threshold) downward.
+  // review M4: skip the catalog throttlers so /auth/* is governed only by
+  // 'default', regardless of how those unrelated budgets are configured.
   @Post('register')
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 15, ttl: 60_000 } })
+  @SkipThrottle({ 'catalog-search': true, 'catalog-detail': true })
   async register(@Body() body: RegisterRequestDto): Promise<RegisterResponse> {
     const user = await this.registerUseCase.execute(body);
     return registerResponseSchema.parse(user);
   }
 
   // InitialPrompt.md §10 rate limiting: max 20 req/60s/IP (the module's
-  // 'default' throttler threshold).
+  // 'default' throttler threshold). review M4: see 'register' above.
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @UseGuards(ThrottlerGuard)
+  @SkipThrottle({ 'catalog-search': true, 'catalog-detail': true })
   async login(
     @Body() body: LoginRequestDto,
     @Res({ passthrough: true }) response: Response,
