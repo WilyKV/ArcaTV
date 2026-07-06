@@ -23,6 +23,7 @@ import { LoginUseCase } from '../application/use-cases/login.use-case.js';
 import { LogoutUseCase } from '../application/use-cases/logout.use-case.js';
 import { RefreshUseCase } from '../application/use-cases/refresh.use-case.js';
 import { RegisterUseCase } from '../application/use-cases/register.use-case.js';
+import { Public } from '../../common/auth/public.decorator.js';
 import { AccountErrorFilter } from './account-error.filter.js';
 import { readCookie } from './cookie.util.js';
 import { LoginRequestDto } from './dto/login.dto.js';
@@ -31,9 +32,14 @@ import { RegisterRequestDto } from './dto/register.dto.js';
 const REFRESH_TOKEN_COOKIE = 'refresh_token';
 const REFRESH_TOKEN_COOKIE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
+// All four routes are public with respect to the bearer-token JwtAuthGuard:
+// register/login obviously (no account yet); refresh/logout authenticate
+// via the httpOnly `refresh_token` cookie, never a bearer access token, so
+// they must stay reachable with no Authorization header too.
 @ApiTags('auth')
 @Controller('auth')
 @UseFilters(AccountErrorFilter)
+@Public()
 export class AccountController {
   constructor(
     private readonly registerUseCase: RegisterUseCase,

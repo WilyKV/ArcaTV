@@ -2,8 +2,11 @@ import { Controller, Get } from '@nestjs/common';
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { healthResponseSchema, type HealthResponse } from '@bingelog/shared';
 
+import { Public } from '../common/auth/public.decorator.js';
+
 @ApiTags('health')
 @Controller('health')
+@Public()
 export class HealthController {
   private readonly startedAt = Date.now();
 

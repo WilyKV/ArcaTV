@@ -14,6 +14,7 @@ import { GetMovieAggregateUseCase } from '../application/use-cases/get-movie-agg
 import { GetShowAggregateUseCase } from '../application/use-cases/get-show-aggregate.use-case.js';
 import { SearchCatalogUseCase } from '../application/use-cases/search-catalog.use-case.js';
 import { MediaNotFoundError, TmdbUnavailableError } from '../domain/errors.js';
+import { Public } from '../../common/auth/public.decorator.js';
 import { CatalogErrorFilter } from './catalog-error.filter.js';
 import { CatalogProblemDetailsDto } from './dto/catalog-problem-details.dto.js';
 import { CatalogTmdbIdParamDto } from './dto/catalog-tmdb-id-param.dto.js';
@@ -50,6 +51,7 @@ type ProviderFailure = { status: 'not_found' } | { status: 'provider_error'; ret
 @ApiTags('catalog')
 @Controller('catalog')
 @UseFilters(CatalogErrorFilter)
+@Public()
 export class CatalogController {
   constructor(
     private readonly searchCatalogUseCase: SearchCatalogUseCase,
