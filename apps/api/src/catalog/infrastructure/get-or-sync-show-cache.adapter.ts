@@ -12,9 +12,23 @@ import { PrismaCatalogCacheRepository } from './prisma-catalog-cache.repository.
  * field by magic string key out of a `Record<string, unknown>`.
  */
 
-/** TMDB dates are plain `YYYY-MM-DD` strings; `firstAirDate`/`airDate` map to `Date | null` for Prisma. */
+/**
+ * TMDB dates are plain `YYYY-MM-DD` strings; `firstAirDate`/`airDate` map to
+ * `Date | null` for Prisma. Guards against `new Date(value)` producing an
+ * `Invalid Date` (e.g. a malformed non-ISO string slipping through a future
+ * `GetOrSyncShowTmdbProviderPort` implementation that doesn't validate its
+ * output against `@bingelog/shared`'s `*FicheSchema` the way `TmdbHttpClient`
+ * does) — an `Invalid Date` would otherwise be written to Postgres as-is
+ * rather than being rejected, silently corrupting the cached row. Degrades to
+ * `null`, the same "unknown value" this field already uses for a genuinely
+ * absent date.
+ */
 function toDate(value: string | null): Date | null {
-  return value === null ? null : new Date(value);
+  if (value === null) {
+    return null;
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 @Injectable()
