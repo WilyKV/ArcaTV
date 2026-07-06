@@ -17,8 +17,17 @@ export interface RenameListRepositoryPort {
   update(listId: string, input: { name: string; description?: string }): Promise<ListRecord>;
 }
 
+/**
+ * perf (review point 3): a lightweight count port — `executeDetailed` uses
+ * this instead of loading every enriched item row just to read its length.
+ */
+export interface RenameListItemsCounterPort {
+  countForList(listId: string): Promise<number>;
+}
+
 export interface RenameListUseCaseDeps {
   listRepository: RenameListRepositoryPort;
+  listItemsCounter: RenameListItemsCounterPort;
 }
 
 export interface RenameListInput {
@@ -26,6 +35,11 @@ export interface RenameListInput {
   listId: string;
   name: string;
   description?: string;
+}
+
+export interface RenameListDetailedResult {
+  list: ListRecord;
+  itemCount: number;
 }
 
 export class RenameListUseCase {
@@ -48,5 +62,20 @@ export class RenameListUseCase {
       name: input.name,
       ...(input.description !== undefined ? { description: input.description } : {}),
     });
+  }
+
+  /**
+   * Same behavior as `execute()`, but also resolves the renamed list's
+   * CURRENT item count — via a lightweight `count`, never by loading every
+   * enriched item row (contrast with the old `getListUseCase.execute` call
+   * `ListsController.renameList` used to make just to read `.length`). Kept
+   * as a second method (mirrors `UpdateTrackedItemStatusUseCase
+   * .executeDetailed`'s own rationale) so `execute()`'s unit contract
+   * (rename-list.use-case.spec.ts) stays exactly a `ListRecord`.
+   */
+  async executeDetailed(input: RenameListInput): Promise<RenameListDetailedResult> {
+    const list = await this.execute(input);
+    const itemCount = await this.deps.listItemsCounter.countForList(input.listId);
+    return { list, itemCount };
   }
 }

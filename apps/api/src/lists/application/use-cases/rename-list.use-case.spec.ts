@@ -29,14 +29,27 @@ import { RenameListUseCase } from './rename-list.use-case.js';
  *     update(listId: string, input: { name: string; description?: string }): Promise<ListRecord>;
  *   }
  *
+ *   // perf (review point 3): a lightweight count, not a full item load.
+ *   interface RenameListItemsCounterPort {
+ *     countForList(listId: string): Promise<number>;
+ *   }
+ *
  *   class RenameListUseCase {
- *     constructor(deps: { listRepository: RenameListRepositoryPort });
+ *     constructor(deps: { listRepository: RenameListRepositoryPort; listItemsCounter: RenameListItemsCounterPort });
  *     execute(input: {
  *       userId: string;
  *       listId: string;
  *       name: string;
  *       description?: string;
  *     }): Promise<ListRecord>;
+ *     // Same input, but also resolves the CURRENT item count via
+ *     // listItemsCounter (never by loading every enriched item row).
+ *     executeDetailed(input: {
+ *       userId: string;
+ *       listId: string;
+ *       name: string;
+ *       description?: string;
+ *     }): Promise<{ list: ListRecord; itemCount: number }>;
  *   }
  *
  * Behavior: ownership check (assertOwnedList — 404, never 403) FIRST, then a
@@ -85,8 +98,11 @@ function createDeps() {
         Promise.resolve(buildRecord({ id: listId, name: input.name, description: input.description ?? null })),
     ),
   };
+  const listItemsCounter = {
+    countForList: jest.fn((_listId: string): Promise<number> => Promise.resolve(2)),
+  };
 
-  return { listRepository };
+  return { listRepository, listItemsCounter };
 }
 
 function createUseCase(deps: ReturnType<typeof createDeps>): RenameListUseCase {
@@ -154,5 +170,30 @@ describe('RenameListUseCase', () => {
       useCase.execute({ userId: OWNER_ID, listId: 'list-1', name: 'weekend binges' }),
     ).rejects.toBeInstanceOf(DuplicateListNameError);
     expect(deps.listRepository.update).not.toHaveBeenCalled();
+  });
+
+  describe('executeDetailed', () => {
+    it('should return the renamed list together with its CURRENT item count via the lightweight counter', async () => {
+      const deps = createDeps();
+      deps.listItemsCounter.countForList.mockResolvedValue(5);
+      const useCase = createUseCase(deps);
+
+      const result = await useCase.executeDetailed({ userId: OWNER_ID, listId: 'list-1', name: 'Weekend Binges' });
+
+      expect(deps.listItemsCounter.countForList).toHaveBeenCalledWith('list-1');
+      expect(result.list.name).toBe('Weekend Binges');
+      expect(result.itemCount).toBe(5);
+    });
+
+    it('should propagate ListNotFoundError without ever calling the item counter', async () => {
+      const deps = createDeps();
+      deps.listRepository.findById.mockResolvedValue(null);
+      const useCase = createUseCase(deps);
+
+      await expect(
+        useCase.executeDetailed({ userId: OWNER_ID, listId: 'missing', name: 'New Name' }),
+      ).rejects.toBeInstanceOf(ListNotFoundError);
+      expect(deps.listItemsCounter.countForList).not.toHaveBeenCalled();
+    });
   });
 });

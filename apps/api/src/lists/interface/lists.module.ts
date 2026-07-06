@@ -68,6 +68,7 @@ function listReader(
               repository.findListByUserAndNameCaseInsensitive(userId, name, excludeListId),
             update: (listId, input) => repository.updateList(listId, input),
           },
+          listItemsCounter: { countForList: (listId) => repository.countItemsForList(listId) },
         }),
     },
     {

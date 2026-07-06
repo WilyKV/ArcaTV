@@ -149,14 +149,13 @@ export class ListsController {
     @Param() params: ListIdParamDto,
     @Body() body: RenameListDto,
   ): Promise<ListResponse> {
-    const list = await this.renameListUseCase.execute({
+    const result = await this.renameListUseCase.executeDetailed({
       userId,
       listId: params.listId,
       name: body.name,
       ...(body.description !== undefined ? { description: body.description } : {}),
     });
-    const detail = await this.getListUseCase.execute({ userId, listId: params.listId });
-    return toListResponse(list, detail.items.length);
+    return toListResponse(result.list, result.itemCount);
   }
 
   @Delete(':listId')

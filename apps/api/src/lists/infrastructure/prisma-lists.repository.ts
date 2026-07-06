@@ -218,6 +218,15 @@ export class PrismaListsRepository {
     await this.prisma.listItem.delete({ where: { id: itemId } });
   }
 
+  /**
+   * perf (review point 3): a lightweight `count`, used where the CALLER only
+   * needs the number of items (e.g. `RenameListUseCase.executeDetailed`) —
+   * avoids loading and enriching every item row just to read `.length`.
+   */
+  async countItemsForList(listId: string): Promise<number> {
+    return this.prisma.listItem.count({ where: { listId } });
+  }
+
   async findListItemsForList(listId: string): Promise<ListItemRow[]> {
     const rows = await this.prisma.listItem.findMany({
       where: { listId },
