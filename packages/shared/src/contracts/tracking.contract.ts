@@ -1,0 +1,307 @@
+import { z } from 'zod';
+
+import { tmdbIdSchema } from './catalog.contract.js';
+import { trackStatusSchema } from '../enums/track-status.enum.js';
+
+/**
+ * Contracts for the `tracking` module: personal progress on a show/movie
+ * (a `TrackedItem`) and per-episode watch history (`EpisodeWatch`). Kept in
+ * packages/shared so apps/web and apps/api agree on exactly the same wire
+ * shapes for every `/api/v1/tracking/*` endpoint.
+ *
+ * Decisions baked into these schemas (do not relax without revisiting the
+ * tracking feature's design — see the RED-phase test suite under
+ * apps/api/src/tracking/** and apps/api/test/tracking-*.e2e-spec.ts for the
+ * full rationale of each):
+ *
+ *  - Strict user isolation: NONE of these schemas ever carry a `userId`
+ *    field — the authenticated user's id always comes from `@CurrentUser()`
+ *    (the JWT `sub` claim), never from the request body/query/path. A
+ *    `userId` field on any of these would be a direct IDOR vector.
+ *  - One `TrackedItem` per (user, show) or (user, movie) — enforced in the
+ *    DB by `@@unique([userId, showId])` / `@@unique([userId, movieId])`
+ *    (apps/api/prisma/schema.prisma). `addTrackedItemSchema` is the sole
+ *    entry point that can create one; re-submitting the same tmdbId/mediaType
+ *    is idempotent (see create-tracked-item.use-case.spec.ts), never a 409.
+ *  - Movies never carry an episode progress percentage — `progressResponseSchema`
+ *    is a closed, `mediaType`-discriminated union so a client can never
+ *    accidentally read a `percent` off a movie or a `status`-only shape off a
+ *    show.
+ *  - "No next episode" (nothing left to watch, or nothing eligible yet) is an
+ *    explicit, valid state — `nextEpisodeResponseSchema.episode` is nullable,
+ *    never a 404. See `apps/api/src/tracking/domain/next-episode-policy.ts`'s
+ *    spec for the exact selection rule (order by season/episode number,
+ *    excluding strictly-future `airDate`, treating a null `airDate` as
+ *    already available).
+ *  - `.strict()` everywhere: an unexpected extra field (client typo, or a
+ *    stray `userId`/`status` a caller tries to smuggle in) is rejected with
+ *    400 rather than silently ignored — same convention as catalog.contract.ts.
+ */
+
+// ---------------------------------------------------------------------------
+// Wire-level media type discriminator for tracking's HTTP boundary.
+//
+// Deliberately lower-case (`show`/`movie`), matching
+// `catalogSearchTypeSchema`'s convention (catalog.contract.ts) — NOT
+// `TrackedMediaType`'s upper-case `SHOW`/`MOVIE` (the internal/DB-level
+// discriminator, see enums/media-type.enum.ts). The application layer maps
+// one to the other explicitly; this schema never mixes them.
+// ---------------------------------------------------------------------------
+
+export const trackedItemMediaTypeSchema = z.enum(['show', 'movie']);
+
+export type TrackedItemMediaType = z.infer<typeof trackedItemMediaTypeSchema>;
+
+// ---------------------------------------------------------------------------
+// POST /api/v1/tracking/items — add a show/movie to the user's tracking.
+// ---------------------------------------------------------------------------
+
+/**
+ * Default initial status for a newly tracked item when the caller omits
+ * `status` — "planned to watch" (the watchlist state), never
+ * auto-advanced to WATCHING/COMPLETED (InitialPrompt.md tracking decision:
+ * "pas d'auto-complétion de statut en v1").
+ */
+export const DEFAULT_TRACKED_ITEM_STATUS = 'PLANNED' as const;
+
+export const addTrackedItemSchema = z
+  .object({
+    tmdbId: tmdbIdSchema,
+    mediaType: trackedItemMediaTypeSchema,
+    status: trackStatusSchema.optional().default(DEFAULT_TRACKED_ITEM_STATUS),
+  })
+  .strict();
+
+export type AddTrackedItem = z.infer<typeof addTrackedItemSchema>;
+
+export const trackedItemResponseSchema = z
+  .object({
+    id: z.string().uuid(),
+    mediaType: trackedItemMediaTypeSchema,
+    tmdbId: tmdbIdSchema,
+    status: trackStatusSchema,
+    createdAt: z.string().datetime(),
+    updatedAt: z.string().datetime(),
+  })
+  .strict();
+
+export type TrackedItemResponse = z.infer<typeof trackedItemResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// PATCH /api/v1/tracking/items/:trackedItemId/status
+// DELETE /api/v1/tracking/items/:trackedItemId
+// GET    /api/v1/tracking/items/:trackedItemId/progress
+// GET    /api/v1/tracking/items/:trackedItemId/next-episode
+// ---------------------------------------------------------------------------
+
+export const trackedItemIdParamSchema = z
+  .object({
+    trackedItemId: z.string().uuid(),
+  })
+  .strict();
+
+export type TrackedItemIdParam = z.infer<typeof trackedItemIdParamSchema>;
+
+export const updateTrackedItemStatusSchema = z
+  .object({
+    status: trackStatusSchema,
+  })
+  .strict();
+
+export type UpdateTrackedItemStatus = z.infer<typeof updateTrackedItemStatusSchema>;
+
+// ---------------------------------------------------------------------------
+// Episode watch marking.
+//
+// POST   /api/v1/tracking/episodes/:episodeId/watched
+// DELETE /api/v1/tracking/episodes/:episodeId/watched
+// ---------------------------------------------------------------------------
+
+export const episodeIdParamSchema = z
+  .object({
+    episodeId: z.string().uuid(),
+  })
+  .strict();
+
+export type EpisodeIdParam = z.infer<typeof episodeIdParamSchema>;
+
+/**
+ * `watchedAt` is optional: the client may supply a past timestamp (retroactive
+ * logging — "I watched this last week"); the server defaults to `now()` when
+ * omitted (see mark-episode-watched.use-case.spec.ts). Must be a full
+ * ISO-8601 datetime (not a bare date) since watch events are timestamped to
+ * the second, unlike TMDB's date-only air dates.
+ */
+export const markEpisodeWatchedBodySchema = z
+  .object({
+    watchedAt: z.string().datetime().optional(),
+  })
+  .strict();
+
+export type MarkEpisodeWatchedBody = z.infer<typeof markEpisodeWatchedBodySchema>;
+
+export const episodeWatchResponseSchema = z
+  .object({
+    episodeId: z.string().uuid(),
+    watchedAt: z.string().datetime(),
+  })
+  .strict();
+
+export type EpisodeWatchResponse = z.infer<typeof episodeWatchResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// Bulk marking, both transactional and naturally idempotent (re-marking never
+// duplicates an EpisodeWatch row — UNIQUE(user_id, episode_id) already
+// guarantees that at the DB level).
+//
+// POST /api/v1/tracking/items/:trackedItemId/seasons/:seasonNumber/watched
+// POST /api/v1/tracking/items/:trackedItemId/episodes/:episodeId/watched-up-to
+// ---------------------------------------------------------------------------
+
+export const markSeasonWatchedParamSchema = z
+  .object({
+    trackedItemId: z.string().uuid(),
+    seasonNumber: z.coerce.number().int().min(0),
+  })
+  .strict();
+
+export type MarkSeasonWatchedParam = z.infer<typeof markSeasonWatchedParamSchema>;
+
+export const markUpToEpisodeParamSchema = z
+  .object({
+    trackedItemId: z.string().uuid(),
+    episodeId: z.string().uuid(),
+  })
+  .strict();
+
+export type MarkUpToEpisodeParam = z.infer<typeof markUpToEpisodeParamSchema>;
+
+/** Both bulk-marking endpoints report how many previously-unwatched episodes were newly marked. */
+export const bulkMarkWatchedResponseSchema = z
+  .object({
+    markedCount: z.number().int().nonnegative(),
+  })
+  .strict();
+
+export type BulkMarkWatchedResponse = z.infer<typeof bulkMarkWatchedResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/tracking/items/:trackedItemId/progress
+//
+// Closed, `mediaType`-discriminated union: a movie's tracking progress is its
+// status alone (no percent — InitialPrompt.md tracking decision: "films : pas
+// de progression % (statut seul)"); a show's is watched/total/percent. A
+// client branching on `mediaType` can never end up with a value satisfying
+// both branches.
+// ---------------------------------------------------------------------------
+
+export const showProgressSchema = z
+  .object({
+    mediaType: z.literal('show'),
+    watchedEpisodes: z.number().int().nonnegative(),
+    totalEpisodes: z.number().int().nonnegative(),
+    /**
+     * 0-100. Always 0 when `totalEpisodes` is 0 (division-by-zero guarded at
+     * the domain layer, never NaN/Infinity on the wire) — see
+     * progress-policy.spec.ts.
+     */
+    percent: z.number().min(0).max(100),
+  })
+  .strict();
+
+export type ShowProgress = z.infer<typeof showProgressSchema>;
+
+export const movieProgressSchema = z
+  .object({
+    mediaType: z.literal('movie'),
+    status: trackStatusSchema,
+  })
+  .strict();
+
+export type MovieProgress = z.infer<typeof movieProgressSchema>;
+
+export const progressResponseSchema = z.discriminatedUnion('mediaType', [
+  showProgressSchema,
+  movieProgressSchema,
+]);
+
+export type ProgressResponse = z.infer<typeof progressResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/tracking/items/:trackedItemId/next-episode
+//
+// "No next episode" (fully caught up, or nothing eligible yet) is an explicit
+// valid state: `episode: null`, HTTP 200 — never a 404.
+// ---------------------------------------------------------------------------
+
+export const nextEpisodeSummarySchema = z
+  .object({
+    episodeId: z.string().uuid(),
+    seasonNumber: z.number().int().min(0),
+    episodeNumber: z.number().int().min(0),
+    title: z.string().min(1).nullable(),
+    airDate: z.string().date().nullable(),
+  })
+  .strict();
+
+export type NextEpisodeSummary = z.infer<typeof nextEpisodeSummarySchema>;
+
+export const nextEpisodeResponseSchema = z
+  .object({
+    episode: nextEpisodeSummarySchema.nullable(),
+  })
+  .strict();
+
+export type NextEpisodeResponse = z.infer<typeof nextEpisodeResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/tracking/library — the user's tracked items, filtered/paginated.
+// ---------------------------------------------------------------------------
+
+export const DEFAULT_LIBRARY_PAGE = 1;
+export const DEFAULT_LIBRARY_PAGE_SIZE = 20;
+
+/**
+ * Upper bound on `pageSize` (same rationale as catalog.contract.ts's
+ * `MAX_CATALOG_SEARCH_PAGE`): an unbounded page size lets a client force an
+ * arbitrarily large single-query read of another table it has no legitimate
+ * UI need for. 100 is generous relative to any real library view.
+ */
+export const MAX_LIBRARY_PAGE_SIZE = 100;
+
+export const libraryQuerySchema = z
+  .object({
+    status: trackStatusSchema.optional(),
+    page: z.coerce.number().int().positive().default(DEFAULT_LIBRARY_PAGE),
+    pageSize: z.coerce.number().int().positive().max(MAX_LIBRARY_PAGE_SIZE).default(DEFAULT_LIBRARY_PAGE_SIZE),
+  })
+  .strict();
+
+export type LibraryQuery = z.infer<typeof libraryQuerySchema>;
+
+export const libraryItemSchema = z
+  .object({
+    trackedItemId: z.string().uuid(),
+    mediaType: trackedItemMediaTypeSchema,
+    tmdbId: tmdbIdSchema,
+    title: z.string().min(1),
+    posterPath: z.string().min(1).nullable(),
+    status: trackStatusSchema,
+    progress: progressResponseSchema,
+    updatedAt: z.string().datetime(),
+  })
+  .strict();
+
+export type LibraryItem = z.infer<typeof libraryItemSchema>;
+
+export const libraryResponseSchema = z
+  .object({
+    page: z.number().int().positive(),
+    pageSize: z.number().int().positive(),
+    totalItems: z.number().int().nonnegative(),
+    totalPages: z.number().int().nonnegative(),
+    items: z.array(libraryItemSchema),
+  })
+  .strict();
+
+export type LibraryResponse = z.infer<typeof libraryResponseSchema>;

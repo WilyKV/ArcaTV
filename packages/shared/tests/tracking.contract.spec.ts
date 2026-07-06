@@ -1,0 +1,490 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  DEFAULT_LIBRARY_PAGE,
+  DEFAULT_LIBRARY_PAGE_SIZE,
+  DEFAULT_TRACKED_ITEM_STATUS,
+  MAX_LIBRARY_PAGE_SIZE,
+  addTrackedItemSchema,
+  bulkMarkWatchedResponseSchema,
+  episodeIdParamSchema,
+  episodeWatchResponseSchema,
+  libraryItemSchema,
+  libraryQuerySchema,
+  libraryResponseSchema,
+  markEpisodeWatchedBodySchema,
+  markSeasonWatchedParamSchema,
+  markUpToEpisodeParamSchema,
+  movieProgressSchema,
+  nextEpisodeResponseSchema,
+  nextEpisodeSummarySchema,
+  progressResponseSchema,
+  showProgressSchema,
+  trackedItemIdParamSchema,
+  trackedItemMediaTypeSchema,
+  trackedItemResponseSchema,
+  updateTrackedItemStatusSchema,
+} from '../src/contracts/tracking.contract.js';
+
+const VALID_UUID = '018f5e3a-9c3e-7c3a-9c3e-9c3e9c3e9c3e';
+const VALID_UUID_2 = '028f5e3a-9c3e-7c3a-9c3e-9c3e9c3e9c3f';
+
+describe('trackedItemMediaTypeSchema', () => {
+  it.each(['show', 'movie'])('accepts "%s"', (value) => {
+    expect(trackedItemMediaTypeSchema.safeParse(value).success).toBe(true);
+  });
+
+  it('rejects the internal upper-case discriminator (SHOW/MOVIE are a different, DB-level enum)', () => {
+    expect(trackedItemMediaTypeSchema.safeParse('SHOW').success).toBe(false);
+  });
+
+  it('rejects an unknown media type', () => {
+    expect(trackedItemMediaTypeSchema.safeParse('season').success).toBe(false);
+  });
+});
+
+describe('addTrackedItemSchema', () => {
+  it('accepts a well-formed show request with an explicit status', () => {
+    const result = addTrackedItemSchema.safeParse({ tmdbId: 1399, mediaType: 'show', status: 'WATCHING' });
+    expect(result.success).toBe(true);
+    expect(result.success && result.data.status).toBe('WATCHING');
+  });
+
+  it(`defaults status to "${DEFAULT_TRACKED_ITEM_STATUS}" when omitted (initial status is optional)`, () => {
+    const result = addTrackedItemSchema.safeParse({ tmdbId: 438631, mediaType: 'movie' });
+    expect(result.success).toBe(true);
+    expect(result.success && result.data.status).toBe(DEFAULT_TRACKED_ITEM_STATUS);
+  });
+
+  it('rejects a missing tmdbId', () => {
+    expect(addTrackedItemSchema.safeParse({ mediaType: 'show' }).success).toBe(false);
+  });
+
+  it('rejects a non-positive tmdbId', () => {
+    expect(addTrackedItemSchema.safeParse({ tmdbId: 0, mediaType: 'show' }).success).toBe(false);
+  });
+
+  it('rejects a missing mediaType', () => {
+    expect(addTrackedItemSchema.safeParse({ tmdbId: 1399 }).success).toBe(false);
+  });
+
+  it('rejects an unknown status literal', () => {
+    expect(
+      addTrackedItemSchema.safeParse({ tmdbId: 1399, mediaType: 'show', status: 'ARCHIVED' }).success,
+    ).toBe(false);
+  });
+
+  it('rejects a stray userId field — userId is NEVER accepted from the client (IDOR guard)', () => {
+    expect(
+      addTrackedItemSchema.safeParse({ tmdbId: 1399, mediaType: 'show', userId: 'someone-elses-id' })
+        .success,
+    ).toBe(false);
+  });
+
+  it('rejects an unexpected extra field (.strict())', () => {
+    expect(
+      addTrackedItemSchema.safeParse({ tmdbId: 1399, mediaType: 'show', locale: 'fr-FR' }).success,
+    ).toBe(false);
+  });
+});
+
+describe('trackedItemResponseSchema', () => {
+  const VALID = {
+    id: VALID_UUID,
+    mediaType: 'show' as const,
+    tmdbId: 1399,
+    status: 'WATCHING' as const,
+    createdAt: '2026-07-06T12:00:00.000Z',
+    updatedAt: '2026-07-06T12:00:00.000Z',
+  };
+
+  it('accepts a well-formed tracked item response', () => {
+    expect(trackedItemResponseSchema.safeParse(VALID).success).toBe(true);
+  });
+
+  it('accepts PAUSED as a status (the newly-added member)', () => {
+    expect(trackedItemResponseSchema.safeParse({ ...VALID, status: 'PAUSED' }).success).toBe(true);
+  });
+
+  it('rejects a non-uuid id', () => {
+    expect(trackedItemResponseSchema.safeParse({ ...VALID, id: 'not-a-uuid' }).success).toBe(false);
+  });
+
+  it('rejects an unexpected extra field (.strict()), e.g. a leaked userId', () => {
+    expect(
+      trackedItemResponseSchema.safeParse({ ...VALID, userId: 'leak' }).success,
+    ).toBe(false);
+  });
+});
+
+describe('trackedItemIdParamSchema', () => {
+  it('accepts a well-formed uuid path param', () => {
+    expect(trackedItemIdParamSchema.safeParse({ trackedItemId: VALID_UUID }).success).toBe(true);
+  });
+
+  it('rejects a non-uuid path param', () => {
+    expect(trackedItemIdParamSchema.safeParse({ trackedItemId: '123' }).success).toBe(false);
+  });
+
+  it('rejects an unexpected extra path param (.strict())', () => {
+    expect(
+      trackedItemIdParamSchema.safeParse({ trackedItemId: VALID_UUID, extra: '1' }).success,
+    ).toBe(false);
+  });
+});
+
+describe('updateTrackedItemStatusSchema', () => {
+  it.each(['PLANNED', 'WATCHING', 'PAUSED', 'COMPLETED', 'DROPPED'])(
+    'accepts status "%s"',
+    (status) => {
+      expect(updateTrackedItemStatusSchema.safeParse({ status }).success).toBe(true);
+    },
+  );
+
+  it('rejects a missing status', () => {
+    expect(updateTrackedItemStatusSchema.safeParse({}).success).toBe(false);
+  });
+
+  it('rejects an unknown status', () => {
+    expect(updateTrackedItemStatusSchema.safeParse({ status: 'ARCHIVED' }).success).toBe(false);
+  });
+
+  it('rejects a stray userId field (.strict())', () => {
+    expect(
+      updateTrackedItemStatusSchema.safeParse({ status: 'WATCHING', userId: 'someone-else' }).success,
+    ).toBe(false);
+  });
+});
+
+describe('episodeIdParamSchema', () => {
+  it('accepts a well-formed uuid', () => {
+    expect(episodeIdParamSchema.safeParse({ episodeId: VALID_UUID }).success).toBe(true);
+  });
+
+  it('rejects a non-uuid episodeId', () => {
+    expect(episodeIdParamSchema.safeParse({ episodeId: 'abc' }).success).toBe(false);
+  });
+});
+
+describe('markEpisodeWatchedBodySchema', () => {
+  it('accepts an empty body (watchedAt omitted — server defaults to now())', () => {
+    expect(markEpisodeWatchedBodySchema.safeParse({}).success).toBe(true);
+  });
+
+  it('accepts a well-formed retroactive watchedAt datetime', () => {
+    const result = markEpisodeWatchedBodySchema.safeParse({ watchedAt: '2020-01-01T20:00:00.000Z' });
+    expect(result.success).toBe(true);
+    expect(result.success && result.data.watchedAt).toBe('2020-01-01T20:00:00.000Z');
+  });
+
+  it('rejects a bare date (not a full ISO-8601 datetime) for watchedAt', () => {
+    expect(markEpisodeWatchedBodySchema.safeParse({ watchedAt: '2020-01-01' }).success).toBe(false);
+  });
+
+  it('rejects an unexpected extra field (.strict()), e.g. a stray episodeId in the body', () => {
+    expect(
+      markEpisodeWatchedBodySchema.safeParse({ episodeId: VALID_UUID }).success,
+    ).toBe(false);
+  });
+});
+
+describe('episodeWatchResponseSchema', () => {
+  it('accepts a well-formed episode watch response', () => {
+    expect(
+      episodeWatchResponseSchema.safeParse({
+        episodeId: VALID_UUID,
+        watchedAt: '2026-07-06T12:00:00.000Z',
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects a missing watchedAt', () => {
+    expect(episodeWatchResponseSchema.safeParse({ episodeId: VALID_UUID }).success).toBe(false);
+  });
+});
+
+describe('markSeasonWatchedParamSchema', () => {
+  it('coerces a raw path-param seasonNumber string ("1") to the number 1', () => {
+    const result = markSeasonWatchedParamSchema.safeParse({
+      trackedItemId: VALID_UUID,
+      seasonNumber: '1',
+    });
+    expect(result.success).toBe(true);
+    expect(result.success && result.data.seasonNumber).toBe(1);
+  });
+
+  it('accepts seasonNumber 0 (specials)', () => {
+    expect(
+      markSeasonWatchedParamSchema.safeParse({ trackedItemId: VALID_UUID, seasonNumber: 0 }).success,
+    ).toBe(true);
+  });
+
+  it('rejects a negative seasonNumber', () => {
+    expect(
+      markSeasonWatchedParamSchema.safeParse({ trackedItemId: VALID_UUID, seasonNumber: -1 }).success,
+    ).toBe(false);
+  });
+
+  it('rejects a non-uuid trackedItemId', () => {
+    expect(
+      markSeasonWatchedParamSchema.safeParse({ trackedItemId: 'abc', seasonNumber: 1 }).success,
+    ).toBe(false);
+  });
+});
+
+describe('markUpToEpisodeParamSchema', () => {
+  it('accepts two well-formed uuids', () => {
+    expect(
+      markUpToEpisodeParamSchema.safeParse({ trackedItemId: VALID_UUID, episodeId: VALID_UUID_2 })
+        .success,
+    ).toBe(true);
+  });
+
+  it('rejects a non-uuid episodeId', () => {
+    expect(
+      markUpToEpisodeParamSchema.safeParse({ trackedItemId: VALID_UUID, episodeId: 'abc' }).success,
+    ).toBe(false);
+  });
+});
+
+describe('bulkMarkWatchedResponseSchema', () => {
+  it('accepts a non-negative markedCount, including zero (re-marking an already-fully-watched season)', () => {
+    expect(bulkMarkWatchedResponseSchema.safeParse({ markedCount: 0 }).success).toBe(true);
+    expect(bulkMarkWatchedResponseSchema.safeParse({ markedCount: 12 }).success).toBe(true);
+  });
+
+  it('rejects a negative markedCount', () => {
+    expect(bulkMarkWatchedResponseSchema.safeParse({ markedCount: -1 }).success).toBe(false);
+  });
+});
+
+/**
+ * `progressResponseSchema` must stay a closed, `mediaType`-discriminated
+ * union: movies never carry a percent, shows never carry a bare `status`
+ * (InitialPrompt.md tracking decision).
+ */
+describe('progressResponseSchema (discriminated by mediaType)', () => {
+  it('accepts a well-formed show progress', () => {
+    const result = progressResponseSchema.safeParse({
+      mediaType: 'show',
+      watchedEpisodes: 4,
+      totalEpisodes: 10,
+      percent: 40,
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('accepts a show progress with totalEpisodes 0 and percent 0 (division-by-zero guarded upstream)', () => {
+    expect(
+      showProgressSchema.safeParse({
+        mediaType: 'show',
+        watchedEpisodes: 0,
+        totalEpisodes: 0,
+        percent: 0,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects a show progress with a percent outside [0, 100]', () => {
+    expect(
+      showProgressSchema.safeParse({
+        mediaType: 'show',
+        watchedEpisodes: 4,
+        totalEpisodes: 10,
+        percent: 101,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects a show progress carrying a movie-only "status" field (branches must not mix)', () => {
+    expect(
+      progressResponseSchema.safeParse({
+        mediaType: 'show',
+        watchedEpisodes: 4,
+        totalEpisodes: 10,
+        percent: 40,
+        status: 'WATCHING',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('accepts a well-formed movie progress (status only, no percent)', () => {
+    expect(movieProgressSchema.safeParse({ mediaType: 'movie', status: 'COMPLETED' }).success).toBe(
+      true,
+    );
+  });
+
+  it('rejects a movie progress carrying a show-only "percent" field (branches must not mix)', () => {
+    expect(
+      progressResponseSchema.safeParse({ mediaType: 'movie', status: 'COMPLETED', percent: 100 })
+        .success,
+    ).toBe(false);
+  });
+
+  it('rejects an unknown mediaType discriminator', () => {
+    expect(progressResponseSchema.safeParse({ mediaType: 'season', status: 'COMPLETED' }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe('nextEpisodeSummarySchema / nextEpisodeResponseSchema', () => {
+  const VALID_EPISODE = {
+    episodeId: VALID_UUID,
+    seasonNumber: 1,
+    episodeNumber: 3,
+    title: 'The Next One',
+    airDate: '2011-05-08',
+  };
+
+  it('accepts a well-formed next-episode response', () => {
+    expect(nextEpisodeResponseSchema.safeParse({ episode: VALID_EPISODE }).success).toBe(true);
+  });
+
+  it('accepts a null episode — "no next episode" is an explicit, valid state, never an error', () => {
+    expect(nextEpisodeResponseSchema.safeParse({ episode: null }).success).toBe(true);
+  });
+
+  it('rejects a next-episode response missing the episode key entirely', () => {
+    expect(nextEpisodeResponseSchema.safeParse({}).success).toBe(false);
+  });
+
+  it('accepts a null title/airDate on the episode summary', () => {
+    expect(
+      nextEpisodeSummarySchema.safeParse({ ...VALID_EPISODE, title: null, airDate: null }).success,
+    ).toBe(true);
+  });
+
+  it('rejects a non-date-formatted airDate', () => {
+    expect(nextEpisodeSummarySchema.safeParse({ ...VALID_EPISODE, airDate: '08/05/2011' }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe('libraryQuerySchema', () => {
+  it(`defaults page to ${DEFAULT_LIBRARY_PAGE} and pageSize to ${DEFAULT_LIBRARY_PAGE_SIZE} when omitted`, () => {
+    const result = libraryQuerySchema.safeParse({});
+    expect(result.success).toBe(true);
+    expect(result.success && result.data).toEqual({
+      page: DEFAULT_LIBRARY_PAGE,
+      pageSize: DEFAULT_LIBRARY_PAGE_SIZE,
+    });
+  });
+
+  it('accepts an explicit status filter', () => {
+    const result = libraryQuerySchema.safeParse({ status: 'WATCHING' });
+    expect(result.success).toBe(true);
+    expect(result.success && result.data.status).toBe('WATCHING');
+  });
+
+  it('rejects an unknown status filter', () => {
+    expect(libraryQuerySchema.safeParse({ status: 'ARCHIVED' }).success).toBe(false);
+  });
+
+  it('coerces raw query-string page/pageSize to numbers', () => {
+    const result = libraryQuerySchema.safeParse({ page: '2', pageSize: '10' });
+    expect(result.success).toBe(true);
+    expect(result.success && result.data).toEqual({ page: 2, pageSize: 10 });
+  });
+
+  it.each([0, -1, 1.5, 'abc'])('rejects a page of %j', (page) => {
+    expect(libraryQuerySchema.safeParse({ page }).success).toBe(false);
+  });
+
+  it(`accepts a pageSize exactly at the ceiling (${MAX_LIBRARY_PAGE_SIZE})`, () => {
+    expect(libraryQuerySchema.safeParse({ pageSize: MAX_LIBRARY_PAGE_SIZE }).success).toBe(true);
+  });
+
+  it(`rejects a pageSize beyond the ceiling of ${MAX_LIBRARY_PAGE_SIZE}`, () => {
+    expect(libraryQuerySchema.safeParse({ pageSize: MAX_LIBRARY_PAGE_SIZE + 1 }).success).toBe(false);
+  });
+
+  it('rejects a stray userId in the query (.strict(), IDOR guard)', () => {
+    expect(libraryQuerySchema.safeParse({ userId: 'someone-elses-id' }).success).toBe(false);
+  });
+
+  it('rejects an unexpected extra query param (.strict())', () => {
+    expect(libraryQuerySchema.safeParse({ sort: 'title' }).success).toBe(false);
+  });
+});
+
+describe('libraryItemSchema / libraryResponseSchema', () => {
+  const VALID_SHOW_ITEM = {
+    trackedItemId: VALID_UUID,
+    mediaType: 'show' as const,
+    tmdbId: 1399,
+    title: 'Game of Thrones',
+    posterPath: '/poster.jpg',
+    status: 'WATCHING' as const,
+    progress: { mediaType: 'show' as const, watchedEpisodes: 4, totalEpisodes: 73, percent: 5.48 },
+    updatedAt: '2026-07-06T12:00:00.000Z',
+  };
+
+  const VALID_MOVIE_ITEM = {
+    trackedItemId: VALID_UUID_2,
+    mediaType: 'movie' as const,
+    tmdbId: 438631,
+    title: 'Dune',
+    posterPath: null,
+    status: 'COMPLETED' as const,
+    progress: { mediaType: 'movie' as const, status: 'COMPLETED' as const },
+    updatedAt: '2026-07-06T12:00:00.000Z',
+  };
+
+  it('accepts a well-formed show library item', () => {
+    expect(libraryItemSchema.safeParse(VALID_SHOW_ITEM).success).toBe(true);
+  });
+
+  it('accepts a well-formed movie library item (progress carries status only)', () => {
+    expect(libraryItemSchema.safeParse(VALID_MOVIE_ITEM).success).toBe(true);
+  });
+
+  it('accepts a well-formed, paginated library response mixing shows and movies', () => {
+    const result = libraryResponseSchema.safeParse({
+      page: 1,
+      pageSize: 20,
+      totalItems: 2,
+      totalPages: 1,
+      items: [VALID_SHOW_ITEM, VALID_MOVIE_ITEM],
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('accepts an empty library (no tracked items yet)', () => {
+    expect(
+      libraryResponseSchema.safeParse({ page: 1, pageSize: 20, totalItems: 0, totalPages: 0, items: [] })
+        .success,
+    ).toBe(true);
+  });
+
+  it('rejects a library item leaking a userId field (.strict(), IDOR guard)', () => {
+    expect(libraryItemSchema.safeParse({ ...VALID_SHOW_ITEM, userId: 'leak' }).success).toBe(false);
+  });
+
+  it('rejects a malformed item inside the response envelope (delegates to libraryItemSchema)', () => {
+    const { title: _omit, ...malformed } = VALID_SHOW_ITEM;
+    expect(
+      libraryResponseSchema.safeParse({
+        page: 1,
+        pageSize: 20,
+        totalItems: 1,
+        totalPages: 1,
+        items: [malformed],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects an unexpected extra top-level field on the envelope (.strict())', () => {
+    expect(
+      libraryResponseSchema.safeParse({
+        page: 1,
+        pageSize: 20,
+        totalItems: 0,
+        totalPages: 0,
+        items: [],
+        sort: 'title',
+      }).success,
+    ).toBe(false);
+  });
+});
