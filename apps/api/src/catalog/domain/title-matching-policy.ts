@@ -95,26 +95,35 @@ export class TitleMatchingPolicy {
     }
 
     const normalizedQueryTitle = this.normalize(query.title);
-    const scored = candidates.map(
-      (candidate): ScoredTitleMatchCandidate<C> => ({
-        ...candidate,
-        score: this.scoreCandidate(query, candidate, normalizedQueryTitle),
-      }),
-    );
+    // Kept as `{ candidate, score }` pairs rather than merging `score` onto
+    // `candidate` up front: TypeScript cannot precisely re-derive the
+    // original `C` from a generic intersection (`C & { score: number }`)
+    // once a key has been *removed* from it (e.g. via `{ score, ...rest }`),
+    // which previously forced an `as unknown as C` cast on the `matched`
+    // branch below. Keeping the original `candidate: C` reference alongside
+    // its score sidesteps that entirely — no destructuring, no cast.
+    const scored = candidates.map((candidate) => ({
+      candidate,
+      score: this.scoreCandidate(query, candidate, normalizedQueryTitle),
+    }));
 
-    const plausible = scored.filter((candidate) => candidate.score >= this.ambiguousScoreThreshold);
+    const plausible = scored.filter((entry) => entry.score >= this.ambiguousScoreThreshold);
     if (plausible.length === 0) {
       return { decision: 'not_found' };
     }
 
-    const winners = plausible.filter((candidate) => candidate.score >= this.matchScoreThreshold);
+    const winners = plausible.filter((entry) => entry.score >= this.matchScoreThreshold);
     const singleWinner = winners.length === 1 ? winners[0] : undefined;
     if (singleWinner !== undefined && !this.isUncorroboratedGenericTitle(normalizedQueryTitle, query.year)) {
-      const { score, ...candidate } = singleWinner;
-      return { decision: 'matched', candidate: candidate as unknown as C, score };
+      return { decision: 'matched', candidate: singleWinner.candidate, score: singleWinner.score };
     }
 
-    return { decision: 'ambiguous', candidates: plausible };
+    return {
+      decision: 'ambiguous',
+      candidates: plausible.map(
+        (entry): ScoredTitleMatchCandidate<C> => ({ ...entry.candidate, score: entry.score }),
+      ),
+    };
   }
 
   private isUncorroboratedGenericTitle(normalizedQueryTitle: string, queryYear: number | null): boolean {
