@@ -17,7 +17,7 @@ import type { TrackedItemRecord } from '../tracked-item.js';
  */
 
 export interface DeleteTrackedItemRepositoryPort {
-  findById(trackedItemId: string): Promise<TrackedItemRecord | null>;
+  findById(trackedItemId: string, userId: string): Promise<TrackedItemRecord | null>;
   delete(trackedItemId: string): Promise<void>;
 }
 
@@ -39,7 +39,7 @@ export class DeleteTrackedItemUseCase {
   constructor(private readonly deps: DeleteTrackedItemUseCaseDeps) {}
 
   async execute(input: DeleteTrackedItemInput): Promise<void> {
-    const record = await this.deps.trackedItemRepository.findById(input.trackedItemId);
+    const record = await this.deps.trackedItemRepository.findById(input.trackedItemId, input.userId);
     assertOwnedTrackedItem(record, input.userId);
     await this.deps.trackedItemRepository.delete(input.trackedItemId);
   }

@@ -86,8 +86,15 @@ export class PrismaTrackingRepository {
     return this.prisma.trackedItem.findUnique({ where: { userId_movieId: { userId, movieId } } });
   }
 
-  async findTrackedItemById(trackedItemId: string): Promise<TrackedItemRecord | null> {
-    return this.prisma.trackedItem.findUnique({ where: { id: trackedItemId } });
+  /**
+   * ADR-0009 layer-3 defense in depth: scoped by `userId` directly in the
+   * `where` clause so a cross-user lookup returns `null` at the query level
+   * already — `assertOwnedTrackedItem` (layer 4) still runs downstream as a
+   * redundant-by-design second check, so "not found" and "not yours" keep
+   * mapping to the exact same 404.
+   */
+  async findTrackedItemById(trackedItemId: string, userId: string): Promise<TrackedItemRecord | null> {
+    return this.prisma.trackedItem.findUnique({ where: { id: trackedItemId, userId } });
   }
 
   async updateTrackedItemStatus(trackedItemId: string, status: string): Promise<TrackedItemRecord> {

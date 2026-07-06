@@ -19,7 +19,7 @@ import { GetProgressUseCase } from './get-progress.use-case.js';
  *   }
  *
  *   interface GetProgressTrackedItemReaderPort {
- *     findById(trackedItemId: string): Promise<TrackedItemRecord | null>;
+ *     findById(trackedItemId: string, userId: string): Promise<TrackedItemRecord | null>;
  *   }
  *
  *   interface GetProgressEpisodeCountReaderPort {
@@ -79,7 +79,8 @@ function buildMovieItem(overrides: Partial<TrackedItemRecord> = {}): TrackedItem
 function createDeps() {
   const trackedItemReader = {
     findById: jest.fn(
-      (_trackedItemId: string): Promise<TrackedItemRecord | null> => Promise.resolve(buildShowItem()),
+      (_trackedItemId: string, _userId: string): Promise<TrackedItemRecord | null> =>
+        Promise.resolve(buildShowItem()),
     ),
   };
   const episodeCountReader = {

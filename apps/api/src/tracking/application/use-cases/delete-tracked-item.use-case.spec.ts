@@ -18,7 +18,7 @@ import { DeleteTrackedItemUseCase } from './delete-tracked-item.use-case.js';
  *   }
  *
  *   interface DeleteTrackedItemRepositoryPort {
- *     findById(trackedItemId: string): Promise<TrackedItemRecord | null>;
+ *     findById(trackedItemId: string, userId: string): Promise<TrackedItemRecord | null>;
  *     delete(trackedItemId: string): Promise<void>;
  *   }
  *
@@ -84,7 +84,8 @@ function buildRecord(overrides: Partial<TrackedItemRecord> = {}): TrackedItemRec
 function createDeps() {
   const trackedItemRepository = {
     findById: jest.fn(
-      (_trackedItemId: string): Promise<TrackedItemRecord | null> => Promise.resolve(buildRecord()),
+      (_trackedItemId: string, _userId: string): Promise<TrackedItemRecord | null> =>
+        Promise.resolve(buildRecord()),
     ),
     delete: jest.fn((_trackedItemId: string): Promise<void> => Promise.resolve(undefined)),
   };

@@ -15,7 +15,10 @@ import type { TrackedItemRecord } from '../tracked-item.js';
  */
 
 export interface MarkSeasonWatchedTrackedItemReaderPort {
-  findById(trackedItemId: string): Promise<Pick<TrackedItemRecord, 'id' | 'userId' | 'showId' | 'movieId'> | null>;
+  findById(
+    trackedItemId: string,
+    userId: string,
+  ): Promise<Pick<TrackedItemRecord, 'id' | 'userId' | 'showId' | 'movieId'> | null>;
 }
 
 export interface MarkSeasonWatchedEpisodeReaderPort {
@@ -44,7 +47,7 @@ export class MarkSeasonWatchedUseCase {
   constructor(private readonly deps: MarkSeasonWatchedUseCaseDeps) {}
 
   async execute(input: MarkSeasonWatchedInput): Promise<BulkMarkWatchedResult> {
-    const record = await this.deps.trackedItemReader.findById(input.trackedItemId);
+    const record = await this.deps.trackedItemReader.findById(input.trackedItemId, input.userId);
     assertOwnedTrackedItem(record, input.userId);
     if (record.showId === null) {
       return { markedCount: 0 };

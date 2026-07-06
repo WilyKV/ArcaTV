@@ -26,8 +26,10 @@ import { TrackingController } from './tracking.controller.js';
  * status, delete, next-episode, mark-season, mark-up-to, progress) shares
  * one shape instead of five near-identical inline object literals below.
  */
-function trackedItemReader(repository: PrismaTrackingRepository): { findById: (id: string) => ReturnType<PrismaTrackingRepository['findTrackedItemById']> } {
-  return { findById: (id: string) => repository.findTrackedItemById(id) };
+function trackedItemReader(
+  repository: PrismaTrackingRepository,
+): { findById: (id: string, userId: string) => ReturnType<PrismaTrackingRepository['findTrackedItemById']> } {
+  return { findById: (id: string, userId: string) => repository.findTrackedItemById(id, userId) };
 }
 
 /**

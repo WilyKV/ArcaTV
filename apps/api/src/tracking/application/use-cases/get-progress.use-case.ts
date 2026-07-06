@@ -13,6 +13,7 @@ import type { TrackedItemRecord } from '../tracked-item.js';
 export interface GetProgressTrackedItemReaderPort {
   findById(
     trackedItemId: string,
+    userId: string,
   ): Promise<Pick<TrackedItemRecord, 'id' | 'userId' | 'showId' | 'movieId' | 'status'> | null>;
 }
 
@@ -49,7 +50,7 @@ export class GetProgressUseCase {
   constructor(private readonly deps: GetProgressUseCaseDeps) {}
 
   async execute(input: GetProgressInput): Promise<ProgressResult> {
-    const record = await this.deps.trackedItemReader.findById(input.trackedItemId);
+    const record = await this.deps.trackedItemReader.findById(input.trackedItemId, input.userId);
     assertOwnedTrackedItem(record, input.userId);
     if (record.showId === null) {
       return { mediaType: 'movie', status: record.status };

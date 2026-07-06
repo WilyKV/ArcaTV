@@ -17,7 +17,7 @@ import { UpdateTrackedItemStatusUseCase } from './update-tracked-item-status.use
  *   }
  *
  *   interface UpdateTrackedItemStatusRepositoryPort {
- *     findById(trackedItemId: string): Promise<TrackedItemRecord | null>;
+ *     findById(trackedItemId: string, userId: string): Promise<TrackedItemRecord | null>;
  *     updateStatus(trackedItemId: string, status: TrackStatus): Promise<TrackedItemRecord>;
  *   }
  *
@@ -40,12 +40,12 @@ import { UpdateTrackedItemStatusUseCase } from './update-tracked-item-status.use
  *     }>;
  *   }
  *
- * Ownership / anti-enumeration (OWASP A01, isolation strict): the repository's
- * `findById` is NOT itself scoped by userId at the SQL level in this
- * signature — the use-case MUST compare `record.userId === input.userId`
- * itself and throw `TrackedItemNotFoundError` (never a distinct
- * forbidden/403 error) both when the row truly doesn't exist AND when it
- * belongs to someone else. This is deliberate: the two cases must be
+ * Ownership / anti-enumeration (OWASP A01, ADR-0009 defense in depth): the
+ * repository's `findById` is scoped by userId at the SQL level (layer 3) AND
+ * the use-case still compares `record.userId === input.userId` itself
+ * (layer 4, redundant by design) and throws `TrackedItemNotFoundError` (never
+ * a distinct forbidden/403 error) both when the row truly doesn't exist AND
+ * when it belongs to someone else. This is deliberate: the two cases must be
  * indistinguishable to the caller (see tracking-isolation.e2e-spec.ts). No
  * auto-completion of status in v1 (InitialPrompt.md decision) — this
  * use-case sets EXACTLY the status the caller asked for, nothing more.
@@ -84,7 +84,8 @@ const TMDB_ID = 4242;
 function createDeps() {
   const trackedItemRepository = {
     findById: jest.fn(
-      (_trackedItemId: string): Promise<TrackedItemRecord | null> => Promise.resolve(buildRecord()),
+      (_trackedItemId: string, _userId: string): Promise<TrackedItemRecord | null> =>
+        Promise.resolve(buildRecord()),
     ),
     updateStatus: jest.fn(
       (trackedItemId: string, status: string): Promise<TrackedItemRecord> =>

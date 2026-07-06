@@ -24,7 +24,7 @@ import { MarkSeasonWatchedUseCase } from './mark-season-watched.use-case.js';
  *   }
  *
  *   interface MarkSeasonWatchedTrackedItemReaderPort {
- *     findById(trackedItemId: string): Promise<TrackedItemRecord | null>;
+ *     findById(trackedItemId: string, userId: string): Promise<TrackedItemRecord | null>;
  *   }
  *
  *   interface MarkSeasonWatchedEpisodeReaderPort {
@@ -83,7 +83,8 @@ function episode(overrides: Partial<EpisodeCandidate> = {}): EpisodeCandidate {
 function createDeps() {
   const trackedItemReader = {
     findById: jest.fn(
-      (_trackedItemId: string): Promise<TrackedItemRecord | null> => Promise.resolve(buildShowItem()),
+      (_trackedItemId: string, _userId: string): Promise<TrackedItemRecord | null> =>
+        Promise.resolve(buildShowItem()),
     ),
   };
   const episodeReader = {

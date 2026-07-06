@@ -21,7 +21,7 @@ import { GetNextEpisodeUseCase } from './get-next-episode.use-case.js';
  *   }
  *
  *   interface GetNextEpisodeTrackedItemReaderPort {
- *     findById(trackedItemId: string): Promise<TrackedItemRecord | null>;
+ *     findById(trackedItemId: string, userId: string): Promise<TrackedItemRecord | null>;
  *   }
  *
  *   interface GetNextEpisodeEpisodeReaderPort {
@@ -82,7 +82,8 @@ function episode(overrides: Partial<EpisodeCandidate> = {}): EpisodeCandidate {
 function createDeps() {
   const trackedItemReader = {
     findById: jest.fn(
-      (_trackedItemId: string): Promise<TrackedItemRecord | null> => Promise.resolve(buildShowItem()),
+      (_trackedItemId: string, _userId: string): Promise<TrackedItemRecord | null> =>
+        Promise.resolve(buildShowItem()),
     ),
   };
   const episodeReader = {

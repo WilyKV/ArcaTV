@@ -21,7 +21,7 @@ import { MarkUpToEpisodeUseCase } from './mark-up-to-episode.use-case.js';
  *   }
  *
  *   interface MarkUpToEpisodeTrackedItemReaderPort {
- *     findById(trackedItemId: string): Promise<TrackedItemRecord | null>;
+ *     findById(trackedItemId: string, userId: string): Promise<TrackedItemRecord | null>;
  *   }
  *
  *   interface MarkUpToEpisodeEpisodeReaderPort {
@@ -85,7 +85,8 @@ const ALL_EPISODES: EpisodeCandidate[] = [
 function createDeps() {
   const trackedItemReader = {
     findById: jest.fn(
-      (_trackedItemId: string): Promise<TrackedItemRecord | null> => Promise.resolve(buildShowItem()),
+      (_trackedItemId: string, _userId: string): Promise<TrackedItemRecord | null> =>
+        Promise.resolve(buildShowItem()),
     ),
   };
   const episodeReader = {
