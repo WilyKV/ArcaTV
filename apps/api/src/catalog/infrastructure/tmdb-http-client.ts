@@ -1,0 +1,465 @@
+import { searchQuerySchema, tmdbIdSchema } from '@bingelog/shared';
+
+import { MediaNotFoundError, TmdbUnavailableError } from '../domain/errors.js';
+
+/**
+ * Native-`fetch`-based TMDB v3 client (InitialPrompt.md §6 "client TMDB").
+ * Anti-SSRF guard: every URL is built from the configured `apiBaseUrl` —
+ * never from caller input — via `buildUrl`. Input is validated against the
+ * shared zod schemas *before* any network call. 429/5xx are retried with
+ * backoff (honoring `Retry-After` on 429); 404 is never retried and maps to
+ * `MediaNotFoundError`; a request that exceeds `requestTimeoutMs` is aborted
+ * and treated as a retryable failure. A small in-house worker-pool limits
+ * how many season-detail requests are ever in flight at once.
+ */
+
+export interface TmdbFetchResponse {
+  ok: boolean;
+  status: number;
+  headers: { get(name: string): string | null };
+  json(): Promise<unknown>;
+}
+
+export type TmdbFetchFn = (url: string, init?: { signal?: AbortSignal }) => Promise<TmdbFetchResponse>;
+
+export interface TmdbHttpClientConfig {
+  apiBaseUrl: string;
+  apiKey: string;
+  fetchFn?: TmdbFetchFn;
+  sleepFn?: (ms: number) => Promise<void>;
+  maxRetries?: number;
+  requestTimeoutMs?: number;
+  concurrencyLimit?: number;
+}
+
+export type CatalogMediaType = 'SHOW' | 'MOVIE';
+
+export interface MediaSearchHit {
+  tmdbId: number;
+  title: string;
+  originalTitle: string | null;
+  year: number | null;
+  posterPath: string | null;
+  mediaType: CatalogMediaType;
+}
+
+export interface ShowFiche {
+  tmdbId: number;
+  tvdbId: number | null;
+  imdbId: string | null;
+  title: string;
+  originalTitle: string | null;
+  overview: string | null;
+  posterPath: string | null;
+  firstAirDate: string | null;
+}
+
+export interface SeasonFiche {
+  tmdbId: number | null;
+  seasonNumber: number;
+  title: string | null;
+  overview: string | null;
+  posterPath: string | null;
+  airDate: string | null;
+}
+
+export interface EpisodeFiche {
+  tmdbId: number | null;
+  episodeNumber: number;
+  title: string | null;
+  overview: string | null;
+  airDate: string | null;
+  runtimeMinutes: number | null;
+}
+
+export interface MovieFiche {
+  tmdbId: number;
+  imdbId: string | null;
+  title: string;
+  originalTitle: string | null;
+  overview: string | null;
+  posterPath: string | null;
+  releaseDate: string | null;
+  runtimeMinutes: number | null;
+}
+
+export interface ShowDetails {
+  show: ShowFiche;
+  seasons: Array<{ season: SeasonFiche; episodes: EpisodeFiche[] }>;
+}
+
+interface TmdbSearchResult {
+  id: number;
+  title?: string | null;
+  original_title?: string | null;
+  name?: string | null;
+  original_name?: string | null;
+  poster_path?: string | null;
+  release_date?: string | null;
+  first_air_date?: string | null;
+}
+
+interface TmdbSearchResponse {
+  results?: TmdbSearchResult[];
+}
+
+interface TmdbExternalIds {
+  tvdb_id?: number | null;
+  imdb_id?: string | null;
+}
+
+interface TmdbSeasonSummary {
+  season_number: number;
+}
+
+interface TmdbShowResponse {
+  id: number;
+  name: string;
+  original_name?: string | null;
+  overview?: string | null;
+  poster_path?: string | null;
+  first_air_date?: string | null;
+  external_ids?: TmdbExternalIds;
+  seasons?: TmdbSeasonSummary[];
+}
+
+interface TmdbEpisodeResponse {
+  id?: number | null;
+  episode_number: number;
+  name?: string | null;
+  overview?: string | null;
+  air_date?: string | null;
+  runtime?: number | null;
+}
+
+interface TmdbSeasonResponse {
+  id?: number | null;
+  season_number: number;
+  name?: string | null;
+  overview?: string | null;
+  poster_path?: string | null;
+  air_date?: string | null;
+  episodes?: TmdbEpisodeResponse[];
+}
+
+interface TmdbMovieResponse {
+  id: number;
+  imdb_id?: string | null;
+  title: string;
+  original_title?: string | null;
+  overview?: string | null;
+  poster_path?: string | null;
+  release_date?: string | null;
+  runtime?: number | null;
+}
+
+interface TmdbFindResponse {
+  tv_results?: Array<{ id: number }>;
+  movie_results?: Array<{ id: number }>;
+}
+
+const DEFAULT_MAX_RETRIES = 3;
+const DEFAULT_REQUEST_TIMEOUT_MS = 8000;
+const DEFAULT_CONCURRENCY_LIMIT = 4;
+const BASE_BACKOFF_DELAY_MS = 500;
+
+function isAbortError(error: unknown): boolean {
+  // DOMException (thrown by AbortSignal-aware fetch implementations on abort)
+  // does not extend Error in Node, so this cannot check `instanceof Error`.
+  return typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError';
+}
+
+function extractYear(dateStr: string | null | undefined): number | null {
+  if (dateStr === null || dateStr === undefined || dateStr.length < 4) {
+    return null;
+  }
+  const year = Number.parseInt(dateStr.slice(0, 4), 10);
+  return Number.isNaN(year) ? null : year;
+}
+
+/** Runs `fn` over `items`, never letting more than `limit` invocations run concurrently. */
+async function mapWithConcurrencyLimit<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = new Array<R>(items.length);
+  let nextIndex = 0;
+
+  async function worker(): Promise<void> {
+    for (;;) {
+      const currentIndex = nextIndex;
+      nextIndex += 1;
+      if (currentIndex >= items.length) {
+        return;
+      }
+      const item = items[currentIndex];
+      if (item !== undefined) {
+        results[currentIndex] = await fn(item);
+      }
+    }
+  }
+
+  const workerCount = Math.max(1, Math.min(limit, items.length));
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  return results;
+}
+
+export class TmdbHttpClient {
+  private readonly apiBaseUrl: string;
+  private readonly apiKey: string;
+  private readonly fetchFn: TmdbFetchFn;
+  private readonly sleepFn: (ms: number) => Promise<void>;
+  private readonly maxRetries: number;
+  private readonly requestTimeoutMs: number;
+  private readonly concurrencyLimit: number;
+
+  constructor(config: TmdbHttpClientConfig) {
+    this.apiBaseUrl = config.apiBaseUrl.replace(/\/+$/u, '');
+    this.apiKey = config.apiKey;
+    this.fetchFn = config.fetchFn ?? fetch;
+    this.sleepFn = config.sleepFn ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+    this.maxRetries = config.maxRetries ?? DEFAULT_MAX_RETRIES;
+    this.requestTimeoutMs = config.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+    this.concurrencyLimit = config.concurrencyLimit ?? DEFAULT_CONCURRENCY_LIMIT;
+  }
+
+  async searchByTitle(query: {
+    title: string;
+    year: number | null;
+    mediaType: CatalogMediaType;
+  }): Promise<MediaSearchHit[]> {
+    searchQuerySchema.parse(query.title);
+
+    const path = query.mediaType === 'SHOW' ? '/search/tv' : '/search/movie';
+    const yearParamName = query.mediaType === 'SHOW' ? 'first_air_date_year' : 'primary_release_year';
+    const params: Record<string, string> = { query: query.title };
+    if (query.year !== null) {
+      params[yearParamName] = String(query.year);
+    }
+
+    const body = (await this.requestJson(this.buildUrl(path, params))) as TmdbSearchResponse;
+    return (body.results ?? []).map((hit) => this.mapSearchHit(hit, query.mediaType));
+  }
+
+  async getMovieDetails(tmdbId: number): Promise<MovieFiche> {
+    tmdbIdSchema.parse(tmdbId);
+    const body = (await this.requestJson(this.buildUrl(`/movie/${tmdbId}`))) as TmdbMovieResponse;
+    return this.mapMovie(body);
+  }
+
+  async getShowDetails(tmdbId: number): Promise<ShowDetails> {
+    tmdbIdSchema.parse(tmdbId);
+    const url = this.buildUrl(`/tv/${tmdbId}`, { append_to_response: 'external_ids' });
+    const body = (await this.requestJson(url)) as TmdbShowResponse;
+
+    const seasons = await mapWithConcurrencyLimit(body.seasons ?? [], this.concurrencyLimit, (summary) =>
+      this.fetchSeason(tmdbId, summary.season_number),
+    );
+
+    return { show: this.mapShow(body), seasons };
+  }
+
+  /**
+   * Resolves a TVDB/IMDB external id to the matching TMDB entity via TMDB's
+   * `/find/{external_id}` endpoint. Used by ResolveMediaByExternalIdUseCase's
+   * provider port.
+   */
+  async findByExternalId(query: {
+    tvdbId?: number;
+    imdbId?: string;
+  }): Promise<{ mediaType: CatalogMediaType; data: unknown }> {
+    const { externalId, externalSource } = this.resolveExternalIdParams(query);
+    const url = this.buildUrl(`/find/${encodeURIComponent(externalId)}`, {
+      external_source: externalSource,
+    });
+    const body = (await this.requestJson(url)) as TmdbFindResponse;
+
+    const tvHit = body.tv_results?.[0];
+    if (tvHit !== undefined) {
+      return { mediaType: 'SHOW', data: await this.getShowDetails(tvHit.id) };
+    }
+    const movieHit = body.movie_results?.[0];
+    if (movieHit !== undefined) {
+      return { mediaType: 'MOVIE', data: await this.getMovieDetails(movieHit.id) };
+    }
+    throw new MediaNotFoundError();
+  }
+
+  private resolveExternalIdParams(query: {
+    tvdbId?: number;
+    imdbId?: string;
+  }): { externalId: string; externalSource: 'imdb_id' | 'tvdb_id' } {
+    if (query.imdbId !== undefined) {
+      return { externalId: query.imdbId, externalSource: 'imdb_id' };
+    }
+    if (query.tvdbId !== undefined) {
+      return { externalId: String(query.tvdbId), externalSource: 'tvdb_id' };
+    }
+    throw new MediaNotFoundError();
+  }
+
+  private async fetchSeason(
+    showId: number,
+    seasonNumber: number,
+  ): Promise<{ season: SeasonFiche; episodes: EpisodeFiche[] }> {
+    const url = this.buildUrl(`/tv/${showId}/season/${seasonNumber}`);
+    const body = (await this.requestJson(url)) as TmdbSeasonResponse;
+    return {
+      season: this.mapSeason(body),
+      episodes: (body.episodes ?? []).map((episode) => this.mapEpisode(episode)),
+    };
+  }
+
+  private mapSearchHit(raw: TmdbSearchResult, mediaType: CatalogMediaType): MediaSearchHit {
+    const isShow = mediaType === 'SHOW';
+    const title = (isShow ? raw.name : raw.title) ?? '';
+    const originalTitle = (isShow ? raw.original_name : raw.original_title) ?? null;
+    const dateStr = isShow ? raw.first_air_date : raw.release_date;
+
+    return {
+      tmdbId: raw.id,
+      title,
+      originalTitle,
+      year: extractYear(dateStr),
+      posterPath: raw.poster_path ?? null,
+      mediaType,
+    };
+  }
+
+  private mapShow(raw: TmdbShowResponse): ShowFiche {
+    return {
+      tmdbId: raw.id,
+      tvdbId: raw.external_ids?.tvdb_id ?? null,
+      imdbId: raw.external_ids?.imdb_id ?? null,
+      title: raw.name,
+      originalTitle: raw.original_name ?? null,
+      overview: raw.overview ?? null,
+      posterPath: raw.poster_path ?? null,
+      firstAirDate: raw.first_air_date ?? null,
+    };
+  }
+
+  private mapSeason(raw: TmdbSeasonResponse): SeasonFiche {
+    return {
+      tmdbId: raw.id ?? null,
+      seasonNumber: raw.season_number,
+      title: raw.name ?? null,
+      overview: raw.overview ?? null,
+      posterPath: raw.poster_path ?? null,
+      airDate: raw.air_date ?? null,
+    };
+  }
+
+  private mapEpisode(raw: TmdbEpisodeResponse): EpisodeFiche {
+    return {
+      tmdbId: raw.id ?? null,
+      episodeNumber: raw.episode_number,
+      title: raw.name ?? null,
+      overview: raw.overview ?? null,
+      airDate: raw.air_date ?? null,
+      runtimeMinutes: raw.runtime ?? null,
+    };
+  }
+
+  private mapMovie(raw: TmdbMovieResponse): MovieFiche {
+    return {
+      tmdbId: raw.id,
+      imdbId: raw.imdb_id ?? null,
+      title: raw.title,
+      originalTitle: raw.original_title ?? null,
+      overview: raw.overview ?? null,
+      posterPath: raw.poster_path ?? null,
+      releaseDate: raw.release_date ?? null,
+      runtimeMinutes: raw.runtime ?? null,
+    };
+  }
+
+  private buildUrl(path: string, params: Record<string, string> = {}): string {
+    const url = new URL(this.apiBaseUrl + path);
+    url.searchParams.set('api_key', this.apiKey);
+    for (const [key, value] of Object.entries(params)) {
+      url.searchParams.set(key, value);
+    }
+    return url.toString();
+  }
+
+  private async requestJson(url: string): Promise<unknown> {
+    for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
+      const isLastAttempt = attempt === this.maxRetries;
+      const outcome = await this.attemptFetch(url);
+
+      if (outcome.kind === 'timeout') {
+        if (isLastAttempt) {
+          throw new TmdbUnavailableError(true);
+        }
+        await this.sleepFn(this.backoffDelayMs(attempt));
+        continue;
+      }
+
+      if (outcome.status === 404) {
+        throw new MediaNotFoundError();
+      }
+      if (outcome.ok) {
+        return outcome.json();
+      }
+
+      const retryableStatus = outcome.status === 429 || outcome.status >= 500;
+      if (retryableStatus && !isLastAttempt) {
+        await this.sleepBeforeRetry(outcome, attempt);
+        continue;
+      }
+      throw new TmdbUnavailableError(retryableStatus);
+    }
+    // Unreachable: the loop above always either returns or throws.
+    throw new TmdbUnavailableError(true);
+  }
+
+  private async attemptFetch(
+    url: string,
+  ): Promise<{ kind: 'timeout' } | { kind: 'response'; status: number; ok: boolean; headers: TmdbFetchResponse['headers']; json(): Promise<unknown> }> {
+    const controller = new AbortController();
+    const timeoutHandle = setTimeout(() => controller.abort(), this.requestTimeoutMs);
+    try {
+      const response = await this.fetchFn(url, { signal: controller.signal });
+      return {
+        kind: 'response',
+        status: response.status,
+        ok: response.ok,
+        headers: response.headers,
+        json: () => response.json(),
+      };
+    } catch (error) {
+      if (isAbortError(error)) {
+        return { kind: 'timeout' };
+      }
+      throw error;
+    } finally {
+      clearTimeout(timeoutHandle);
+    }
+  }
+
+  private async sleepBeforeRetry(
+    response: { status: number; headers: TmdbFetchResponse['headers'] },
+    attempt: number,
+  ): Promise<void> {
+    if (response.status === 429) {
+      const retryAfterSeconds = this.parseRetryAfterSeconds(response.headers.get('retry-after'));
+      await this.sleepFn(retryAfterSeconds !== null ? retryAfterSeconds * 1000 : this.backoffDelayMs(attempt));
+      return;
+    }
+    await this.sleepFn(this.backoffDelayMs(attempt));
+  }
+
+  private parseRetryAfterSeconds(headerValue: string | null): number | null {
+    if (headerValue === null) {
+      return null;
+    }
+    const seconds = Number.parseInt(headerValue, 10);
+    return Number.isNaN(seconds) ? null : seconds;
+  }
+
+  private backoffDelayMs(attempt: number): number {
+    return BASE_BACKOFF_DELAY_MS * 2 ** attempt;
+  }
+}
