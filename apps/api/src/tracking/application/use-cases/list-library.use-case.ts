@@ -1,0 +1,114 @@
+import type { TrackStatus } from '@bingelog/shared';
+
+import { calculateShowProgress } from '../../domain/progress-policy.js';
+import type { ProgressResult } from './get-progress.use-case.js';
+
+/**
+ * Backs `GET /api/v1/tracking/library`. `userId` is threaded straight
+ * through to the repository on every call — there is no code path that
+ * reads another user's rows. `libraryReader.findPage` owns scoping,
+ * filtering and a STABLE sort; this use-case trusts its ordering verbatim
+ * and never re-sorts `items` itself. Each row's progress is derived: a show
+ * row goes through the same `calculateShowProgress` policy
+ * `GetProgressUseCase` uses; a movie row's progress is its status alone.
+ */
+
+/**
+ * `status` is a plain `string` here (not `@bingelog/shared`'s `TrackStatus`
+ * literal union) — see `TrackedItemRecord.status`'s doc comment for why: the
+ * literal narrowing happens once, at `tracking.controller.ts`'s
+ * `libraryResponseSchema.parse()` boundary.
+ */
+export interface LibraryRow {
+  trackedItemId: string;
+  mediaType: 'show' | 'movie';
+  tmdbId: number;
+  title: string;
+  posterPath: string | null;
+  status: string;
+  watchedEpisodes: number | null;
+  totalEpisodes: number | null;
+  updatedAt: Date;
+}
+
+export interface ListLibraryReaderPort {
+  findPage(input: {
+    userId: string;
+    status?: TrackStatus;
+    page: number;
+    pageSize: number;
+  }): Promise<{ items: LibraryRow[]; totalItems: number }>;
+}
+
+export interface ListLibraryUseCaseDeps {
+  libraryReader: ListLibraryReaderPort;
+}
+
+export interface ListLibraryInput {
+  userId: string;
+  status?: TrackStatus;
+  page: number;
+  pageSize: number;
+}
+
+export interface LibraryItemResult {
+  trackedItemId: string;
+  mediaType: 'show' | 'movie';
+  tmdbId: number;
+  title: string;
+  posterPath: string | null;
+  status: string;
+  progress: ProgressResult;
+  updatedAt: Date;
+}
+
+export interface ListLibraryResult {
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  items: LibraryItemResult[];
+}
+
+function toProgress(row: LibraryRow): ProgressResult {
+  if (row.mediaType === 'movie') {
+    return { mediaType: 'movie', status: row.status };
+  }
+  return {
+    mediaType: 'show',
+    ...calculateShowProgress({ watchedEpisodes: row.watchedEpisodes ?? 0, totalEpisodes: row.totalEpisodes ?? 0 }),
+  };
+}
+
+function toLibraryItem(row: LibraryRow): LibraryItemResult {
+  return {
+    trackedItemId: row.trackedItemId,
+    mediaType: row.mediaType,
+    tmdbId: row.tmdbId,
+    title: row.title,
+    posterPath: row.posterPath,
+    status: row.status,
+    progress: toProgress(row),
+    updatedAt: row.updatedAt,
+  };
+}
+
+export class ListLibraryUseCase {
+  constructor(private readonly deps: ListLibraryUseCaseDeps) {}
+
+  async execute(input: ListLibraryInput): Promise<ListLibraryResult> {
+    const { items, totalItems } = await this.deps.libraryReader.findPage({
+      userId: input.userId,
+      ...(input.status !== undefined ? { status: input.status } : {}),
+      page: input.page,
+      pageSize: input.pageSize,
+    });
+    return {
+      page: input.page,
+      pageSize: input.pageSize,
+      totalItems,
+      totalPages: Math.ceil(totalItems / input.pageSize),
+      items: items.map((row) => toLibraryItem(row)),
+    };
+  }
+}
