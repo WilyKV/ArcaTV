@@ -75,6 +75,18 @@ export interface ShowDetails {
   seasons: Array<{ season: SeasonFiche; episodes: EpisodeFiche[] }>;
 }
 
+/**
+ * Paginated search envelope returned when `searchByTitle` is called with a
+ * `page` (rather than a `year`) — see `SearchCatalogUseCase`'s provider port
+ * (search-catalog.use-case.ts), which this shape structurally matches.
+ */
+export interface TmdbSearchPage {
+  page: number;
+  totalPages: number;
+  totalResults: number;
+  results: MediaSearchHit[];
+}
+
 interface TmdbSearchResult {
   id: number;
   title?: string | null;
@@ -87,7 +99,10 @@ interface TmdbSearchResult {
 }
 
 interface TmdbSearchResponse {
+  page?: number;
   results?: TmdbSearchResult[];
+  total_pages?: number;
+  total_results?: number;
 }
 
 interface TmdbExternalIds {
@@ -247,22 +262,58 @@ export class TmdbHttpClient {
     this.outboundSemaphore = new Semaphore(config.maxInFlightRequests ?? DEFAULT_MAX_IN_FLIGHT_REQUESTS);
   }
 
+  /**
+   * Two call shapes, both validated + mapped through the same TMDB request:
+   *  - `{ title, year, mediaType }` (used by ResolveMediaByTitleUseCase via
+   *    `ResolveByTitleTmdbSearchPort`): resolves with a flat hit array — it
+   *    only needs *candidates* for the matching policy, no pagination.
+   *  - `{ title, mediaType, page }` (used by SearchCatalogUseCase via
+   *    `SearchCatalogTmdbProviderPort`): threads `page` through to TMDB and
+   *    surfaces its own `page`/`total_pages`/`total_results` fields instead
+   *    of discarding them.
+   * Never throws MediaNotFoundError in either shape — an empty result set is
+   * a normal, successful search outcome (TMDB's own /search/* endpoints
+   * never 404), only *throws* TmdbUnavailableError on provider failure.
+   */
   async searchByTitle(query: {
     title: string;
     year: number | null;
     mediaType: CatalogMediaType;
-  }): Promise<MediaSearchHit[]> {
+  }): Promise<MediaSearchHit[]>;
+  async searchByTitle(query: { title: string; mediaType: CatalogMediaType; page: number }): Promise<TmdbSearchPage>;
+  async searchByTitle(
+    query: { title: string; mediaType: CatalogMediaType } & ({ year: number | null } | { page: number }),
+  ): Promise<MediaSearchHit[] | TmdbSearchPage> {
     searchQuerySchema.parse(query.title);
 
     const path = query.mediaType === 'SHOW' ? '/search/tv' : '/search/movie';
-    const yearParamName = query.mediaType === 'SHOW' ? 'first_air_date_year' : 'primary_release_year';
+    const body = (await this.requestJson(this.buildUrl(path, this.buildSearchParams(query)))) as TmdbSearchResponse;
+    const results = (body.results ?? []).map((hit) => this.mapSearchHit(hit, query.mediaType));
+
+    if ('page' in query) {
+      return {
+        page: body.page ?? query.page,
+        totalPages: body.total_pages ?? 0,
+        totalResults: body.total_results ?? 0,
+        results,
+      };
+    }
+    return results;
+  }
+
+  private buildSearchParams(
+    query: { title: string; mediaType: CatalogMediaType } & ({ year: number | null } | { page: number }),
+  ): Record<string, string> {
     const params: Record<string, string> = { query: query.title };
+    if ('page' in query) {
+      params['page'] = String(query.page);
+      return params;
+    }
     if (query.year !== null) {
+      const yearParamName = query.mediaType === 'SHOW' ? 'first_air_date_year' : 'primary_release_year';
       params[yearParamName] = String(query.year);
     }
-
-    const body = (await this.requestJson(this.buildUrl(path, params))) as TmdbSearchResponse;
-    return (body.results ?? []).map((hit) => this.mapSearchHit(hit, query.mediaType));
+    return params;
   }
 
   async getMovieDetails(tmdbId: number): Promise<MovieFiche> {
