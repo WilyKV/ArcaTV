@@ -16,11 +16,27 @@ export interface CachedMediaRecord {
   mediaType: CatalogMediaType;
 }
 
-function extractTitle(data: unknown): string {
-  if (typeof data === 'object' && data !== null && 'title' in data && typeof data.title === 'string') {
-    return data.title;
+function extractTitleFrom(candidate: unknown): string | null {
+  if (typeof candidate === 'object' && candidate !== null && 'title' in candidate && typeof candidate.title === 'string') {
+    return candidate.title;
   }
-  return 'Unknown title';
+  return null;
+}
+
+/**
+ * Mirrors extractTmdbId in resolve-media-by-external-id.use-case.ts: the
+ * TMDB provider returns a nested `ShowDetails` shape (`{ show: { title,
+ * ... }, seasons: [...] }`) for a SHOW, but a flat `{ title, ... }` for a
+ * MOVIE.
+ */
+function extractTitle(mediaType: CatalogMediaType, data: unknown): string {
+  const source =
+    mediaType === 'SHOW' && typeof data === 'object' && data !== null && 'show' in data ? data.show : data;
+  const title = extractTitleFrom(source);
+  if (title === null) {
+    throw new Error('TMDB provider payload is missing a title.');
+  }
+  return title;
 }
 
 @Injectable()
@@ -52,7 +68,7 @@ export class CatalogMatchCacheAdapter {
     mediaType: CatalogMediaType;
     data: unknown;
   }): Promise<CachedMediaRecord> {
-    const title = extractTitle(input.data);
+    const title = extractTitle(input.mediaType, input.data);
     if (input.mediaType === 'SHOW') {
       const show = await this.repository.upsertShow({ tmdbId: input.tmdbId, title });
       return { entityId: show.id, tmdbId: show.tmdbId, mediaType: 'SHOW' };

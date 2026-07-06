@@ -39,11 +39,26 @@ export interface ResolveMediaByExternalIdUseCaseDeps {
   tmdbProvider: ResolveByExternalIdTmdbProviderPort;
 }
 
-function extractTmdbId(data: unknown): number {
-  if (typeof data === 'object' && data !== null && 'tmdbId' in data && typeof data.tmdbId === 'number') {
-    return data.tmdbId;
+function extractTmdbIdFrom(candidate: unknown): number | null {
+  if (typeof candidate === 'object' && candidate !== null && 'tmdbId' in candidate && typeof candidate.tmdbId === 'number') {
+    return candidate.tmdbId;
   }
-  throw new Error('TMDB provider payload is missing a numeric tmdbId.');
+  return null;
+}
+
+/**
+ * The TMDB provider (TmdbHttpClient) returns a nested `ShowDetails` shape
+ * (`{ show: { tmdbId, ... }, seasons: [...] }`) for a SHOW, but a flat
+ * `{ tmdbId, ... }` for a MOVIE — mirror that in how we read the id back.
+ */
+function extractTmdbId(mediaType: CatalogMediaType, data: unknown): number {
+  const source =
+    mediaType === 'SHOW' && typeof data === 'object' && data !== null && 'show' in data ? data.show : data;
+  const tmdbId = extractTmdbIdFrom(source);
+  if (tmdbId === null) {
+    throw new Error('TMDB provider payload is missing a numeric tmdbId.');
+  }
+  return tmdbId;
 }
 
 export class ResolveMediaByExternalIdUseCase {
@@ -58,7 +73,7 @@ export class ResolveMediaByExternalIdUseCase {
     try {
       const found = await this.deps.tmdbProvider.findByExternalId(query);
       const upserted = await this.deps.cacheRepository.upsertByTmdbId({
-        tmdbId: extractTmdbId(found.data),
+        tmdbId: extractTmdbId(found.mediaType, found.data),
         mediaType: found.mediaType,
         data: found.data,
       });

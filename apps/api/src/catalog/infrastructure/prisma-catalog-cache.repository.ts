@@ -100,8 +100,15 @@ function toMovieRecord(row: {
 export class PrismaCatalogCacheRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Stamps `metadataSyncedAt` with the current time: calling this always means "sync just happened". */
-  async upsertShow(input: UpsertShowInput): Promise<CachedShowRecord> {
+  /**
+   * Stamps `metadataSyncedAt` with the current time: calling this always
+   * means "sync just happened". Declared as an arrow-function class field
+   * (rather than a method) so it can be referenced unbound (e.g.
+   * `expect(repository.upsertShow).toHaveBeenCalledWith(...)`) without
+   * tripping `@typescript-eslint/unbound-method` — it never relies on
+   * dynamic `this` binding.
+   */
+  upsertShow = async (input: UpsertShowInput): Promise<CachedShowRecord> => {
     const { tmdbId, ...rest } = input;
     const data = { ...rest, metadataSyncedAt: new Date() };
     const row = await this.prisma.show.upsert({
@@ -110,9 +117,10 @@ export class PrismaCatalogCacheRepository {
       update: data,
     });
     return toShowRecord(row);
-  }
+  };
 
-  async upsertMovie(input: UpsertMovieInput): Promise<CachedMovieRecord> {
+  /** Arrow-function class field for the same unbound-reference reason as `upsertShow`. */
+  upsertMovie = async (input: UpsertMovieInput): Promise<CachedMovieRecord> => {
     const { tmdbId, ...data } = input;
     const row = await this.prisma.movie.upsert({
       where: { tmdbId },
@@ -120,7 +128,7 @@ export class PrismaCatalogCacheRepository {
       update: data,
     });
     return toMovieRecord(row);
-  }
+  };
 
   async upsertSeason(input: UpsertSeasonInput): Promise<{ id: string }> {
     const { showId, seasonNumber, ...data } = input;
