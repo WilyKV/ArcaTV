@@ -1,5 +1,5 @@
-import { TrackedItemNotFoundError } from '../../domain/errors.js';
 import { calculateShowProgress } from '../../domain/progress-policy.js';
+import { assertOwnedTrackedItem } from '../assert-owned-tracked-item.js';
 import type { TrackedItemRecord } from '../tracked-item.js';
 
 /**
@@ -50,9 +50,7 @@ export class GetProgressUseCase {
 
   async execute(input: GetProgressInput): Promise<ProgressResult> {
     const record = await this.deps.trackedItemReader.findById(input.trackedItemId);
-    if (record === null || record.userId !== input.userId) {
-      throw new TrackedItemNotFoundError();
-    }
+    assertOwnedTrackedItem(record, input.userId);
     if (record.showId === null) {
       return { mediaType: 'movie', status: record.status };
     }

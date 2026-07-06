@@ -1,5 +1,5 @@
-import { TrackedItemNotFoundError } from '../../domain/errors.js';
 import { selectNextEpisode, type EpisodeCandidate } from '../../domain/next-episode-policy.js';
+import { assertOwnedTrackedItem } from '../assert-owned-tracked-item.js';
 import type { ClockPort } from '../ports/clock.port.js';
 import type { TrackedItemRecord } from '../tracked-item.js';
 
@@ -41,9 +41,7 @@ export class GetNextEpisodeUseCase {
 
   async execute(input: GetNextEpisodeInput): Promise<EpisodeCandidate | null> {
     const record = await this.deps.trackedItemReader.findById(input.trackedItemId);
-    if (record === null || record.userId !== input.userId) {
-      throw new TrackedItemNotFoundError();
-    }
+    assertOwnedTrackedItem(record, input.userId);
     if (record.showId === null) {
       return null;
     }

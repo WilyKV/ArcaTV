@@ -1,4 +1,4 @@
-import { TrackedItemNotFoundError } from '../../domain/errors.js';
+import { assertOwnedTrackedItem } from '../assert-owned-tracked-item.js';
 import type { TrackedItemRecord } from '../tracked-item.js';
 
 /**
@@ -40,9 +40,7 @@ export class DeleteTrackedItemUseCase {
 
   async execute(input: DeleteTrackedItemInput): Promise<void> {
     const record = await this.deps.trackedItemRepository.findById(input.trackedItemId);
-    if (record === null || record.userId !== input.userId) {
-      throw new TrackedItemNotFoundError();
-    }
+    assertOwnedTrackedItem(record, input.userId);
     await this.deps.trackedItemRepository.delete(input.trackedItemId);
   }
 }

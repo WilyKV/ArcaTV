@@ -1,6 +1,6 @@
 import type { TrackStatus } from '@bingelog/shared';
 
-import { TrackedItemNotFoundError } from '../../domain/errors.js';
+import { assertOwnedTrackedItem } from '../assert-owned-tracked-item.js';
 import type { TrackedItemRecord } from '../tracked-item.js';
 
 /**
@@ -53,9 +53,7 @@ export class UpdateTrackedItemStatusUseCase {
 
   async execute(input: UpdateTrackedItemStatusInput): Promise<TrackedItemRecord> {
     const record = await this.deps.trackedItemRepository.findById(input.trackedItemId);
-    if (record === null || record.userId !== input.userId) {
-      throw new TrackedItemNotFoundError();
-    }
+    assertOwnedTrackedItem(record, input.userId);
     return this.deps.trackedItemRepository.updateStatus(input.trackedItemId, input.status);
   }
 

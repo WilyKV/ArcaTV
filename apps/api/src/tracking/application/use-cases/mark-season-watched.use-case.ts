@@ -1,5 +1,5 @@
-import { TrackedItemNotFoundError } from '../../domain/errors.js';
 import type { EpisodeCandidate } from '../../domain/next-episode-policy.js';
+import { assertOwnedTrackedItem } from '../assert-owned-tracked-item.js';
 import type { BulkMarkWatchedResult } from '../bulk-mark-watched-result.js';
 import type { ClockPort } from '../ports/clock.port.js';
 import type { TrackedItemRecord } from '../tracked-item.js';
@@ -45,9 +45,7 @@ export class MarkSeasonWatchedUseCase {
 
   async execute(input: MarkSeasonWatchedInput): Promise<BulkMarkWatchedResult> {
     const record = await this.deps.trackedItemReader.findById(input.trackedItemId);
-    if (record === null || record.userId !== input.userId) {
-      throw new TrackedItemNotFoundError();
-    }
+    assertOwnedTrackedItem(record, input.userId);
     if (record.showId === null) {
       return { markedCount: 0 };
     }
