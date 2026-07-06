@@ -113,6 +113,18 @@ export class CatalogController {
     if (result.status !== 'found') {
       this.throwOnFailure(result);
     }
+    // review m5 (double Zod parsing — assumed defense-in-depth, not
+    // accidental duplication): `PrismaCatalogCacheRepository` already
+    // validates each show/season/episode row against its own Fiche schema
+    // while assembling the aggregate (prisma-catalog-cache.repository.ts) —
+    // a guard against a migration/column drift ever producing malformed
+    // stored data. This second `.parse()` validates the full HTTP response
+    // ENVELOPE, right at the serialization boundary, independent of how that
+    // aggregate got built — it stays correct even if a future change swaps
+    // in a different aggregate source that skips the repository's own
+    // validation. Both checks are cheap (no I/O) and each guards a different
+    // boundary; collapsing them risks silently dropping one on some future
+    // refactor of the other.
     return showAggregateSchema.parse(result.aggregate);
   }
 
@@ -141,6 +153,9 @@ export class CatalogController {
     if (result.status !== 'found') {
       this.throwOnFailure(result);
     }
+    // review m5: see getShow's identical comment above — assumed
+    // defense-in-depth (repository-level Fiche validation vs. this
+    // response-envelope validation), not accidental duplication.
     return movieAggregateSchema.parse({ movie: result.movie });
   }
 

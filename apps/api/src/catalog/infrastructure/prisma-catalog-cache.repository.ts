@@ -215,6 +215,12 @@ export class PrismaCatalogCacheRepository implements CatalogAggregateReaderPort 
    * `{ status: 'synced', movieId }`), not `tmdbId`. Distinct from
    * `findMovieByTmdbId`, which only returns the freshness-check fields
    * `GetMovieDetailsUseCase`'s cache port needs.
+   *
+   * review m5 (double Zod parsing — assumed defense-in-depth):
+   * `movieFicheSchema.parse` here guards against a migration/column drift
+   * ever producing a malformed row; `CatalogController.getMovie` separately
+   * re-validates the full response envelope right before serialization.
+   * See that controller method's doc comment for the full rationale.
    */
   async findMovieFicheById(movieId: string): Promise<MovieFiche | null> {
     const row = await this.prisma.movie.findUnique({ where: { id: movieId } });
@@ -240,6 +246,13 @@ export class PrismaCatalogCacheRepository implements CatalogAggregateReaderPort 
    * internal id (the id `GetOrSyncShowUseCase.execute()` just returned as
    * `{ status: 'synced', showId }`), not `tmdbId`; the read-side counterpart
    * of `GetOrSyncShowUseCase`'s write path.
+   *
+   * review m5 (double Zod parsing — assumed defense-in-depth): each show/
+   * season/episode row is validated against its own Fiche schema right
+   * here, while assembling the aggregate; `CatalogController.getShow`
+   * separately re-validates the full response envelope right before
+   * serialization. See that controller method's doc comment for the full
+   * rationale.
    */
   async findShowAggregateById(showId: string): Promise<ShowAggregateRecord | null> {
     const row = await this.prisma.show.findUnique({
