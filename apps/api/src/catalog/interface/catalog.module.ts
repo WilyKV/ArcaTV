@@ -17,7 +17,6 @@ import { GetMovieDetailsTmdbProviderAdapter } from '../infrastructure/get-movie-
 import { GetOrSyncShowCacheAdapter } from '../infrastructure/get-or-sync-show-cache.adapter.js';
 import { GetOrSyncShowTmdbProviderAdapter } from '../infrastructure/get-or-sync-show-tmdb-provider.adapter.js';
 import { PrismaCatalogCacheRepository } from '../infrastructure/prisma-catalog-cache.repository.js';
-import { SearchCatalogTmdbProviderAdapter } from '../infrastructure/search-catalog-tmdb-provider.adapter.js';
 import { SystemClock } from '../infrastructure/system-clock.js';
 import { TmdbHttpClient } from '../infrastructure/tmdb-http-client.js';
 import { CatalogController } from './catalog.controller.js';
@@ -63,7 +62,6 @@ const DEFAULT_TMDB_API_BASE_URL = 'https://api.themoviedb.org/3';
     GetOrSyncShowTmdbProviderAdapter,
     GetMovieDetailsCacheAdapter,
     GetMovieDetailsTmdbProviderAdapter,
-    SearchCatalogTmdbProviderAdapter,
     { provide: SystemClock, useFactory: (): SystemClock => new SystemClock() },
     {
       provide: TmdbHttpClient,
@@ -129,11 +127,19 @@ const DEFAULT_TMDB_API_BASE_URL = 'https://api.themoviedb.org/3';
           freshnessTtlMs: MOVIE_CACHE_FRESHNESS_TTL_MS,
         }),
     },
+    // review m1/m2: `SearchCatalogTmdbProviderAdapter` used to exist purely to
+    // rename `TmdbHttpClient.searchByTitle` — same signature, same name, no
+    // reshaping — so `SearchCatalogUseCase` now depends on `TmdbHttpClient`
+    // directly (it already structurally satisfies `SearchCatalogTmdbProviderPort`
+    // via its `{ title, mediaType, page }` overload). Contrast with
+    // `GetOrSyncShowTmdbProviderAdapter`/`GetMovieDetailsTmdbProviderAdapter`,
+    // which stay: they rename `getShowDetails`/`getMovieDetails` to the
+    // `fetchShowDetails`/`fetchMovieDetails` names their respective ports
+    // expect, a real (if thin) adaptation `useExisting` cannot express.
     {
       provide: SearchCatalogUseCase,
-      inject: [SearchCatalogTmdbProviderAdapter],
-      useFactory: (tmdbProvider: SearchCatalogTmdbProviderAdapter): SearchCatalogUseCase =>
-        new SearchCatalogUseCase({ tmdbProvider }),
+      inject: [TmdbHttpClient],
+      useFactory: (tmdbProvider: TmdbHttpClient): SearchCatalogUseCase => new SearchCatalogUseCase({ tmdbProvider }),
     },
     // review M1/M3: the sync-then-read choreography `CatalogController` used
     // to perform itself (calling `GetOrSyncShowUseCase`/`GetMovieDetailsUseCase`
