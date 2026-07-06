@@ -18,6 +18,14 @@ export interface EpisodeCandidate {
   seasonNumber: number;
   episodeNumber: number;
   airDate: Date | null;
+  /**
+   * Optional: the selection policy itself never reads it (broadcast order +
+   * availability only). Populated by the repository so
+   * `GetNextEpisodeUseCase`'s HTTP caller (`tracking.controller.ts`) can fill
+   * `nextEpisodeSummarySchema.title` without a second round-trip — omitted
+   * entirely by every domain/use-case spec's own test doubles.
+   */
+  title?: string | null;
 }
 
 export interface SelectNextEpisodeInput {

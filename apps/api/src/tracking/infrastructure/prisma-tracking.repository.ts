@@ -38,6 +38,7 @@ interface EpisodeWithSeasonRow {
   id: string;
   episodeNumber: number;
   airDate: Date | null;
+  title: string | null;
   season: { seasonNumber: number };
 }
 
@@ -52,7 +53,13 @@ interface TrackedItemWithMediaRow {
 }
 
 function toEpisodeCandidate(row: EpisodeWithSeasonRow): EpisodeCandidate {
-  return { id: row.id, seasonNumber: row.season.seasonNumber, episodeNumber: row.episodeNumber, airDate: row.airDate };
+  return {
+    id: row.id,
+    seasonNumber: row.season.seasonNumber,
+    episodeNumber: row.episodeNumber,
+    airDate: row.airDate,
+    title: row.title,
+  };
 }
 
 @Injectable()
@@ -89,6 +96,30 @@ export class PrismaTrackingRepository {
     });
   }
 
+  /**
+   * Resolves the tmdbId a `TrackedItemResponse` needs but a bare
+   * `TrackedItemRecord` doesn't carry (it only has the internal showId/
+   * movieId) — used by `TrackingController` to complete the response
+   * envelope for routes other than create (which already has the caller's
+   * own `tmdbId` on hand from the request body). A single row lookup
+   * against the same `shows`/`movies` tables `findLibraryPage` already
+   * joins against, not a call into the catalog module.
+   */
+  async findTrackedItemTmdbId(record: { showId: string | null; movieId: string | null }): Promise<number> {
+    if (record.showId !== null) {
+      const show = await this.prisma.show.findUniqueOrThrow({
+        where: { id: record.showId },
+        select: { tmdbId: true },
+      });
+      return show.tmdbId;
+    }
+    const movie = await this.prisma.movie.findUniqueOrThrow({
+      where: { id: record.movieId ?? '' },
+      select: { tmdbId: true },
+    });
+    return movie.tmdbId;
+  }
+
   async deleteTrackedItem(trackedItemId: string): Promise<void> {
     await this.prisma.trackedItem.delete({ where: { id: trackedItemId } });
   }
@@ -99,7 +130,6 @@ export class PrismaTrackingRepository {
    * has no FK to `TrackedItem` at the schema level, so there is nothing to
    * scope this by beyond the id itself; kept as an explicit no-op today.
    */
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars, class-methods-use-this
   async deleteAllEpisodeWatchesForTrackedItem(_trackedItemId: string): Promise<void> {
     return Promise.resolve();
   }
