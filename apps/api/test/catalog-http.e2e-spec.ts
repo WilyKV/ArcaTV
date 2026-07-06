@@ -19,8 +19,32 @@ import request from 'supertest';
 
 import { AppModule } from '../src/app.module.js';
 import { ProblemDetailsFilter } from '../src/common/filters/problem-details.filter.js';
+import type { CatalogMediaType } from '../src/catalog/application/ports/catalog-media-type.js';
 import { MediaNotFoundError, TmdbUnavailableError } from '../src/catalog/domain/errors.js';
-import { TmdbHttpClient } from '../src/catalog/infrastructure/tmdb-http-client.js';
+import { SystemClock } from '../src/catalog/infrastructure/system-clock.js';
+import { TmdbHttpClient, type TmdbSearchPage } from '../src/catalog/infrastructure/tmdb-http-client.js';
+
+/**
+ * `TmdbHttpClient.searchByTitle` is overloaded (see tmdb-http-client.ts):
+ *  - `(query: { title, year, mediaType }) => Promise<MediaSearchHit[]>` — used
+ *    by ResolveMediaByTitleUseCase, not exercised anywhere in this file.
+ *  - `(query: { title, mediaType, page }) => Promise<TmdbSearchPage>` — the
+ *    shape `SearchCatalogTmdbProviderAdapter` actually calls, which is the
+ *    only shape `GET /api/v1/catalog/search` (tested below) ever triggers.
+ * `jest.fn<T>()`/`jest.Mock<T>`'s `mockImplementation(fn: T)` requires `fn` to
+ * satisfy EVERY overload of `T` at once (unlike `mockResolvedValue`, which
+ * resolves `T` through `ReturnType<T>` and only sees the last one) — typing
+ * the mock against the full `TmdbHttpClient['searchByTitle']` would force
+ * every mock implementation below to also satisfy the unused array-returning
+ * overload. This dedicated alias picks the one real overload this suite
+ * actually drives, still taken straight from `TmdbHttpClient`'s own exported
+ * types (`CatalogMediaType`, `TmdbSearchPage`), not invented locally.
+ */
+type SearchCatalogTmdbSearchFn = (query: {
+  title: string;
+  mediaType: CatalogMediaType;
+  page: number;
+}) => Promise<TmdbSearchPage>;
 
 // ============================================================================
 // NOTE FOR THE GREEN-PHASE DEVELOPER
@@ -153,15 +177,74 @@ interface FakeShowDetails {
   }>;
 }
 
+/**
+ * Test-controlled clock overriding `SystemClock` — `CatalogModule`'s DI token
+ * for the `ClockPort` consumed by `GetOrSyncShowUseCase`/`GetMovieDetailsUseCase`
+ * (see clock.port.ts / system-clock.ts). This is the fix for Defect 2 (cache
+ * freshness coupled to the wall-clock): previously, the only way to observe
+ * "cache hit when fresh" vs. "re-fetch when stale" in this suite was to race
+ * two real HTTP round trips against `CatalogModule`'s TTL constants — which
+ * forced `SHOW_CACHE_FRESHNESS_TTL_MS`/`MOVIE_CACHE_FRESHNESS_TTL_MS` down to
+ * absurd tens-of-milliseconds values (see the doc comment above those
+ * constants in catalog.module.ts) purely to make the timing work out, and
+ * still left this suite one slow CI run away from flaking.
+ *
+ * `now()` is pinned at `bootRealMs` — captured once, in this class's
+ * constructor, which runs in `beforeAll` before the app (and thus before any
+ * request) exists — plus an `offsetMs` that every test starts at `0` (reset
+ * in the top-level `beforeEach`). Crucially, `PrismaCatalogCacheRepository`
+ * (`upsertShow`/`upsertMovie`) stamps `metadata_synced_at` with the REAL wall
+ * clock (`new Date()`), never through this port — so with `offsetMs = 0`,
+ * `now() - metadataSyncedAt` is always `<= 0` for any row cached during the
+ * test run: every freshly-cached row reads as fresh, *unconditionally*,
+ * regardless of whatever freshness TTL `CatalogModule` is configured with and
+ * regardless of how long the HTTP/Postgres round trips actually take.
+ * `advanceFarIntoTheFuture()` flips that deliberately: it jumps `now()` ~10
+ * years ahead, past any freshness TTL a real production config could
+ * plausibly hold (even a generous one, e.g. 30 days for movies), so a test
+ * can force a stale read deterministically, without a real `sleep` and
+ * without depending on the configured TTL's exact value.
+ *
+ * NOTE FOR THE DEVELOPER: this override is what makes it safe for
+ * `catalog.module.ts` to carry a realistic production TTL instead of the
+ * current 40ms/23ms placeholders (see that file's `SHOW_CACHE_FRESHNESS_TTL_MS`
+ * / `MOVIE_CACHE_FRESHNESS_TTL_MS` doc comment, which is now stale and should
+ * be updated together with the values) — nothing in this suite depends on
+ * those constants being tiny anymore. Suggested realistic values: shows
+ * ~12h (`12 * 60 * 60 * 1000`), movies ~30d (`30 * 24 * 60 * 60 * 1000`) —
+ * see this file's own handoff summary (outside this repo) for the full
+ * rationale, including the open question of a shorter TTL for
+ * still-"returning" shows specifically, which the current data model
+ * (`ShowFiche` has no status field) does not yet support.
+ */
+class FakeClock {
+  private readonly bootRealMs = Date.now();
+  private offsetMs = 0;
+
+  now(): Date {
+    return new Date(this.bootRealMs + this.offsetMs);
+  }
+
+  reset(): void {
+    this.offsetMs = 0;
+  }
+
+  /** Jumps "now" ~10 years ahead — past any realistic production TTL. */
+  advanceFarIntoTheFuture(): void {
+    this.offsetMs = 1000 * 60 * 60 * 24 * 365 * 10;
+  }
+}
+
 describe('catalog HTTP endpoints (e2e)', () => {
   let container: StartedPostgreSqlContainer;
   let prisma: PrismaClient;
   let app: INestApplication;
+  let clock: FakeClock;
   let tmdbClient: {
-    searchByTitle: jest.Mock;
-    getMovieDetails: jest.Mock;
-    getShowDetails: jest.Mock;
-    findByExternalId: jest.Mock;
+    searchByTitle: jest.Mock<SearchCatalogTmdbSearchFn>;
+    getMovieDetails: jest.Mock<TmdbHttpClient['getMovieDetails']>;
+    getShowDetails: jest.Mock<TmdbHttpClient['getShowDetails']>;
+    findByExternalId: jest.Mock<TmdbHttpClient['findByExternalId']>;
   };
 
   beforeAll(async () => {
@@ -191,19 +274,31 @@ describe('catalog HTTP endpoints (e2e)', () => {
     // apps/api/test/catalog-cache.integration-spec.ts using a real Postgres
     // but never a real TMDB.
     tmdbClient = {
-      searchByTitle: jest.fn(),
-      getMovieDetails: jest.fn(),
-      getShowDetails: jest.fn(),
-      findByExternalId: jest.fn(),
+      searchByTitle: jest.fn<SearchCatalogTmdbSearchFn>(),
+      getMovieDetails: jest.fn<TmdbHttpClient['getMovieDetails']>(),
+      getShowDetails: jest.fn<TmdbHttpClient['getShowDetails']>(),
+      findByExternalId: jest.fn<TmdbHttpClient['findByExternalId']>(),
     };
+    clock = new FakeClock();
 
-    // NOTE: `.useValue(tmdbClient)` overrides the `TmdbHttpClient` DI token
-    // wholesale — it does not need to match the real class's exact method
-    // signatures at compile time (see the header note above re:
-    // `searchByTitle`'s expected pagination-aware shape once extended).
+    // `tmdbClient` is typed against `TmdbHttpClient`'s own real method
+    // signatures (`TmdbHttpClient['searchByTitle']` etc.) rather than bare
+    // `jest.Mock` — mirroring the `jest.fn<TmdbFetchFn>()` pattern already
+    // used in tmdb-http-client.spec.ts — so `tsc --noEmit` actually catches a
+    // mock call that drifts from the real class instead of silently widening
+    // every mock to `Mock<UnknownFunction>` and only ever failing at runtime,
+    // if at all.
+    //
+    // `SystemClock` is also overridden here, with the test-controlled
+    // `FakeClock` declared above — see its doc comment for why: it decouples
+    // the cache-freshness tests further down from real wall-clock timing, so
+    // `CatalogModule` no longer needs an artificially tiny TTL to make this
+    // suite's timing work out.
     const moduleRef: TestingModule = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(TmdbHttpClient)
       .useValue(tmdbClient)
+      .overrideProvider(SystemClock)
+      .useValue(clock)
       .compile();
 
     app = moduleRef.createNestApplication();
@@ -222,6 +317,11 @@ describe('catalog HTTP endpoints (e2e)', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    // Every test starts with the clock pinned back at `bootRealMs` (see
+    // FakeClock's doc comment) — only the dedicated "stale cache" tests below
+    // explicitly call `clock.advanceFarIntoTheFuture()`, and only for their
+    // own duration.
+    clock.reset();
   });
 
   function httpServer(): Parameters<typeof request>[0] {
@@ -423,9 +523,15 @@ describe('catalog HTTP endpoints (e2e)', () => {
     });
 
     it('returns 503 problem+json (code TMDB_UNAVAILABLE) when TMDB is down', async () => {
+      // Dedicated tmdbId, never populated by any other test in this file.
+      // With the freshness clock frozen (see FakeClock's doc comment), a
+      // tmdbId reused from an earlier passing test would read as fresh
+      // forever and short-circuit to a cache hit instead of ever calling
+      // TMDB again — this test needs a guaranteed cache MISS, which only an
+      // as-yet-unseen tmdbId gives deterministically.
       tmdbClient.getShowDetails.mockRejectedValue(new TmdbUnavailableError(true));
 
-      const response = await request(httpServer()).get('/api/v1/catalog/shows/1399');
+      const response = await request(httpServer()).get('/api/v1/catalog/shows/5030001');
 
       expect(response.status).toBe(503);
       const body = response.body as ProblemDetails;
@@ -433,12 +539,36 @@ describe('catalog HTTP endpoints (e2e)', () => {
     });
 
     it('only calls TMDB once across two consecutive requests for the same tmdbId (freshness window honored)', async () => {
+      // Deterministic thanks to the FakeClock override (see its doc comment
+      // and the beforeAll wiring above): the clock is frozen at
+      // `bootRealMs`, so the row this first request caches (stamped with the
+      // real wall clock by PrismaCatalogCacheRepository) always reads as
+      // fresh on the second request, regardless of how long either HTTP
+      // round trip actually takes. Complements the "stale cache" test below.
       tmdbClient.getShowDetails.mockResolvedValue(buildShowDetails(71446));
 
       await request(httpServer()).get('/api/v1/catalog/shows/71446');
       await request(httpServer()).get('/api/v1/catalog/shows/71446');
 
       expect(tmdbClient.getShowDetails).toHaveBeenCalledTimes(1);
+    });
+
+    it('re-fetches from TMDB once the cached entry is older than the freshness TTL (stale cache), deterministically', async () => {
+      const tmdbId = 7100002;
+      tmdbClient.getShowDetails.mockResolvedValue(buildShowDetails(tmdbId));
+
+      await request(httpServer()).get(`/api/v1/catalog/shows/${tmdbId}`);
+      expect(tmdbClient.getShowDetails).toHaveBeenCalledTimes(1);
+
+      // Force the cached row to read as stale by moving the injected clock
+      // far into the future — not by sleeping for real, and not by relying
+      // on CatalogModule's TTL constant being tiny (see FakeClock's doc
+      // comment above).
+      clock.advanceFarIntoTheFuture();
+
+      await request(httpServer()).get(`/api/v1/catalog/shows/${tmdbId}`);
+
+      expect(tmdbClient.getShowDetails).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -497,9 +627,12 @@ describe('catalog HTTP endpoints (e2e)', () => {
     });
 
     it('returns 503 problem+json (code TMDB_UNAVAILABLE) when TMDB is down', async () => {
+      // Dedicated tmdbId, never populated by any other test in this file —
+      // see the equivalent show-side comment above for why that matters once
+      // freshness is driven by the frozen FakeClock rather than real timing.
       tmdbClient.getMovieDetails.mockRejectedValue(new TmdbUnavailableError(true));
 
-      const response = await request(httpServer()).get('/api/v1/catalog/movies/438631');
+      const response = await request(httpServer()).get('/api/v1/catalog/movies/5030002');
 
       expect(response.status).toBe(503);
       const body = response.body as ProblemDetails;
@@ -507,12 +640,30 @@ describe('catalog HTTP endpoints (e2e)', () => {
     });
 
     it('only calls TMDB once across two consecutive requests for the same tmdbId (freshness window honored)', async () => {
+      // Deterministic thanks to the FakeClock override — see the show-side
+      // equivalent test above and FakeClock's doc comment for the mechanism.
       tmdbClient.getMovieDetails.mockResolvedValue(buildMovieFiche(3000));
 
       await request(httpServer()).get('/api/v1/catalog/movies/3000');
       await request(httpServer()).get('/api/v1/catalog/movies/3000');
 
       expect(tmdbClient.getMovieDetails).toHaveBeenCalledTimes(1);
+    });
+
+    it('re-fetches from TMDB once the cached entry is older than the freshness TTL (stale cache), deterministically', async () => {
+      const tmdbId = 7100003;
+      tmdbClient.getMovieDetails.mockResolvedValue(buildMovieFiche(tmdbId));
+
+      await request(httpServer()).get(`/api/v1/catalog/movies/${tmdbId}`);
+      expect(tmdbClient.getMovieDetails).toHaveBeenCalledTimes(1);
+
+      // Force the cached row to read as stale deterministically — see the
+      // show-side equivalent test above and FakeClock's doc comment.
+      clock.advanceFarIntoTheFuture();
+
+      await request(httpServer()).get(`/api/v1/catalog/movies/${tmdbId}`);
+
+      expect(tmdbClient.getMovieDetails).toHaveBeenCalledTimes(2);
     });
   });
 });
