@@ -1,5 +1,5 @@
 import { Controller, Get, Param, Query, UseFilters, UseGuards } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiOkResponse, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import {
   movieAggregateSchema,
@@ -15,8 +15,12 @@ import { GetShowAggregateUseCase } from '../application/use-cases/get-show-aggre
 import { SearchCatalogUseCase } from '../application/use-cases/search-catalog.use-case.js';
 import { MediaNotFoundError, TmdbUnavailableError } from '../domain/errors.js';
 import { CatalogErrorFilter } from './catalog-error.filter.js';
+import { CatalogProblemDetailsDto } from './dto/catalog-problem-details.dto.js';
 import { CatalogTmdbIdParamDto } from './dto/catalog-tmdb-id-param.dto.js';
+import { MovieAggregateDto } from './dto/movie-aggregate.dto.js';
 import { SearchCatalogQueryDto } from './dto/search-catalog-query.dto.js';
+import { SearchCatalogResultDto } from './dto/search-catalog-result.dto.js';
+import { ShowAggregateDto } from './dto/show-aggregate.dto.js';
 
 /**
  * Thin HTTP boundary over the catalog use-cases (InitialPrompt.md §4/§9):
@@ -31,6 +35,15 @@ import { SearchCatalogQueryDto } from './dto/search-catalog-query.dto.js';
  * sync-then-read choreography that used to live here (see those use-cases'
  * doc comments), the same layering `AccountController` already follows for
  * every one of its routes.
+ *
+ * review m6 (OpenAPI, InitialPrompt.md §9): every route below documents its
+ * `@ApiOkResponse` and error `@ApiResponse`s so the response contract shows
+ * up in `GET /api/docs` (front-end M2 consumption) — additive only, no
+ * runtime behavior change. `CatalogErrorFilter` (catalog-error.filter.ts)
+ * also maps `AmbiguousMatchError` to 409, but that error is only ever thrown
+ * by `ResolveMediaByTitleUseCase` — an internal use-case no route here calls
+ * — so no 409 `@ApiResponse` is declared on any of these three routes; that
+ * would document an outcome the route can't actually produce.
  */
 type ProviderFailure = { status: 'not_found' } | { status: 'provider_error'; retryable: boolean };
 
@@ -56,6 +69,17 @@ export class CatalogController {
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'catalog-search': { limit: 30, ttl: 60_000 } })
   @SkipThrottle({ default: true, 'catalog-detail': true })
+  @ApiOkResponse({ type: SearchCatalogResultDto, description: 'Normalized, paginated search results.' })
+  @ApiResponse({
+    status: 400,
+    type: CatalogProblemDetailsDto,
+    description: 'Invalid query/type/page (validated before any TMDB call).',
+  })
+  @ApiResponse({
+    status: 503,
+    type: CatalogProblemDetailsDto,
+    description: 'TMDB is unreachable (code TMDB_UNAVAILABLE).',
+  })
   async search(@Query() query: SearchCatalogQueryDto): Promise<SearchCatalogResult> {
     const page = await this.searchCatalogUseCase.execute(query);
     return searchCatalogResultSchema.parse(page);
@@ -68,6 +92,22 @@ export class CatalogController {
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'catalog-detail': { limit: 60, ttl: 60_000 } })
   @SkipThrottle({ default: true, 'catalog-search': true })
+  @ApiOkResponse({ type: ShowAggregateDto, description: 'The show, its seasons and their episodes.' })
+  @ApiResponse({
+    status: 400,
+    type: CatalogProblemDetailsDto,
+    description: 'Non-integer or non-positive :tmdbId (validated before any TMDB call).',
+  })
+  @ApiResponse({
+    status: 404,
+    type: CatalogProblemDetailsDto,
+    description: 'No such show on TMDB (code MEDIA_NOT_FOUND).',
+  })
+  @ApiResponse({
+    status: 503,
+    type: CatalogProblemDetailsDto,
+    description: 'TMDB is unreachable (code TMDB_UNAVAILABLE).',
+  })
   async getShow(@Param() params: CatalogTmdbIdParamDto): Promise<ShowAggregate> {
     const result = await this.getShowAggregateUseCase.execute(params.tmdbId);
     if (result.status !== 'found') {
@@ -80,6 +120,22 @@ export class CatalogController {
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'catalog-detail': { limit: 60, ttl: 60_000 } })
   @SkipThrottle({ default: true, 'catalog-search': true })
+  @ApiOkResponse({ type: MovieAggregateDto, description: 'The movie fiche.' })
+  @ApiResponse({
+    status: 400,
+    type: CatalogProblemDetailsDto,
+    description: 'Non-integer or non-positive :tmdbId (validated before any TMDB call).',
+  })
+  @ApiResponse({
+    status: 404,
+    type: CatalogProblemDetailsDto,
+    description: 'No such movie on TMDB (code MEDIA_NOT_FOUND).',
+  })
+  @ApiResponse({
+    status: 503,
+    type: CatalogProblemDetailsDto,
+    description: 'TMDB is unreachable (code TMDB_UNAVAILABLE).',
+  })
   async getMovie(@Param() params: CatalogTmdbIdParamDto): Promise<MovieAggregate> {
     const result = await this.getMovieAggregateUseCase.execute(params.tmdbId);
     if (result.status !== 'found') {

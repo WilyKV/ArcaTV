@@ -4,7 +4,7 @@ import { VersioningType } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Logger } from 'nestjs-pino';
-import { ZodValidationPipe } from 'nestjs-zod';
+import { patchNestJsSwagger, ZodValidationPipe } from 'nestjs-zod';
 
 import { AppModule } from './app.module.js';
 import { configureSecurityHeaders } from './common/security/security-headers.js';
@@ -28,6 +28,15 @@ async function bootstrap(): Promise<void> {
 
   app.useGlobalPipes(new ZodValidationPipe());
   app.useGlobalFilters(new ProblemDetailsFilter());
+
+  // review m6 (OpenAPI, InitialPrompt.md §9): lets @nestjs/swagger read the
+  // Zod schema behind every `createZodDto(...)` class (request AND, as of
+  // this review pass, response DTOs — e.g. catalog/interface/dto/
+  // show-aggregate.dto.ts) and render its actual fields, instead of an empty
+  // `{}` object for every such class referenced by `type:` in an
+  // `@ApiOkResponse`/`@ApiResponse`. Purely additive — only changes what
+  // `GET /api/docs` serves, no request/response behavior on any real route.
+  patchNestJsSwagger();
 
   const openApiConfig = new DocumentBuilder()
     .setTitle('Bingelog API')
