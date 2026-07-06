@@ -4,8 +4,10 @@ import { ThrottlerModule } from '@nestjs/throttler';
 
 import { PrismaModule } from '../../common/prisma/prisma.module.js';
 import { THROTTLER_CONFIG } from '../../common/throttler/throttler.config.js';
+import { GetMovieAggregateUseCase } from '../application/use-cases/get-movie-aggregate.use-case.js';
 import { GetMovieDetailsUseCase } from '../application/use-cases/get-movie-details.use-case.js';
 import { GetOrSyncShowUseCase } from '../application/use-cases/get-or-sync-show.use-case.js';
+import { GetShowAggregateUseCase } from '../application/use-cases/get-show-aggregate.use-case.js';
 import { ResolveMediaByExternalIdUseCase } from '../application/use-cases/resolve-media-by-external-id.use-case.js';
 import { ResolveMediaByTitleUseCase } from '../application/use-cases/resolve-media-by-title.use-case.js';
 import { SearchCatalogUseCase } from '../application/use-cases/search-catalog.use-case.js';
@@ -132,6 +134,29 @@ const DEFAULT_TMDB_API_BASE_URL = 'https://api.themoviedb.org/3';
       inject: [SearchCatalogTmdbProviderAdapter],
       useFactory: (tmdbProvider: SearchCatalogTmdbProviderAdapter): SearchCatalogUseCase =>
         new SearchCatalogUseCase({ tmdbProvider }),
+    },
+    // review M1/M3: the sync-then-read choreography `CatalogController` used
+    // to perform itself (calling `GetOrSyncShowUseCase`/`GetMovieDetailsUseCase`
+    // AND `PrismaCatalogCacheRepository` directly) now lives in these two
+    // use-cases — the controller depends on them alone. `PrismaCatalogCacheRepository`
+    // is injected here as the `CatalogAggregateReaderPort` implementation (its
+    // read-side aggregate methods), not as an infrastructure escape hatch for
+    // the controller.
+    {
+      provide: GetShowAggregateUseCase,
+      inject: [GetOrSyncShowUseCase, PrismaCatalogCacheRepository],
+      useFactory: (
+        getOrSyncShow: GetOrSyncShowUseCase,
+        aggregateReader: PrismaCatalogCacheRepository,
+      ): GetShowAggregateUseCase => new GetShowAggregateUseCase({ getOrSyncShow, aggregateReader }),
+    },
+    {
+      provide: GetMovieAggregateUseCase,
+      inject: [GetMovieDetailsUseCase, PrismaCatalogCacheRepository],
+      useFactory: (
+        getMovieDetails: GetMovieDetailsUseCase,
+        aggregateReader: PrismaCatalogCacheRepository,
+      ): GetMovieAggregateUseCase => new GetMovieAggregateUseCase({ getMovieDetails, aggregateReader }),
     },
   ],
   exports: [

@@ -10,11 +10,10 @@ import {
   type ShowAggregate,
 } from '@bingelog/shared';
 
-import { GetMovieDetailsUseCase } from '../application/use-cases/get-movie-details.use-case.js';
-import { GetOrSyncShowUseCase } from '../application/use-cases/get-or-sync-show.use-case.js';
+import { GetMovieAggregateUseCase } from '../application/use-cases/get-movie-aggregate.use-case.js';
+import { GetShowAggregateUseCase } from '../application/use-cases/get-show-aggregate.use-case.js';
 import { SearchCatalogUseCase } from '../application/use-cases/search-catalog.use-case.js';
 import { MediaNotFoundError, TmdbUnavailableError } from '../domain/errors.js';
-import { PrismaCatalogCacheRepository } from '../infrastructure/prisma-catalog-cache.repository.js';
 import { CatalogErrorFilter } from './catalog-error.filter.js';
 import { CatalogTmdbIdParamDto } from './dto/catalog-tmdb-id-param.dto.js';
 import { SearchCatalogQueryDto } from './dto/search-catalog-query.dto.js';
@@ -24,12 +23,16 @@ import { SearchCatalogQueryDto } from './dto/search-catalog-query.dto.js';
  * validation is entirely delegated to Zod DTOs (see `dto/`) run by the
  * global `ZodValidationPipe` — before any TMDB call — and error translation
  * is delegated to `CatalogErrorFilter` (`@UseFilters`, mirroring
- * `AccountController`/`AccountErrorFilter`). `GetOrSyncShowUseCase` /
- * `GetMovieDetailsUseCase` report failure as a *value* (their other caller is
- * the future M1 import pipeline) — this controller is the one place that
- * translates that value into a thrown domain error for the filter to map.
+ * `AccountController`/`AccountErrorFilter`).
+ *
+ * review M1/M3: this controller depends ONLY on use-cases, never on
+ * `PrismaCatalogCacheRepository` (an infrastructure class) directly —
+ * `GetShowAggregateUseCase` / `GetMovieAggregateUseCase` each own the
+ * sync-then-read choreography that used to live here (see those use-cases'
+ * doc comments), the same layering `AccountController` already follows for
+ * every one of its routes.
  */
-type SyncResult = { status: 'synced' } | { status: 'not_found' } | { status: 'provider_error'; retryable: boolean };
+type ProviderFailure = { status: 'not_found' } | { status: 'provider_error'; retryable: boolean };
 
 @ApiTags('catalog')
 @Controller('catalog')
@@ -37,9 +40,8 @@ type SyncResult = { status: 'synced' } | { status: 'not_found' } | { status: 'pr
 export class CatalogController {
   constructor(
     private readonly searchCatalogUseCase: SearchCatalogUseCase,
-    private readonly getOrSyncShowUseCase: GetOrSyncShowUseCase,
-    private readonly getMovieDetailsUseCase: GetMovieDetailsUseCase,
-    private readonly cacheRepository: PrismaCatalogCacheRepository,
+    private readonly getShowAggregateUseCase: GetShowAggregateUseCase,
+    private readonly getMovieAggregateUseCase: GetMovieAggregateUseCase,
   ) {}
 
   // InitialPrompt.md §9/§10: dedicated 30 req/60s/IP budget, distinct from
@@ -67,12 +69,11 @@ export class CatalogController {
   @Throttle({ 'catalog-detail': { limit: 60, ttl: 60_000 } })
   @SkipThrottle({ default: true, 'catalog-search': true })
   async getShow(@Param() params: CatalogTmdbIdParamDto): Promise<ShowAggregate> {
-    this.throwOnFailure(await this.getOrSyncShowUseCase.execute(params.tmdbId));
-    const aggregate = await this.cacheRepository.findShowAggregateByTmdbId(params.tmdbId);
-    if (aggregate === null) {
-      throw new MediaNotFoundError();
+    const result = await this.getShowAggregateUseCase.execute(params.tmdbId);
+    if (result.status !== 'found') {
+      this.throwOnFailure(result);
     }
-    return showAggregateSchema.parse(aggregate);
+    return showAggregateSchema.parse(result.aggregate);
   }
 
   @Get('movies/:tmdbId')
@@ -80,20 +81,25 @@ export class CatalogController {
   @Throttle({ 'catalog-detail': { limit: 60, ttl: 60_000 } })
   @SkipThrottle({ default: true, 'catalog-search': true })
   async getMovie(@Param() params: CatalogTmdbIdParamDto): Promise<MovieAggregate> {
-    this.throwOnFailure(await this.getMovieDetailsUseCase.execute(params.tmdbId));
-    const movie = await this.cacheRepository.findMovieFicheByTmdbId(params.tmdbId);
-    if (movie === null) {
-      throw new MediaNotFoundError();
+    const result = await this.getMovieAggregateUseCase.execute(params.tmdbId);
+    if (result.status !== 'found') {
+      this.throwOnFailure(result);
     }
-    return movieAggregateSchema.parse({ movie });
+    return movieAggregateSchema.parse({ movie: result.movie });
   }
 
-  private throwOnFailure(result: SyncResult): void {
+  /**
+   * Shared by both detail routes: `GetShowAggregateResult` /
+   * `GetMovieAggregateResult` differ only in their `'found'` payload
+   * (`aggregate` vs. `movie`), so their `'not_found'` / `'provider_error'`
+   * variants are structurally identical to `ProviderFailure` — declared
+   * `never`-returning so TypeScript narrows the caller's `result` to
+   * `{ status: 'found'; ... }` immediately after the call, with no cast.
+   */
+  private throwOnFailure(result: ProviderFailure): never {
     if (result.status === 'not_found') {
       throw new MediaNotFoundError();
     }
-    if (result.status === 'provider_error') {
-      throw new TmdbUnavailableError(result.retryable);
-    }
+    throw new TmdbUnavailableError(result.retryable);
   }
 }

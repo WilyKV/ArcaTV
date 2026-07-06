@@ -6,11 +6,14 @@ import {
   showFicheSchema,
   type EpisodeFiche,
   type MovieFiche,
-  type ShowFiche,
   type ShowSeasonAggregate,
 } from '@bingelog/shared';
 
 import { PrismaService } from '../../common/prisma/prisma.service.js';
+import type {
+  CatalogAggregateReaderPort,
+  ShowAggregateRecord,
+} from '../application/ports/catalog-aggregate-reader.port.js';
 
 /**
  * Prisma-backed metadata cache repository (InitialPrompt.md §5/§8): every
@@ -120,7 +123,7 @@ function toDateOnlyString(value: Date | null): string | null {
 }
 
 @Injectable()
-export class PrismaCatalogCacheRepository {
+export class PrismaCatalogCacheRepository implements CatalogAggregateReaderPort {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
@@ -205,13 +208,16 @@ export class PrismaCatalogCacheRepository {
   }
 
   /**
-   * Full `MovieFiche` read path for `CatalogController`'s
-   * `GET /catalog/movies/:tmdbId` response assembly (movieAggregateSchema) —
-   * distinct from `findMovieByTmdbId`, which only returns the freshness-check
-   * fields `GetMovieDetailsUseCase`'s cache port needs.
+   * Full `MovieFiche` read path backing `GetMovieAggregateUseCase`
+   * (`CatalogAggregateReaderPort`) for `GET /catalog/movies/:tmdbId`'s
+   * response assembly (movieAggregateSchema) — keyed by the movie's own
+   * internal id (the id `GetMovieDetailsUseCase.execute()` just returned as
+   * `{ status: 'synced', movieId }`), not `tmdbId`. Distinct from
+   * `findMovieByTmdbId`, which only returns the freshness-check fields
+   * `GetMovieDetailsUseCase`'s cache port needs.
    */
-  async findMovieFicheByTmdbId(tmdbId: number): Promise<MovieFiche | null> {
-    const row = await this.prisma.movie.findUnique({ where: { tmdbId } });
+  async findMovieFicheById(movieId: string): Promise<MovieFiche | null> {
+    const row = await this.prisma.movie.findUnique({ where: { id: movieId } });
     if (row === null) {
       return null;
     }
@@ -228,14 +234,16 @@ export class PrismaCatalogCacheRepository {
   }
 
   /**
-   * Full show + seasons + episodes tree for `CatalogController`'s
-   * `GET /catalog/shows/:tmdbId` response assembly (showAggregateSchema) —
-   * the read-side counterpart of `GetOrSyncShowUseCase`'s write path, which
-   * only returns `{ status, showId }`.
+   * Full show + seasons + episodes tree backing `GetShowAggregateUseCase`
+   * (`CatalogAggregateReaderPort`) for `GET /catalog/shows/:tmdbId`'s
+   * response assembly (showAggregateSchema) — keyed by the show's own
+   * internal id (the id `GetOrSyncShowUseCase.execute()` just returned as
+   * `{ status: 'synced', showId }`), not `tmdbId`; the read-side counterpart
+   * of `GetOrSyncShowUseCase`'s write path.
    */
-  async findShowAggregateByTmdbId(tmdbId: number): Promise<{ show: ShowFiche; seasons: ShowSeasonAggregate[] } | null> {
+  async findShowAggregateById(showId: string): Promise<ShowAggregateRecord | null> {
     const row = await this.prisma.show.findUnique({
-      where: { tmdbId },
+      where: { id: showId },
       include: { seasons: { include: { episodes: { orderBy: { episodeNumber: 'asc' } } }, orderBy: { seasonNumber: 'asc' } } },
     });
     if (row === null) {
