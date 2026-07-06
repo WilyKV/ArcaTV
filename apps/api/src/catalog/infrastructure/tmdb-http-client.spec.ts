@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 
 import { MediaNotFoundError, TmdbUnavailableError } from '../domain/errors.js';
-import { TmdbHttpClient } from './tmdb-http-client.js';
+import { TmdbHttpClient, type TmdbFetchFn, type TmdbFetchResponse } from './tmdb-http-client.js';
+
+type SleepFn = (ms: number) => Promise<void>;
 
 /**
  * Infrastructure test: the ONLY thing mocked is `fetch` (native, injected —
@@ -113,20 +115,20 @@ const TMDB_SEARCH_RESPONSE = {
 };
 
 function buildClient(overrides: Partial<{
-  fetchFn: jest.Mock;
-  sleepFn: jest.Mock;
+  fetchFn: jest.Mock<TmdbFetchFn>;
+  sleepFn: jest.Mock<SleepFn>;
   maxRetries: number;
   requestTimeoutMs: number;
   concurrencyLimit: number;
 }> = {}) {
-  const fetchFn = overrides.fetchFn ?? jest.fn();
-  const sleepFn = overrides.sleepFn ?? jest.fn(() => Promise.resolve(undefined));
+  const fetchFn = overrides.fetchFn ?? jest.fn<TmdbFetchFn>();
+  const sleepFn = overrides.sleepFn ?? jest.fn<SleepFn>(() => Promise.resolve(undefined));
 
   const client = new TmdbHttpClient({
     apiBaseUrl: API_BASE_URL,
     apiKey: API_KEY,
-    fetchFn: fetchFn as unknown as typeof fetch,
-    sleepFn: sleepFn as unknown as (ms: number) => Promise<void>,
+    fetchFn,
+    sleepFn,
     maxRetries: overrides.maxRetries ?? 3,
     requestTimeoutMs: overrides.requestTimeoutMs ?? 8000,
     concurrencyLimit: overrides.concurrencyLimit ?? 4,
@@ -143,7 +145,7 @@ describe('TmdbHttpClient', () => {
   describe('successful mapping (TMDB → DTO)', () => {
     it('should map a movie details response to the movieFiche shape (snake_case → camelCase)', async () => {
       const { client, fetchFn } = buildClient({
-        fetchFn: jest.fn(() => Promise.resolve(jsonResponse(200, TMDB_MOVIE_RESPONSE))),
+        fetchFn: jest.fn<TmdbFetchFn>(() => Promise.resolve(jsonResponse(200, TMDB_MOVIE_RESPONSE))),
       });
 
       const movie = await client.getMovieDetails(438631);
@@ -162,7 +164,7 @@ describe('TmdbHttpClient', () => {
     });
 
     it('should map a show details response, including nested season/episode fiches', async () => {
-      const fetchFn = jest.fn((url: string) => {
+      const fetchFn = jest.fn<TmdbFetchFn>((url: string) => {
         if (url.includes('/season/')) {
           return Promise.resolve(jsonResponse(200, TMDB_SEASON_RESPONSE));
         }
@@ -198,7 +200,7 @@ describe('TmdbHttpClient', () => {
 
     it('should map a search response to normalized MatchCandidate-shaped hits', async () => {
       const { client } = buildClient({
-        fetchFn: jest.fn(() => Promise.resolve(jsonResponse(200, TMDB_SEARCH_RESPONSE))),
+        fetchFn: jest.fn<TmdbFetchFn>(() => Promise.resolve(jsonResponse(200, TMDB_SEARCH_RESPONSE))),
       });
 
       const hits = await client.searchByTitle({ title: 'Game of Thrones', year: 2011, mediaType: 'SHOW' });
@@ -217,7 +219,7 @@ describe('TmdbHttpClient', () => {
 
     it('should return an empty array (not throw) when a search yields no results', async () => {
       const { client } = buildClient({
-        fetchFn: jest.fn(() => Promise.resolve(jsonResponse(200, { results: [] }))),
+        fetchFn: jest.fn<TmdbFetchFn>(() => Promise.resolve(jsonResponse(200, { results: [] }))),
       });
 
       await expect(
@@ -229,7 +231,7 @@ describe('TmdbHttpClient', () => {
   describe('404 → not found, never retried', () => {
     it('should throw MediaNotFoundError for a 404 on show details', async () => {
       const { client, fetchFn } = buildClient({
-        fetchFn: jest.fn(() => Promise.resolve(jsonResponse(404, { status_message: 'not found' }))),
+        fetchFn: jest.fn<TmdbFetchFn>(() => Promise.resolve(jsonResponse(404, { status_message: 'not found' }))),
       });
 
       await expect(client.getShowDetails(99999999)).rejects.toBeInstanceOf(MediaNotFoundError);
@@ -238,7 +240,7 @@ describe('TmdbHttpClient', () => {
 
     it('should throw MediaNotFoundError for a 404 on movie details', async () => {
       const { client } = buildClient({
-        fetchFn: jest.fn(() => Promise.resolve(jsonResponse(404, { status_message: 'not found' }))),
+        fetchFn: jest.fn<TmdbFetchFn>(() => Promise.resolve(jsonResponse(404, { status_message: 'not found' }))),
       });
 
       await expect(client.getMovieDetails(99999999)).rejects.toBeInstanceOf(MediaNotFoundError);
@@ -248,10 +250,10 @@ describe('TmdbHttpClient', () => {
   describe('429 → retry with backoff honoring Retry-After, then success', () => {
     it('should retry after the Retry-After delay and resolve once TMDB accepts the retried request', async () => {
       const fetchFn = jest
-        .fn()
+        .fn<TmdbFetchFn>()
         .mockResolvedValueOnce(jsonResponse(429, { status_message: 'rate limited' }, { 'retry-after': '1' }))
         .mockResolvedValueOnce(jsonResponse(200, TMDB_MOVIE_RESPONSE));
-      const sleepFn = jest.fn(() => Promise.resolve(undefined));
+      const sleepFn = jest.fn<SleepFn>(() => Promise.resolve(undefined));
       const { client } = buildClient({ fetchFn, sleepFn });
 
       const movie = await client.getMovieDetails(438631);
@@ -264,10 +266,10 @@ describe('TmdbHttpClient', () => {
 
   describe('5xx → retries exhausted → TmdbUnavailableError(retryable=true)', () => {
     it('should retry up to maxRetries times and then throw a retryable TmdbUnavailableError', async () => {
-      const fetchFn = jest.fn(() =>
+      const fetchFn = jest.fn<TmdbFetchFn>(() =>
         Promise.resolve(jsonResponse(503, { status_message: 'service unavailable' })),
       );
-      const sleepFn = jest.fn(() => Promise.resolve(undefined));
+      const sleepFn = jest.fn<SleepFn>(() => Promise.resolve(undefined));
       const { client } = buildClient({ fetchFn, sleepFn, maxRetries: 2 });
 
       const error = await client.getMovieDetails(438631).catch((caught: unknown) => caught);
@@ -282,9 +284,9 @@ describe('TmdbHttpClient', () => {
   describe('timeout → provider_error retryable', () => {
     it('should abort the in-flight request once requestTimeoutMs elapses and throw a retryable TmdbUnavailableError', async () => {
       jest.useFakeTimers();
-      const fetchFn = jest.fn(
+      const fetchFn = jest.fn<TmdbFetchFn>(
         (_url: string, options?: { signal?: AbortSignal }) =>
-          new Promise((_resolve, reject) => {
+          new Promise<TmdbFetchResponse>((_resolve, reject) => {
             options?.signal?.addEventListener('abort', () => {
               reject(new DOMException('The operation was aborted.', 'AbortError'));
             });
@@ -304,7 +306,7 @@ describe('TmdbHttpClient', () => {
   describe('URL construction from configured apiBaseUrl (anti-SSRF guard)', () => {
     it('should only ever call the configured apiBaseUrl host, never a host derived from input', async () => {
       const { client, fetchFn } = buildClient({
-        fetchFn: jest.fn(() => Promise.resolve(jsonResponse(200, TMDB_MOVIE_RESPONSE))),
+        fetchFn: jest.fn<TmdbFetchFn>(() => Promise.resolve(jsonResponse(200, TMDB_MOVIE_RESPONSE))),
       });
 
       await client.getMovieDetails(438631);
@@ -315,7 +317,7 @@ describe('TmdbHttpClient', () => {
 
     it('should URL-encode a search query so it cannot break out of the query string', async () => {
       const { client, fetchFn } = buildClient({
-        fetchFn: jest.fn(() => Promise.resolve(jsonResponse(200, { results: [] }))),
+        fetchFn: jest.fn<TmdbFetchFn>(() => Promise.resolve(jsonResponse(200, { results: [] }))),
       });
 
       await client.searchByTitle({ title: 'Dune?foo=bar&evil=1', year: null, mediaType: 'MOVIE' });
@@ -360,7 +362,6 @@ describe('TmdbHttpClient', () => {
       expect(fetchFn).not.toHaveBeenCalled();
     });
   });
-
   describe('internal concurrency limiter', () => {
     it('should never have more than concurrencyLimit season-detail requests in flight at once', async () => {
       const concurrencyLimit = 2;
@@ -376,13 +377,13 @@ describe('TmdbHttpClient', () => {
           air_date: null,
         })),
       };
-      const fetchFn = jest.fn((url: string) => {
+      const fetchFn = jest.fn<TmdbFetchFn>((url: string) => {
         if (!url.includes('/season/')) {
           return Promise.resolve(jsonResponse(200, showWithManySeasons));
         }
         active += 1;
         maxActive = Math.max(maxActive, active);
-        return new Promise((resolve) => {
+        return new Promise<TmdbFetchResponse>((resolve) => {
           queueMicrotask(() => {
             active -= 1;
             resolve(jsonResponse(200, TMDB_SEASON_RESPONSE));

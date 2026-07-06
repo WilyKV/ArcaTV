@@ -1,17 +1,21 @@
 import { describe, expect, it, jest } from '@jest/globals';
 
 import { TmdbUnavailableError } from '../../domain/errors.js';
-import { TitleMatchingPolicy } from '../../domain/title-matching-policy.js';
 import { ResolveMediaByTitleUseCase } from './resolve-media-by-title.use-case.js';
 
 /**
  * Pure use-case unit test. Only the I/O port (TMDB search) and the cache
  * repository are mocked; the matching decision itself is delegated to the
- * REAL `TitleMatchingPolicy` (same pattern as `LoginUseCase` constructing a
- * real `LockoutPolicy` from an injected config, see
- * apps/api/src/account/application/use-cases/login.use-case.ts) — it is
- * pure/deterministic, so there is nothing to gain from mocking it, and doing
- * so would let this test drift from the actual matching behaviour.
+ * REAL `TitleMatchingPolicy`, constructed internally by
+ * `ResolveMediaByTitleUseCase` from an injected config (same pattern as
+ * `LoginUseCase` constructing a real `LockoutPolicy` from an injected config,
+ * see apps/api/src/account/application/use-cases/login.use-case.ts and its
+ * spec, which likewise never imports `LockoutPolicy` directly) — the policy
+ * is pure/deterministic, so there is nothing to gain from mocking it, and
+ * doing so would let this test drift from the actual matching behaviour.
+ * This is why `TitleMatchingPolicy` itself is never imported here: the tests
+ * below exercise it indirectly (e.g. casing/accents/article normalization,
+ * ambiguous, not_found) purely through `useCase.execute(...)`.
  *
  * Expected contract for the (not-yet-written) production code:
  *
@@ -45,7 +49,7 @@ import { ResolveMediaByTitleUseCase } from './resolve-media-by-title.use-case.js
  *     constructor(deps: {
  *       tmdbSearch: ResolveByTitleTmdbSearchPort;
  *       cacheRepository: ResolveByTitleCacheRepositoryPort;
- *       matching?: ConstructorParameters<typeof TitleMatchingPolicy>[0];
+ *       matching?: TitleMatchingPolicyConfig; // same config type TitleMatchingPolicy's constructor takes
  *     });
  *     execute(query: TitleQuery): Promise<MatchResult>; // MatchResult from @bingelog/shared
  *   }
