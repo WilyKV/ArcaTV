@@ -389,7 +389,7 @@ export class TmdbHttpClient {
       const isLastAttempt = attempt === this.maxRetries;
       const outcome = await this.attemptFetch(url);
 
-      if (outcome.kind === 'timeout') {
+      if (outcome.kind === 'timeout' || outcome.kind === 'network-error') {
         if (isLastAttempt) {
           throw new TmdbUnavailableError(true);
         }
@@ -417,7 +417,11 @@ export class TmdbHttpClient {
 
   private async attemptFetch(
     url: string,
-  ): Promise<{ kind: 'timeout' } | { kind: 'response'; status: number; ok: boolean; headers: TmdbFetchResponse['headers']; json(): Promise<unknown> }> {
+  ): Promise<
+    | { kind: 'timeout' }
+    | { kind: 'network-error' }
+    | { kind: 'response'; status: number; ok: boolean; headers: TmdbFetchResponse['headers']; json(): Promise<unknown> }
+  > {
     const controller = new AbortController();
     const timeoutHandle = setTimeout(() => controller.abort(), this.requestTimeoutMs);
     try {
@@ -433,7 +437,13 @@ export class TmdbHttpClient {
       if (isAbortError(error)) {
         return { kind: 'timeout' };
       }
-      throw error;
+      // Any other exception (DNS failure, ECONNREFUSED, TLS handshake
+      // failure, socket reset...) is a transient network-level failure, not
+      // an application error — treat it like a retryable 5xx instead of
+      // rethrowing the raw error (which could otherwise leak `url`,
+      // including the TMDB api_key query param, into an unhandled rejection
+      // or an uncontrolled log).
+      return { kind: 'network-error' };
     } finally {
       clearTimeout(timeoutHandle);
     }
