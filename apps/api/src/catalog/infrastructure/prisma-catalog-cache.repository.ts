@@ -1,4 +1,14 @@
 import { Injectable } from '@nestjs/common';
+import {
+  episodeFicheSchema,
+  movieFicheSchema,
+  seasonFicheSchema,
+  showFicheSchema,
+  type EpisodeFiche,
+  type MovieFiche,
+  type ShowFiche,
+  type ShowSeasonAggregate,
+} from '@bingelog/shared';
 
 import { PrismaService } from '../../common/prisma/prisma.service.js';
 
@@ -25,6 +35,7 @@ export interface CachedMovieRecord {
   tmdbId: number;
   imdbId: string | null;
   title: string;
+  metadataSyncedAt: Date | null;
 }
 
 export interface UpsertShowInput {
@@ -92,8 +103,20 @@ function toMovieRecord(row: {
   tmdbId: number;
   imdbId: string | null;
   title: string;
+  metadataSyncedAt: Date | null;
 }): CachedMovieRecord {
-  return { id: row.id, tmdbId: row.tmdbId, imdbId: row.imdbId, title: row.title };
+  return {
+    id: row.id,
+    tmdbId: row.tmdbId,
+    imdbId: row.imdbId,
+    title: row.title,
+    metadataSyncedAt: row.metadataSyncedAt,
+  };
+}
+
+/** `YYYY-MM-DD` — the wire shape every `*FicheSchema` date field expects. */
+function toDateOnlyString(value: Date | null): string | null {
+  return value === null ? null : value.toISOString().slice(0, 10);
 }
 
 @Injectable()
@@ -121,7 +144,8 @@ export class PrismaCatalogCacheRepository {
 
   /** Arrow-function class field for the same unbound-reference reason as `upsertShow`. */
   upsertMovie = async (input: UpsertMovieInput): Promise<CachedMovieRecord> => {
-    const { tmdbId, ...data } = input;
+    const { tmdbId, ...rest } = input;
+    const data = { ...rest, metadataSyncedAt: new Date() };
     const row = await this.prisma.movie.upsert({
       where: { tmdbId },
       create: { tmdbId, ...data },
@@ -178,6 +202,105 @@ export class PrismaCatalogCacheRepository {
   async findMovieByImdbId(imdbId: string): Promise<CachedMovieRecord | null> {
     const row = await this.prisma.movie.findFirst({ where: { imdbId } });
     return row === null ? null : toMovieRecord(row);
+  }
+
+  /**
+   * Full `MovieFiche` read path for `CatalogController`'s
+   * `GET /catalog/movies/:tmdbId` response assembly (movieAggregateSchema) —
+   * distinct from `findMovieByTmdbId`, which only returns the freshness-check
+   * fields `GetMovieDetailsUseCase`'s cache port needs.
+   */
+  async findMovieFicheByTmdbId(tmdbId: number): Promise<MovieFiche | null> {
+    const row = await this.prisma.movie.findUnique({ where: { tmdbId } });
+    if (row === null) {
+      return null;
+    }
+    return movieFicheSchema.parse({
+      tmdbId: row.tmdbId,
+      imdbId: row.imdbId,
+      title: row.title,
+      originalTitle: row.originalTitle,
+      overview: row.overview,
+      posterPath: row.posterPath,
+      releaseDate: toDateOnlyString(row.releaseDate),
+      runtimeMinutes: row.runtimeMinutes,
+    });
+  }
+
+  /**
+   * Full show + seasons + episodes tree for `CatalogController`'s
+   * `GET /catalog/shows/:tmdbId` response assembly (showAggregateSchema) —
+   * the read-side counterpart of `GetOrSyncShowUseCase`'s write path, which
+   * only returns `{ status, showId }`.
+   */
+  async findShowAggregateByTmdbId(tmdbId: number): Promise<{ show: ShowFiche; seasons: ShowSeasonAggregate[] } | null> {
+    const row = await this.prisma.show.findUnique({
+      where: { tmdbId },
+      include: { seasons: { include: { episodes: { orderBy: { episodeNumber: 'asc' } } }, orderBy: { seasonNumber: 'asc' } } },
+    });
+    if (row === null) {
+      return null;
+    }
+    return {
+      show: showFicheSchema.parse({
+        tmdbId: row.tmdbId,
+        tvdbId: row.tvdbId,
+        imdbId: row.imdbId,
+        title: row.title,
+        originalTitle: row.originalTitle,
+        overview: row.overview,
+        posterPath: row.posterPath,
+        firstAirDate: toDateOnlyString(row.firstAirDate),
+      }),
+      seasons: row.seasons.map((season) => this.toShowSeasonAggregate(season)),
+    };
+  }
+
+  private toShowSeasonAggregate(season: {
+    tmdbId: number | null;
+    seasonNumber: number;
+    title: string | null;
+    overview: string | null;
+    posterPath: string | null;
+    airDate: Date | null;
+    episodes: Array<{
+      tmdbId: number | null;
+      episodeNumber: number;
+      title: string | null;
+      overview: string | null;
+      airDate: Date | null;
+      runtimeMinutes: number | null;
+    }>;
+  }): ShowSeasonAggregate {
+    return {
+      season: seasonFicheSchema.parse({
+        tmdbId: season.tmdbId,
+        seasonNumber: season.seasonNumber,
+        title: season.title,
+        overview: season.overview,
+        posterPath: season.posterPath,
+        airDate: toDateOnlyString(season.airDate),
+      }),
+      episodes: season.episodes.map((episode) => this.toEpisodeFiche(episode)),
+    };
+  }
+
+  private toEpisodeFiche(episode: {
+    tmdbId: number | null;
+    episodeNumber: number;
+    title: string | null;
+    overview: string | null;
+    airDate: Date | null;
+    runtimeMinutes: number | null;
+  }): EpisodeFiche {
+    return episodeFicheSchema.parse({
+      tmdbId: episode.tmdbId,
+      episodeNumber: episode.episodeNumber,
+      title: episode.title,
+      overview: episode.overview,
+      airDate: toDateOnlyString(episode.airDate),
+      runtimeMinutes: episode.runtimeMinutes,
+    });
   }
 
   /**
