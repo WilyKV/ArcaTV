@@ -19,7 +19,7 @@ export const envSchema = z.object({
   API_PORT_INTERNAL: z.coerce.number().int().positive().default(3000),
   CORS_ORIGIN: z.string().min(1).default('http://localhost:5180'),
   DATABASE_URL: optionalString(z.string().min(1)),
-  JWT_ACCESS_SECRET: optionalString(z.string().min(1)),
+  JWT_ACCESS_SECRET: optionalString(z.string().min(32)),
   TMDB_API_KEY: optionalString(z.string().min(1)),
   TMDB_API_BASE_URL: optionalString(z.string().url()),
   SENTRY_DSN: optionalString(z.string()),
