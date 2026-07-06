@@ -475,6 +475,31 @@ describe('tracking HTTP endpoints (e2e)', () => {
 
       expect(response.status).toBe(400);
     });
+
+    // security audit Low, data-integrity hardening: watchedAt is bounded at
+    // the shared-contract level (packages/shared/src/contracts/
+    // tracking.contract.ts's markEpisodeWatchedBodySchema, see
+    // WATCHED_AT_FUTURE_TOLERANCE_MS/WATCHED_AT_MIN there). This is
+    // validated by nestjs-zod's global ZodValidationPipe directly off
+    // MarkEpisodeWatchedBodyDto (which is nothing but
+    // `createZodDto(markEpisodeWatchedBodySchema)` — see
+    // apps/api/src/tracking/interface/dto/mark-episode-watched-body.dto.ts),
+    // so NO controller/production wiring is needed for this to go green —
+    // only the shared schema needs the bound, AND packages/shared must be
+    // rebuilt (`pnpm --filter @bingelog/shared build`, or `turbo run build`)
+    // since apps/api imports @bingelog/shared's compiled `dist/`, not its
+    // TypeScript source (see packages/shared/package.json's "main"/"exports").
+    it('rejects POST /tracking/episodes/:id/watched with a watchedAt far in the future', async () => {
+      const farFutureWatchedAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+
+      const response = await request(httpServer())
+        .post('/api/v1/tracking/episodes/00000000-0000-7000-8000-000000000000/watched')
+        .set(authed())
+        .send({ watchedAt: farFutureWatchedAt });
+
+      expect(response.status).toBe(400);
+      expect(response.headers['content-type']).toContain('application/problem+json');
+    });
   });
 
   describe('not-found (404) for an unknown-but-well-formed id, even for the caller\'s own account', () => {
