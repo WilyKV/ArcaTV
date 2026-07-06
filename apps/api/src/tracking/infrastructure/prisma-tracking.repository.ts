@@ -1,0 +1,254 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma, PrismaClient, type TrackStatus as PrismaTrackStatus } from '@prisma/client';
+
+import type { EpisodeCandidate } from '../domain/next-episode-policy.js';
+import type { TrackedItemRecord } from '../application/tracked-item.js';
+import type { EpisodeWatchRecord } from '../application/use-cases/mark-episode-watched.use-case.js';
+import type { LibraryRow } from '../application/use-cases/list-library.use-case.js';
+
+/**
+ * Single Prisma-backed repository for the whole `tracking` module — mirrors
+ * `PrismaCatalogCacheRepository`: one infrastructure class implementing the
+ * union of every application-layer port referenced across the use-case
+ * specs. Every query is explicitly scoped by `userId` where relevant
+ * (OWASP A01 isolation) and bulk marking runs inside a single `$transaction`
+ * (all-or-nothing — apps/api/test/tracking.integration-spec.ts asserts this
+ * against a real Postgres).
+ *
+ * `status` fields are read/written as plain `string` at this boundary too
+ * (cast to Prisma's own `TrackStatus` only where a write requires it) — see
+ * `application/tracked-item.ts`'s doc comment for why.
+ */
+
+export interface CreateTrackedItemInput {
+  userId: string;
+  showId?: string;
+  movieId?: string;
+  status: string;
+}
+
+export interface FindLibraryPageInput {
+  userId: string;
+  status?: string;
+  page: number;
+  pageSize: number;
+}
+
+interface EpisodeWithSeasonRow {
+  id: string;
+  episodeNumber: number;
+  airDate: Date | null;
+  season: { seasonNumber: number };
+}
+
+interface TrackedItemWithMediaRow {
+  id: string;
+  showId: string | null;
+  movieId: string | null;
+  status: string;
+  updatedAt: Date;
+  show: { tmdbId: number; title: string; posterPath: string | null } | null;
+  movie: { tmdbId: number; title: string; posterPath: string | null } | null;
+}
+
+function toEpisodeCandidate(row: EpisodeWithSeasonRow): EpisodeCandidate {
+  return { id: row.id, seasonNumber: row.season.seasonNumber, episodeNumber: row.episodeNumber, airDate: row.airDate };
+}
+
+@Injectable()
+export class PrismaTrackingRepository {
+  constructor(private readonly prisma: PrismaClient) {}
+
+  async createTrackedItem(input: CreateTrackedItemInput): Promise<TrackedItemRecord> {
+    return this.prisma.trackedItem.create({
+      data: {
+        userId: input.userId,
+        showId: input.showId ?? null,
+        movieId: input.movieId ?? null,
+        status: input.status as PrismaTrackStatus,
+      },
+    });
+  }
+
+  async findTrackedItemByUserAndShow(userId: string, showId: string): Promise<TrackedItemRecord | null> {
+    return this.prisma.trackedItem.findUnique({ where: { userId_showId: { userId, showId } } });
+  }
+
+  async findTrackedItemByUserAndMovie(userId: string, movieId: string): Promise<TrackedItemRecord | null> {
+    return this.prisma.trackedItem.findUnique({ where: { userId_movieId: { userId, movieId } } });
+  }
+
+  async findTrackedItemById(trackedItemId: string): Promise<TrackedItemRecord | null> {
+    return this.prisma.trackedItem.findUnique({ where: { id: trackedItemId } });
+  }
+
+  async updateTrackedItemStatus(trackedItemId: string, status: string): Promise<TrackedItemRecord> {
+    return this.prisma.trackedItem.update({
+      where: { id: trackedItemId },
+      data: { status: status as PrismaTrackStatus },
+    });
+  }
+
+  async deleteTrackedItem(trackedItemId: string): Promise<void> {
+    await this.prisma.trackedItem.delete({ where: { id: trackedItemId } });
+  }
+
+  /**
+   * Exposed for completeness (e.g. a future explicit "wipe my history"
+   * feature) — never called by `DeleteTrackedItemUseCase`. `EpisodeWatch`
+   * has no FK to `TrackedItem` at the schema level, so there is nothing to
+   * scope this by beyond the id itself; kept as an explicit no-op today.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars, class-methods-use-this
+  async deleteAllEpisodeWatchesForTrackedItem(_trackedItemId: string): Promise<void> {
+    return Promise.resolve();
+  }
+
+  async findEpisodeById(episodeId: string): Promise<{ id: string } | null> {
+    return this.prisma.episode.findUnique({ where: { id: episodeId }, select: { id: true } });
+  }
+
+  async markEpisodeWatched(input: {
+    userId: string;
+    episodeId: string;
+    watchedAt: Date;
+  }): Promise<EpisodeWatchRecord> {
+    const row = await this.prisma.episodeWatch.upsert({
+      where: { userId_episodeId: { userId: input.userId, episodeId: input.episodeId } },
+      create: { userId: input.userId, episodeId: input.episodeId, watchedAt: input.watchedAt },
+      update: { watchedAt: input.watchedAt },
+    });
+    return { episodeId: row.episodeId, userId: row.userId, watchedAt: row.watchedAt };
+  }
+
+  async deleteEpisodeWatch(userId: string, episodeId: string): Promise<void> {
+    await this.prisma.episodeWatch.deleteMany({ where: { userId, episodeId } });
+  }
+
+  async markManyWatched(input: { userId: string; episodeIds: string[]; watchedAt: Date }): Promise<void> {
+    if (input.episodeIds.length === 0) {
+      return;
+    }
+    await this.prisma.$transaction(
+      input.episodeIds.map((episodeId) =>
+        this.prisma.episodeWatch.upsert({
+          where: { userId_episodeId: { userId: input.userId, episodeId } },
+          create: { userId: input.userId, episodeId, watchedAt: input.watchedAt },
+          update: { watchedAt: input.watchedAt },
+        }),
+      ),
+    );
+  }
+
+  async findWatchedEpisodeIds(userId: string, showId: string): Promise<Set<string>> {
+    const rows = await this.prisma.episodeWatch.findMany({
+      where: { userId, episode: { season: { showId } } },
+      select: { episodeId: true },
+    });
+    return new Set(rows.map((row) => row.episodeId));
+  }
+
+  async findEpisodesByShowId(showId: string): Promise<EpisodeCandidate[]> {
+    const rows = await this.prisma.episode.findMany({
+      where: { season: { showId } },
+      include: { season: { select: { seasonNumber: true } } },
+      orderBy: [{ season: { seasonNumber: 'asc' } }, { episodeNumber: 'asc' }],
+    });
+    return rows.map((row) => toEpisodeCandidate(row));
+  }
+
+  async findEpisodesBySeasonNumber(showId: string, seasonNumber: number): Promise<EpisodeCandidate[]> {
+    const rows = await this.prisma.episode.findMany({
+      where: { season: { showId, seasonNumber } },
+      include: { season: { select: { seasonNumber: true } } },
+      orderBy: { episodeNumber: 'asc' },
+    });
+    return rows.map((row) => toEpisodeCandidate(row));
+  }
+
+  async countEpisodesByShowId(showId: string): Promise<number> {
+    return this.prisma.episode.count({ where: { season: { showId } } });
+  }
+
+  async countWatchedEpisodesByUserAndShow(userId: string, showId: string): Promise<number> {
+    return this.prisma.episodeWatch.count({ where: { userId, episode: { season: { showId } } } });
+  }
+
+  async findLibraryPage(input: FindLibraryPageInput): Promise<{ items: LibraryRow[]; totalItems: number }> {
+    const where = {
+      userId: input.userId,
+      ...(input.status !== undefined ? { status: input.status as PrismaTrackStatus } : {}),
+    };
+    const [totalItems, rows] = await Promise.all([
+      this.prisma.trackedItem.count({ where }),
+      this.prisma.trackedItem.findMany({
+        where,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+        skip: (input.page - 1) * input.pageSize,
+        take: input.pageSize,
+        include: {
+          show: { select: { tmdbId: true, title: true, posterPath: true } },
+          movie: { select: { tmdbId: true, title: true, posterPath: true } },
+        },
+      }),
+    ]);
+    const showIds = rows.map((row) => row.showId).filter((id): id is string => id !== null);
+    const [episodeCounts, watchedCounts] = await Promise.all([
+      this.fetchEpisodeCounts(showIds),
+      this.fetchWatchedCounts(input.userId, showIds),
+    ]);
+    return { totalItems, items: rows.map((row) => this.toLibraryRow(row, episodeCounts, watchedCounts)) };
+  }
+
+  private async fetchEpisodeCounts(showIds: string[]): Promise<Map<string, number>> {
+    if (showIds.length === 0) {
+      return new Map();
+    }
+    const rows = await this.prisma.$queryRaw<Array<{ show_id: string; count: bigint }>>(
+      Prisma.sql`SELECT s.show_id::text AS show_id, COUNT(e.id) AS count
+                 FROM seasons s
+                 JOIN episodes e ON e.season_id = s.id
+                 WHERE s.show_id::text IN (${Prisma.join(showIds)})
+                 GROUP BY s.show_id`,
+    );
+    return new Map(rows.map((row) => [row.show_id, Number(row.count)]));
+  }
+
+  private async fetchWatchedCounts(userId: string, showIds: string[]): Promise<Map<string, number>> {
+    if (showIds.length === 0) {
+      return new Map();
+    }
+    const rows = await this.prisma.$queryRaw<Array<{ show_id: string; count: bigint }>>(
+      Prisma.sql`SELECT s.show_id::text AS show_id, COUNT(ew.id) AS count
+                 FROM episode_watches ew
+                 JOIN episodes e ON e.id = ew.episode_id
+                 JOIN seasons s ON s.id = e.season_id
+                 WHERE ew.user_id::text = ${userId} AND s.show_id::text IN (${Prisma.join(showIds)})
+                 GROUP BY s.show_id`,
+    );
+    return new Map(rows.map((row) => [row.show_id, Number(row.count)]));
+  }
+
+  private toLibraryRow(
+    row: TrackedItemWithMediaRow,
+    episodeCounts: Map<string, number>,
+    watchedCounts: Map<string, number>,
+  ): LibraryRow {
+    const media = row.show ?? row.movie;
+    if (media === null) {
+      throw new Error('TrackedItem row has neither a show nor a movie relation.');
+    }
+    const showId = row.showId;
+    return {
+      trackedItemId: row.id,
+      mediaType: showId !== null ? 'show' : 'movie',
+      tmdbId: media.tmdbId,
+      title: media.title,
+      posterPath: media.posterPath,
+      status: row.status,
+      watchedEpisodes: showId !== null ? watchedCounts.get(showId) ?? 0 : null,
+      totalEpisodes: showId !== null ? episodeCounts.get(showId) ?? 0 : null,
+      updatedAt: row.updatedAt,
+    };
+  }
+}
