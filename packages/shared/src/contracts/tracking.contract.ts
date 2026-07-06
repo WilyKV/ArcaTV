@@ -126,17 +126,63 @@ export const episodeIdParamSchema = z
 export type EpisodeIdParam = z.infer<typeof episodeIdParamSchema>;
 
 /**
+ * Bounds on `watchedAt` (security audit Low, data-integrity hardening): a
+ * client-supplied timestamp must describe a plausible past watch event, not
+ * an arbitrary value.
+ *
+ *  - Upper bound: `now() + WATCHED_AT_FUTURE_TOLERANCE_MS`. The tolerance is
+ *    deliberately non-zero and fixed: it absorbs ordinary clock skew between
+ *    the calling client and this server, and timezone-conversion rounding
+ *    near a DST boundary — genuine, non-adversarial cases where "now"
+ *    computed client-side can legitimately land a little after "now"
+ *    server-side. Anything beyond that small margin is not clock skew, it is
+ *    a future date, which is nonsensical for "I watched this episode".
+ *  - Lower bound: `WATCHED_AT_MIN` (1900-01-01T00:00:00.000Z). No TV episode
+ *    was ever watched before television existed; this bound only exists to
+ *    reject clearly-absurd values (an epoch-adjacent bug producing 1970 or
+ *    earlier, a typo'd year, etc.) — it is intentionally far more permissive
+ *    than any real show's earliest air date, since this schema has no way to
+ *    know that per-show bound.
+ */
+export const WATCHED_AT_FUTURE_TOLERANCE_MS = 24 * 60 * 60 * 1000;
+export const WATCHED_AT_MIN = '1900-01-01T00:00:00.000Z';
+
+/**
  * `watchedAt` is optional: the client may supply a past timestamp (retroactive
  * logging — "I watched this last week"); the server defaults to `now()` when
  * omitted (see mark-episode-watched.use-case.spec.ts). Must be a full
  * ISO-8601 datetime (not a bare date) since watch events are timestamped to
- * the second, unlike TMDB's date-only air dates.
+ * the second, unlike TMDB's date-only air dates. When present, it must also
+ * fall within `[WATCHED_AT_MIN, now() + WATCHED_AT_FUTURE_TOLERANCE_MS]` (see
+ * the constants above) — enforced via `.superRefine` so both bounds report
+ * against the `watchedAt` field specifically, rather than a top-level/object
+ * issue.
  */
 export const markEpisodeWatchedBodySchema = z
   .object({
     watchedAt: z.string().datetime().optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.watchedAt === undefined) {
+      return;
+    }
+    const watchedAtMs = new Date(value.watchedAt).getTime();
+    if (watchedAtMs < new Date(WATCHED_AT_MIN).getTime()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['watchedAt'],
+        message: `watchedAt must not be before ${WATCHED_AT_MIN}`,
+      });
+    }
+    if (watchedAtMs > Date.now() + WATCHED_AT_FUTURE_TOLERANCE_MS) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['watchedAt'],
+        message: 'watchedAt must not be in the future (beyond a small clock-skew tolerance)',
+      });
+    }
+  });
 
 export type MarkEpisodeWatchedBody = z.infer<typeof markEpisodeWatchedBodySchema>;
 

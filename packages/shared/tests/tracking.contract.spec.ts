@@ -24,6 +24,8 @@ import {
   trackedItemMediaTypeSchema,
   trackedItemResponseSchema,
   updateTrackedItemStatusSchema,
+  WATCHED_AT_FUTURE_TOLERANCE_MS,
+  WATCHED_AT_MIN,
 } from '../src/contracts/tracking.contract.js';
 
 const VALID_UUID = '018f5e3a-9c3e-7c3a-9c3e-9c3e9c3e9c3e';
@@ -185,6 +187,45 @@ describe('markEpisodeWatchedBodySchema', () => {
     expect(
       markEpisodeWatchedBodySchema.safeParse({ episodeId: VALID_UUID }).success,
     ).toBe(false);
+  });
+
+  // ---------------------------------------------------------------------
+  // watchedAt bounds (security audit Low, data-integrity hardening): a
+  // client-supplied timestamp must be a plausible past watch event, not an
+  // arbitrary value — see WATCHED_AT_MIN / WATCHED_AT_FUTURE_TOLERANCE_MS's
+  // doc comment in tracking.contract.ts for the exact rationale of each
+  // bound.
+  // ---------------------------------------------------------------------
+
+  it('rejects a watchedAt far in the future (not clock skew, an actual future date)', () => {
+    const farFuture = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+    expect(markEpisodeWatchedBodySchema.safeParse({ watchedAt: farFuture }).success).toBe(false);
+  });
+
+  it('rejects a watchedAt just barely past the clock-skew tolerance ceiling', () => {
+    const justOverTheLine = new Date(Date.now() + WATCHED_AT_FUTURE_TOLERANCE_MS + 60_000).toISOString();
+    expect(markEpisodeWatchedBodySchema.safeParse({ watchedAt: justOverTheLine }).success).toBe(false);
+  });
+
+  it('accepts a watchedAt a couple hours in the future (within the clock-skew tolerance)', () => {
+    const nearFuture = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+    expect(markEpisodeWatchedBodySchema.safeParse({ watchedAt: nearFuture }).success).toBe(true);
+  });
+
+  it('rejects a watchedAt before the 1900-01-01 lower bound (absurd past date)', () => {
+    expect(
+      markEpisodeWatchedBodySchema.safeParse({ watchedAt: '1899-12-31T23:59:59.999Z' }).success,
+    ).toBe(false);
+  });
+
+  it(`accepts a watchedAt exactly at the ${WATCHED_AT_MIN} lower bound`, () => {
+    expect(markEpisodeWatchedBodySchema.safeParse({ watchedAt: WATCHED_AT_MIN }).success).toBe(true);
+  });
+
+  it('accepts a well-known, reasonable past watchedAt far above the lower bound (non-regression)', () => {
+    expect(
+      markEpisodeWatchedBodySchema.safeParse({ watchedAt: '1994-05-06T20:00:00.000Z' }).success,
+    ).toBe(true);
   });
 });
 
