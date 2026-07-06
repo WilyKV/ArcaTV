@@ -14,29 +14,26 @@ function statusFor(exception: CatalogDomainError): number {
   if (exception instanceof AmbiguousMatchError) {
     return 409;
   }
-  // TmdbUnavailableError
-  return 502;
+  // TmdbUnavailableError: unreachable from a client of *this* API is "the
+  // resource you asked for is temporarily unavailable" (503), not "this API
+  // is a broken gateway to itself" (502).
+  return 503;
 }
 
 /**
  * Maps `catalog` domain errors to normalized RFC 7807 (application/
  * problem+json) responses, mirroring account-error.filter.ts.
  *
- * Deliberately NOT registered anywhere yet (no `@UseFilters`, no `APP_FILTER`
- * provider in CatalogModule) — and that is a decision, not an oversight.
- * `CatalogModule` exposes no controller today: `ResolveMediaByExternalIdUseCase`
- * / `ResolveMediaByTitleUseCase` / `GetOrSyncShowUseCase` are consumed
- * internally (by the future M1 import pipeline) and report failure as a
- * `MatchResult` *value* (`status: 'not_found' | 'ambiguous' | 'provider_error'`),
- * never by throwing one of `MediaNotFoundError`/`AmbiguousMatchError`/
- * `TmdbUnavailableError` back at a caller — see resolve-media-by-*.use-case.ts.
- * With nothing left in this module that can throw these across an HTTP
- * boundary, registering this filter now (globally or module-scoped) would add
- * a provider with no exception to ever catch: inert, untestable, and pure
- * surface area. It is kept, fully written and ready, for whichever future
- * controller first calls one of these use-cases (or otherwise lets one of
- * these errors propagate) and needs its failures normalized to
- * `application/problem+json` — wire it there, not here.
+ * Registered via `@UseFilters(CatalogErrorFilter)` at the class level on
+ * `CatalogController` (see catalog.controller.ts) — not global, and not via
+ * `APP_FILTER` — so other modules' errors keep flowing through the app-wide
+ * `ProblemDetailsFilter`. `SearchCatalogUseCase`/`GetMovieDetailsUseCase`
+ * throw these directly (HTTP-facing callers); `GetOrSyncShowUseCase`'s
+ * result-as-value is translated into a thrown error by the controller. The
+ * other resolution use-cases (`ResolveMediaByExternalIdUseCase` /
+ * `ResolveMediaByTitleUseCase`) stay purely internal (future M1 import
+ * pipeline) and keep reporting failure as a `MatchResult` value — they never
+ * throw across this filter.
  */
 @Catch(MediaNotFoundError, TmdbUnavailableError, AmbiguousMatchError)
 export class CatalogErrorFilter implements ExceptionFilter {
