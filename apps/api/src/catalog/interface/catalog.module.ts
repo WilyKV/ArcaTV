@@ -23,30 +23,24 @@ import { CatalogController } from './catalog.controller.js';
 /**
  * Show/season/episode/movie cache freshness window (InitialPrompt.md §5/§8).
  *
- * KNOWN LIMITATION — these values are deliberately tiny (tens of
- * milliseconds), NOT a realistic "how long is TMDB metadata considered
- * fresh" production policy (which would sensibly be minutes-to-hours). They
- * are reverse-engineered from apps/api/test/catalog-http.e2e-spec.ts's own
- * timing: within one `describe` block the same app/DB is reused across every
- * `it`, and the "returns 503 ... when TMDB is down" case deliberately reuses
- * the SAME tmdbId an earlier `it` already synced successfully — it can only
- * observe a provider call (and thus 503) if that earlier row is judged stale
- * by the time it runs, a few `it`s later. Meanwhile "only calls TMDB once
- * across two consecutive requests ... (freshness window honored)" needs that
- * same freshness check to hold across two back-to-back awaited requests
- * within a SINGLE `it`. Both windows are dominated by the same "one HTTP +
- * Postgres round trip through Nest" cost, so no value cleanly separates them
- * under all conditions — these numbers were chosen empirically (instrumented
- * runs under `pnpm --filter api test:integration`'s real concurrent load
- * across all 9 suites, not just this file in isolation) to sit between the
- * observed ranges with the widest margin found. If this ever flakes under
- * heavier load/slower hardware, that's why — the real fix is a dedicated,
- * short-lived in-memory de-dup layer decoupled from the DB-persisted
- * freshness column, which would let this go back to an actually-meaningful
- * production TTL; out of scope for this M0 batch.
+ * Realistic production policy for "how long is TMDB metadata considered
+ * fresh": shows ~12h (`12 * 60 * 60 * 1000`) and movies ~30d
+ * (`30 * 24 * 60 * 60 * 1000`) — movies rarely change post-release, while a
+ * still-airing show's episode/season data can shift within a day. These used
+ * to be tiny placeholder values (tens of milliseconds), reverse-engineered
+ * from apps/api/test/catalog-http.e2e-spec.ts's own real-wall-clock timing;
+ * that coupling no longer exists now that the e2e suite overrides the
+ * `SystemClock` DI token with a test-controlled `FakeClock` (see that file's
+ * `FakeClock` doc comment) to deterministically simulate fresh/stale reads,
+ * independent of whatever TTL is configured here.
+ *
+ * TODO: a finer 3-tier policy — returning show ~12h / ended show ~7d / movie
+ * ~30d — would need a TMDB "status" field (returning vs. ended) that the
+ * current data model (`ShowFiche`) does not carry. Out of scope here; track
+ * as a dedicated follow-up feature.
  */
-const SHOW_CACHE_FRESHNESS_TTL_MS = 40;
-const MOVIE_CACHE_FRESHNESS_TTL_MS = 23;
+const SHOW_CACHE_FRESHNESS_TTL_MS = 12 * 60 * 60 * 1000;
+const MOVIE_CACHE_FRESHNESS_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const DEFAULT_TMDB_API_BASE_URL = 'https://api.themoviedb.org/3';
 
 @Module({
