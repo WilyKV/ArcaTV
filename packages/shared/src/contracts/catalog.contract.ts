@@ -237,6 +237,19 @@ export type CatalogSearchType = z.infer<typeof catalogSearchTypeSchema>;
 export const DEFAULT_CATALOG_SEARCH_PAGE = 1;
 
 /**
+ * Upper bound on `page` (security audit / review finding, low severity: an
+ * unbounded `page` lets a client request an arbitrarily deep offset — e.g.
+ * `page=100000` — forcing the search use-case to build/forward a
+ * correspondingly large request to TMDB for every such call, a cheap
+ * amplification vector with no legitimate UI use case (no result set this
+ * catalog ever returns has anywhere near 500 pages). 500 is a generous
+ * ceiling relative to realistic TMDB result-set sizes, chosen to never
+ * reject a real user flipping through pages, while still rejecting obviously
+ * abusive/nonsensical values with a 400 instead of silently forwarding them.
+ */
+export const MAX_CATALOG_SEARCH_PAGE = 500;
+
+/**
  * Query params for `GET /api/v1/catalog/search`. `.strict()` so an
  * unexpected extra query param (typo, or a client sending something this
  * endpoint doesn't support) is rejected with 400 instead of silently
@@ -247,13 +260,15 @@ export const DEFAULT_CATALOG_SEARCH_PAGE = 1;
  * repo's existing convention for that boundary (see
  * apps/api/src/common/config/env.schema.ts's `API_PORT_INTERNAL`). Coercion
  * still rejects a non-numeric string (`Number("abc")` is `NaN`, which
- * `z.number()` never accepts) and a non-integer/non-positive value.
+ * `z.number()` never accepts), a non-integer/non-positive value, and — per
+ * `MAX_CATALOG_SEARCH_PAGE`'s doc comment above — a page beyond that
+ * pagination ceiling.
  */
 export const searchCatalogQuerySchema = z
   .object({
     query: searchQuerySchema,
     type: catalogSearchTypeSchema.default('all'),
-    page: z.coerce.number().int().positive().default(DEFAULT_CATALOG_SEARCH_PAGE),
+    page: z.coerce.number().int().positive().max(MAX_CATALOG_SEARCH_PAGE).default(DEFAULT_CATALOG_SEARCH_PAGE),
   })
   .strict();
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   DEFAULT_CATALOG_SEARCH_PAGE,
+  MAX_CATALOG_SEARCH_PAGE,
   MAX_SEARCH_QUERY_LENGTH,
   catalogTmdbIdParamSchema,
   episodeFicheSchema,
@@ -412,6 +413,27 @@ describe('searchCatalogQuerySchema', () => {
   it.each([0, -1, 1.5, 'abc'])('rejects a page of %j', (page) => {
     expect(searchCatalogQuerySchema.safeParse({ query: 'Dune', page }).success).toBe(false);
   });
+
+  /**
+   * Pagination ceiling (security audit / review finding, low severity): an
+   * unbounded `page` lets a client request an arbitrarily deep offset (e.g.
+   * `page=100000`), a cheap amplification vector against the TMDB-backed
+   * search use-case with no legitimate UI use case. `MAX_CATALOG_SEARCH_PAGE`
+   * (500) is the documented ceiling — see its doc comment in
+   * catalog.contract.ts.
+   */
+  it(`accepts a page exactly at the pagination ceiling (${MAX_CATALOG_SEARCH_PAGE})`, () => {
+    const result = searchCatalogQuerySchema.safeParse({ query: 'Dune', page: MAX_CATALOG_SEARCH_PAGE });
+    expect(result.success).toBe(true);
+    expect(result.success && result.data.page).toBe(MAX_CATALOG_SEARCH_PAGE);
+  });
+
+  it.each([MAX_CATALOG_SEARCH_PAGE + 1, 100_000])(
+    `rejects a page beyond the pagination ceiling of ${MAX_CATALOG_SEARCH_PAGE} (%j)`,
+    (page) => {
+      expect(searchCatalogQuerySchema.safeParse({ query: 'Dune', page }).success).toBe(false);
+    },
+  );
 
   it('rejects an unexpected extra query param (.strict())', () => {
     expect(
