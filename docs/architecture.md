@@ -43,15 +43,15 @@ Conformément à `InitialPrompt.md` §7, le découpage en modules suit les bound
 contexts suivants (chacun deviendra un module NestJS + un slice de `packages/shared`
 au fur et à mesure de son implémentation) :
 
-| Contexte        | Rôle                                                      | Milestone |
-| --------------- | --------------------------------------------------------- | --------- |
-| `account/auth`  | Comptes, authentification, RGPD (export/suppression)      | post-M0   |
-| `import`        | Ingestion de l'export GDPR, résolution TMDB, rapport      | M1        |
-| `catalog`       | Métadonnées séries/films/épisodes via TMDB, cache serveur | M2        |
-| `tracking`      | Statuts de suivi, progression par épisode, notes          | M2        |
-| `lists`         | Listes personnalisées, favoris                            | M3        |
-| `stats`         | Statistiques personnelles                                 | M3        |
-| `notifications` | Notifications nouveaux épisodes (optionnel)               | M6        |
+| Contexte        | Rôle                                                      | Milestone | Statut |
+| --------------- | --------------------------------------------------------- | --------- | ------ |
+| `account/auth`  | Comptes, authentification, RGPD (export/suppression)      | post-M0   | ✓ Livrée (M2) |
+| `import`        | Ingestion de l'export GDPR, résolution TMDB, rapport      | M1        | Planifié |
+| `catalog`       | Métadonnées séries/films/épisodes via TMDB, cache serveur | M2        | Planifié |
+| `tracking`      | Statuts de suivi, progression par épisode, notes          | M2        | ✓ Livrée (M2) |
+| `lists`         | Listes personnalisées, favoris                            | M3        | Planifié |
+| `stats`         | Statistiques personnelles                                 | M3        | Planifié |
+| `notifications` | Notifications nouveaux épisodes (optionnel)               | M6        | Planifié |
 
 ## 4. Modèle de données (M0)
 
@@ -93,7 +93,7 @@ num_nonnulls(...) = 1`. Prisma n'a pas de support déclaratif pour les contraint
 
 ## 6. Sécurité
 
-### Posture M0 (établie)
+### Posture M0–M2 (établie)
 
 - **En-têtes de sécurité** via Helmet : CSP stricte, HSTS, `X-Content-Type-Options`,
   `Referrer-Policy`, etc.
@@ -108,10 +108,49 @@ num_nonnulls(...) = 1`. Prisma n'a pas de support déclaratif pour les contraint
 - **Gestion RGPD** : soft-delete avec anonymisation d'email, droit à l'oubli
   — voir `docs/adr/0006-soft-delete-email-rgpd.md`.
 
+### Guard global fail-closed (M2 +)
+
+- **JwtAuthGuard en APP_GUARD** : toutes les routes sont protégées par défaut via
+  `@JwtAuthGuard` enregistré en provider global. Seules les routes publiques sont
+  explicitement exemptées via le décorateur `@Public()`
+  — voir `docs/adr/0008-authentification-guard-global-public.md`.
+- **Vérification JWT HS256 seul** : accepte uniquement l'algorithme HS256 signé avec
+  `JWT_ACCESS_SECRET` (min 32 caractères). Autres algos rejetés par défaut.
+- **Access token 15 min** : TTL court, payload `{ sub: userId }` uniquement (aucune PII).
+- **@CurrentUser() : injection du userId** : le userId vient du JWT, jamais des
+  paramètres d'URL, query ou body.
+- **Erreur 401 générique** : toute tentative d'authentification échouée retourne
+  401 Unauthorized avec un message générique (pas de fuite de cause : « token expiré »,
+  « invalide », etc.).
+- **Routes publiques par défaut** : `/health`, `/auth/register`, `/auth/login`,
+  `/auth/refresh`, `/auth/logout`, `/catalog/search`, `/catalog/shows/:id`,
+  `/catalog/movies/:id`. Tout autre endpoint (tracking, lists, stats) est protégé.
+
+### Isolation des données personnelles (M2 +)
+
+- **BOLA/IDOR : userId du JWT uniquement** : tout repository filtre explicitement
+  `WHERE userId = @CurrentUser()`. Aucun userId ne provient des paramètres utilisateur.
+- **404 uniforme, jamais 403** : quand un utilisateur tente d'accéder à une donnée
+  d'un autre utilisateur, retourner 404 (pas 403). Cela empêche l'énumération d'ID
+  — voir `docs/adr/0009-isolation-donnees-personnelles-bola-idor.md`.
+- **Défense en profondeur** : repository + guard applicatif d'ownership (ex. ListOwnerGuard
+  pour les listes).
+- **Test e2e BOLA** : scénario deux utilisateurs vérifiant que le cross-access retourne
+  404 systématiquement.
+
+### Idempotence (M0–M2 / M1 futur)
+
+- **M0–M2** : contraintes UNIQUE au niveau base (userId, showId) pour les favoris ;
+  UNIQUE(userId, episodeId) pour les progressions. Patterns upsert/skipDuplicates.
+  Simple, décentralisé — voir `docs/adr/0010-idempotence-sans-idempotency-key-dette.md`.
+- **M1** : store Idempotency-Key générique + interceptor global (table + HTTP Idempotency-Key
+  header). Requis pour l'import en lot. Tracé comme dette, à implémenter en M1.
+
 ### En cours d'ajout (durcissements)
 
 - **Rate limiting** : protection contre les attaques par force brute sur les routes
-  sensibles (`/auth/login`, `/auth/register`). À venir.
+  sensibles (`/auth/login`, `/auth/register`). Cible : 120 tentatives / 60 sec sur
+  les mutations tracking (pour protéger les imports volumineux en M1). À venir.
 - **Permissions-Policy** : directive HTTP pour déclarer les permissions du navigateur
   (caméra, micro, localisation, etc.). À venir.
 - **Chiffrement au repos** : données sensibles chiffrées en base. Hors périmètre M0,
@@ -145,11 +184,63 @@ au niveau code (chaque module NestJS gère ses propres entités, repositories, u
 par schéma partiel (ex. `account` + `content`) sera possible si des équipes indépendantes
 requièrent une autonomie de déploiement.
 
-## 8. Ce qui reste à faire après M0
+## 7bis. Données personnelles et RGPD (M2 +)
+
+Le module `tracking` (M2) gère des **données personnelles** au sens RGPD :
+
+- **Entités sensibles** : `TrackedItem` (statut de suivi d'une série/film),
+  `EpisodeWatch` (progression par épisode), `Rating` (notes utilisateur),
+  `Favorite` (favoris), `List`/`ListItem` (listes personnalisées).
+- **Propriétaire unique** : chaque enregistrement a un `userId` qui en est propriétaire exclusif.
+- **Suppression en cascade** : le schéma Prisma déclare `onDelete: Cascade` sur User,
+  ce qui supprime physiquement toutes les données de tracking lors de la suppression
+  du compte (soft-delete).
+
+### Conformité RGPD
+
+- **Minimisation des données** : seul le minimum nécessaire est stocké (userId,
+  timestamps, statut, notes texte).
+- **Droit à l'oubli** : soft-delete + anonymisation d'email (voir ADR-0006).
+  Après suppression du compte, les données personnelles disparaissent ou sont
+  anonymisées.
+- **Export de données** : un utilisateur doit pouvoir télécharger ses données
+  personnelles (tracking, listes, stats) — **à implémenter** : route
+  `GET /account/export` (ticket RGPD dédié, post-M2).
+- **Suppression de compte** : un utilisateur doit pouvoir supprimer son compte
+  complètement — **à implémenter** : route `DELETE /account/delete-account` (ticket
+  dédié, ADR-0006 note ce besoin). Cette route déclenche le soft-delete, l'anonymisation
+  d'email, et l'effacement logique des données de tracking via Cascade.
+
+### Prochaines étapes RGPD
+
+1. **Route DELETE /account/delete-account** : implémente le soft-delete + anonymisation.
+2. **Route GET /account/export** : sérialise les tracking, listes, stats en JSON/CSV.
+3. **Documentation** : guide du responsable de traitement (DPO) pour l'audit.
+
+## 8. Statuts de suivi (tracking)
+
+Le module `tracking` définit les statuts possibles pour une série/film :
+
+```typescript
+// packages/shared/src/enums/track-status.enum.ts
+export enum TrackStatus {
+  PLANNED = 'PLANNED',        // Prévu de regarder
+  WATCHING = 'WATCHING',      // En cours de suivi
+  PAUSED = 'PAUSED',          // En pause
+  COMPLETED = 'COMPLETED',    // Terminé/regardé entièrement
+  DROPPED = 'DROPPED',        // Abandonné
+}
+```
+
+Chaque `TrackedItem` a un statut qui évolue au fil du suivi de l'utilisateur.
+
+## 9. Ce qui reste à faire après M0
 
 - **Durcissements sécurité** : rate limiting, Permissions-Policy. Voir §6 ci-dessus.
-- **Suppression RGPD** : anonymisation d'email à l'effacement de compte (fin de
-  l'implémentation du soft-delete). Voir `docs/adr/0006-soft-delete-email-rgpd.md`.
+- **Suppression RGPD** : implémentation de la route `DELETE /account/delete-account`
+  (soft-delete + anonymisation). Voir `docs/adr/0006-soft-delete-email-rgpd.md`.
+- **Export RGPD** : implémentation de la route `GET /account/export` (sérialisation
+  des données personnelles). Ticket dédié (post-M2).
 - **M1** — Import GDPR fiable : en attente de l'export réel à inspecter (voir
   `docs/import-schema.md`).
-- **M2 à M6** : voir `InitialPrompt.md` §16.
+- **M3 à M6** : voir `InitialPrompt.md` §16.
