@@ -1,14 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  DEFAULT_CATALOG_SEARCH_PAGE,
   MAX_SEARCH_QUERY_LENGTH,
+  catalogTmdbIdParamSchema,
   episodeFicheSchema,
   matchCandidateSchema,
   matchResultSchema,
   mediaSearchResultSchema,
+  movieAggregateSchema,
   movieFicheSchema,
+  searchCatalogQuerySchema,
+  searchCatalogResultSchema,
   searchQuerySchema,
   seasonFicheSchema,
+  showAggregateSchema,
   showFicheSchema,
   tmdbIdSchema,
 } from '../src/contracts/catalog.contract.js';
@@ -347,6 +353,239 @@ describe('matchResultSchema (discriminated MatchResult)', () => {
     expect(
       matchResultSchema.safeParse({ status: 'matched', tmdbId: 42, entityId: 'not-a-uuid' })
         .success,
+    ).toBe(false);
+  });
+});
+
+/**
+ * Wire contracts for the not-yet-built `GET /api/v1/catalog/search` endpoint
+ * (InitialPrompt.md §4/§9). These schemas are real, implemented here in
+ * packages/shared (not a RED-phase stub) — the endpoint/controller/use-case
+ * that will consume them is what's still missing (see
+ * apps/api/test/catalog-http.e2e-spec.ts and
+ * apps/api/src/catalog/application/use-cases/search-catalog.use-case.spec.ts).
+ */
+describe('searchCatalogQuerySchema', () => {
+  it('accepts a fully specified query (query + type + page)', () => {
+    const result = searchCatalogQuerySchema.safeParse({ query: 'Dune', type: 'movie', page: 2 });
+    expect(result.success).toBe(true);
+    expect(result.success && result.data).toEqual({ query: 'Dune', type: 'movie', page: 2 });
+  });
+
+  it(`defaults type to "all" and page to ${DEFAULT_CATALOG_SEARCH_PAGE} when omitted`, () => {
+    const result = searchCatalogQuerySchema.safeParse({ query: 'Dune' });
+    expect(result.success).toBe(true);
+    expect(result.success && result.data).toEqual({
+      query: 'Dune',
+      type: 'all',
+      page: DEFAULT_CATALOG_SEARCH_PAGE,
+    });
+  });
+
+  it('coerces a raw query-string page ("2") to the number 2', () => {
+    const result = searchCatalogQuerySchema.safeParse({ query: 'Dune', page: '2' });
+    expect(result.success).toBe(true);
+    expect(result.success && result.data.page).toBe(2);
+  });
+
+  it('rejects a missing query', () => {
+    expect(searchCatalogQuerySchema.safeParse({ type: 'all' }).success).toBe(false);
+  });
+
+  it('rejects an empty query', () => {
+    expect(searchCatalogQuerySchema.safeParse({ query: '' }).success).toBe(false);
+  });
+
+  it(`rejects a query longer than ${MAX_SEARCH_QUERY_LENGTH} characters`, () => {
+    expect(
+      searchCatalogQuerySchema.safeParse({ query: 'x'.repeat(MAX_SEARCH_QUERY_LENGTH + 1) })
+        .success,
+    ).toBe(false);
+  });
+
+  it('rejects an unknown type value', () => {
+    expect(searchCatalogQuerySchema.safeParse({ query: 'Dune', type: 'album' }).success).toBe(
+      false,
+    );
+  });
+
+  it.each([0, -1, 1.5, 'abc'])('rejects a page of %j', (page) => {
+    expect(searchCatalogQuerySchema.safeParse({ query: 'Dune', page }).success).toBe(false);
+  });
+
+  it('rejects an unexpected extra query param (.strict())', () => {
+    expect(
+      searchCatalogQuerySchema.safeParse({ query: 'Dune', locale: 'fr-FR' }).success,
+    ).toBe(false);
+  });
+});
+
+describe('searchCatalogResultSchema', () => {
+  const VALID_HIT = {
+    tmdbId: 1399,
+    title: 'Game of Thrones',
+    originalTitle: 'Game of Thrones',
+    year: 2011,
+    posterPath: '/poster.jpg',
+    mediaType: 'SHOW',
+  } as const;
+
+  it('accepts a well-formed paginated envelope', () => {
+    expect(
+      searchCatalogResultSchema.safeParse({
+        page: 1,
+        totalPages: 3,
+        totalResults: 42,
+        results: [VALID_HIT],
+      }).success,
+    ).toBe(true);
+  });
+
+  it('accepts an empty results array with totalResults 0 (a valid "nothing matched" response)', () => {
+    expect(
+      searchCatalogResultSchema.safeParse({
+        page: 1,
+        totalPages: 0,
+        totalResults: 0,
+        results: [],
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects a negative totalResults', () => {
+    expect(
+      searchCatalogResultSchema.safeParse({
+        page: 1,
+        totalPages: 0,
+        totalResults: -1,
+        results: [],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects a malformed hit inside results (delegates to mediaSearchResultSchema)', () => {
+    const { tmdbId: _omit, ...malformedHit } = VALID_HIT;
+    expect(
+      searchCatalogResultSchema.safeParse({
+        page: 1,
+        totalPages: 1,
+        totalResults: 1,
+        results: [malformedHit],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects an unexpected extra top-level field (.strict())', () => {
+    expect(
+      searchCatalogResultSchema.safeParse({
+        page: 1,
+        totalPages: 0,
+        totalResults: 0,
+        results: [],
+        query: 'Dune',
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe('catalogTmdbIdParamSchema', () => {
+  it('coerces a raw path-param string ("1399") to the number 1399', () => {
+    const result = catalogTmdbIdParamSchema.safeParse({ tmdbId: '1399' });
+    expect(result.success).toBe(true);
+    expect(result.success && result.data.tmdbId).toBe(1399);
+  });
+
+  it.each(['0', '-1', 'abc', '1.5'])('rejects a tmdbId of %j', (tmdbId) => {
+    expect(catalogTmdbIdParamSchema.safeParse({ tmdbId }).success).toBe(false);
+  });
+
+  it('rejects an unexpected extra path param (.strict())', () => {
+    expect(catalogTmdbIdParamSchema.safeParse({ tmdbId: '1399', extra: '1' }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe('showAggregateSchema', () => {
+  const VALID_SHOW = {
+    tmdbId: 1399,
+    tvdbId: 121361,
+    imdbId: 'tt0944947',
+    title: 'Game of Thrones',
+    originalTitle: 'Game of Thrones',
+    overview: 'Nine noble families fight for control.',
+    posterPath: '/poster.jpg',
+    firstAirDate: '2011-04-17',
+  };
+  const VALID_SEASON = {
+    tmdbId: 3624,
+    seasonNumber: 1,
+    title: 'Season 1',
+    overview: null,
+    posterPath: null,
+    airDate: '2011-04-17',
+  };
+  const VALID_EPISODE = {
+    tmdbId: 63056,
+    episodeNumber: 1,
+    title: 'Winter Is Coming',
+    overview: null,
+    airDate: '2011-04-17',
+    runtimeMinutes: 62,
+  };
+
+  it('accepts a well-formed show + seasons + episodes aggregate', () => {
+    expect(
+      showAggregateSchema.safeParse({
+        show: VALID_SHOW,
+        seasons: [{ season: VALID_SEASON, episodes: [VALID_EPISODE] }],
+      }).success,
+    ).toBe(true);
+  });
+
+  it('accepts a show with zero seasons', () => {
+    expect(showAggregateSchema.safeParse({ show: VALID_SHOW, seasons: [] }).success).toBe(true);
+  });
+
+  it('rejects an unexpected extra top-level field (.strict()) — e.g. no speculative attribution field', () => {
+    expect(
+      showAggregateSchema.safeParse({
+        show: VALID_SHOW,
+        seasons: [],
+        attribution: { source: 'tmdb' },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects an extra unexpected field inside a season entry (.strict())', () => {
+    expect(
+      showAggregateSchema.safeParse({
+        show: VALID_SHOW,
+        seasons: [{ season: VALID_SEASON, episodes: [VALID_EPISODE], extra: 'nope' }],
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe('movieAggregateSchema', () => {
+  const VALID_MOVIE = {
+    tmdbId: 438631,
+    imdbId: 'tt1160419',
+    title: 'Dune',
+    originalTitle: 'Dune',
+    overview: 'Paul Atreides...',
+    posterPath: '/poster.jpg',
+    releaseDate: '2021-09-15',
+    runtimeMinutes: 155,
+  };
+
+  it('accepts a well-formed movie envelope', () => {
+    expect(movieAggregateSchema.safeParse({ movie: VALID_MOVIE }).success).toBe(true);
+  });
+
+  it('rejects an unexpected extra top-level field (.strict())', () => {
+    expect(
+      movieAggregateSchema.safeParse({ movie: VALID_MOVIE, source: 'tmdb' }).success,
     ).toBe(false);
   });
 });

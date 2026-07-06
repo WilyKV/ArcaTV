@@ -209,3 +209,137 @@ export const matchResultSchema = z.discriminatedUnion('status', [
 ]);
 
 export type MatchResult = z.infer<typeof matchResultSchema>;
+
+// ---------------------------------------------------------------------------
+// HTTP-facing contracts for the (not-yet-built) catalog REST endpoints
+// (InitialPrompt.md §4 "recherche + ajout manuel v1", §9 "Conception de
+// l'API": REST /api/v1, "contrats typés + validation d'entrée systématique",
+// "Pagination, tri, filtrage cohérents ; codes HTTP corrects"). These are
+// wire contracts only — no controller/DTO/use-case consumes them yet; see
+// apps/api/test/catalog-http.e2e-spec.ts and the search-catalog /
+// get-movie-details use-case specs for the RED-phase tests that exercise
+// them end to end.
+// ---------------------------------------------------------------------------
+
+/**
+ * The `type` filter accepted by `GET /api/v1/catalog/search?type=...`.
+ * Deliberately lower-case (`show`/`movie`/`all`) to match the wire-level
+ * query-string convention — NOT `MediaType`'s upper-case `SHOW`/`MOVIE`
+ * (an internal/DB-level discriminator, see `enums/media-type.enum.ts`). The
+ * two are related but distinct at their respective boundaries: the
+ * controller/use-case layer maps one to the other explicitly, this schema
+ * never mixes them.
+ */
+export const catalogSearchTypeSchema = z.enum(['show', 'movie', 'all']);
+
+export type CatalogSearchType = z.infer<typeof catalogSearchTypeSchema>;
+
+export const DEFAULT_CATALOG_SEARCH_PAGE = 1;
+
+/**
+ * Query params for `GET /api/v1/catalog/search`. `.strict()` so an
+ * unexpected extra query param (typo, or a client sending something this
+ * endpoint doesn't support) is rejected with 400 instead of silently
+ * ignored — same convention as every other `.strict()` schema in this file.
+ *
+ * `page` is coerced from the raw query string (`"2"`) to a number: HTTP
+ * query params always arrive as strings, and `z.coerce.number()` is this
+ * repo's existing convention for that boundary (see
+ * apps/api/src/common/config/env.schema.ts's `API_PORT_INTERNAL`). Coercion
+ * still rejects a non-numeric string (`Number("abc")` is `NaN`, which
+ * `z.number()` never accepts) and a non-integer/non-positive value.
+ */
+export const searchCatalogQuerySchema = z
+  .object({
+    query: searchQuerySchema,
+    type: catalogSearchTypeSchema.default('all'),
+    page: z.coerce.number().int().positive().default(DEFAULT_CATALOG_SEARCH_PAGE),
+  })
+  .strict();
+
+export type SearchCatalogQuery = z.infer<typeof searchCatalogQuerySchema>;
+
+/**
+ * Normalized, paginated response envelope for `GET /api/v1/catalog/search`
+ * (InitialPrompt.md §9). `results` reuses `mediaSearchResultSchema`
+ * verbatim — the same normalized search-hit shape `TmdbHttpClient
+ * .searchByTitle` already maps into (tmdb-http-client.ts).
+ */
+export const searchCatalogResultSchema = z
+  .object({
+    page: z.number().int().positive(),
+    totalPages: z.number().int().nonnegative(),
+    totalResults: z.number().int().nonnegative(),
+    results: z.array(mediaSearchResultSchema),
+  })
+  .strict();
+
+export type SearchCatalogResult = z.infer<typeof searchCatalogResultSchema>;
+
+/**
+ * `:tmdbId` path param, shared by `GET /api/v1/catalog/shows/:tmdbId` and
+ * `GET /api/v1/catalog/movies/:tmdbId`. Coerced the same way
+ * `searchCatalogQuerySchema.page` is, then bounded by the existing
+ * `tmdbIdSchema` (positive integer) so a non-numeric or non-positive path
+ * segment is rejected with 400 *before* any network call — mirroring
+ * `TmdbHttpClient`'s own `tmdbIdSchema.parse(tmdbId)` guard
+ * (tmdb-http-client.ts), just enforced one layer further out, at the HTTP
+ * boundary instead of the provider boundary.
+ */
+export const tmdbIdPathParamSchema = z.coerce.number().int().positive();
+
+export const catalogTmdbIdParamSchema = z
+  .object({
+    tmdbId: tmdbIdPathParamSchema,
+  })
+  .strict();
+
+export type CatalogTmdbIdParam = z.infer<typeof catalogTmdbIdParamSchema>;
+
+export const showSeasonAggregateSchema = z
+  .object({
+    season: seasonFicheSchema,
+    episodes: z.array(episodeFicheSchema),
+  })
+  .strict();
+
+export type ShowSeasonAggregate = z.infer<typeof showSeasonAggregateSchema>;
+
+/**
+ * Response envelope for `GET /api/v1/catalog/shows/:tmdbId`: the full show +
+ * every season + every season's episodes — exactly the tree
+ * `GetOrSyncShowUseCase` already upserts
+ * (apps/api/src/catalog/application/use-cases/get-or-sync-show.use-case.ts).
+ * This schema is the HTTP-facing read-side counterpart of that write path.
+ *
+ * No `attribution`/`source` field is included here (InitialPrompt.md §3
+ * TMDB attribution): per the M0 scope decision, crediting TMDB is a
+ * front-end (footer) responsibility deferred to M2, not a backend response
+ * field — see catalog-http.e2e-spec.ts's header note for the full
+ * reasoning. Do not add one speculatively; if a future ticket makes it a
+ * backend concern, extend this schema (and its test) then.
+ */
+export const showAggregateSchema = z
+  .object({
+    show: showFicheSchema,
+    seasons: z.array(showSeasonAggregateSchema),
+  })
+  .strict();
+
+export type ShowAggregate = z.infer<typeof showAggregateSchema>;
+
+/**
+ * Response envelope for `GET /api/v1/catalog/movies/:tmdbId`. Kept as a
+ * one-key envelope (`{ movie }`), not a bare `MovieFiche`, so the shape stays
+ * extensible without a breaking change to the response's top level —
+ * mirrors `showAggregateSchema`'s `{ show, seasons }` envelope instead of a
+ * bare `ShowFiche`. See `showAggregateSchema`'s doc comment for why no
+ * attribution field is included.
+ */
+export const movieAggregateSchema = z
+  .object({
+    movie: movieFicheSchema,
+  })
+  .strict();
+
+export type MovieAggregate = z.infer<typeof movieAggregateSchema>;
