@@ -1,5 +1,5 @@
 import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
-import { Catch } from '@nestjs/common';
+import { Catch, Logger } from '@nestjs/common';
 import { createProblemDetails } from '@bingelog/shared';
 import type { Request, Response } from 'express';
 
@@ -37,11 +37,24 @@ function statusFor(exception: CatalogDomainError): number {
  */
 @Catch(MediaNotFoundError, TmdbUnavailableError, AmbiguousMatchError)
 export class CatalogErrorFilter implements ExceptionFilter {
+  private readonly logger = new Logger(CatalogErrorFilter.name);
+
   catch(exception: CatalogDomainError, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
     const status = statusFor(exception);
+
+    if (exception instanceof TmdbUnavailableError) {
+      // review m8 (observability, InitialPrompt.md §14): a 503 here means
+      // the TMDB provider itself is down/unreachable, not a client mistake —
+      // an ops-facing signal worth a log line, mirroring
+      // AccountErrorFilter's `RefreshTokenReusedError` warn log. Never logs
+      // the request body/query or any TMDB credential — only the already
+      // non-sensitive `retryable` flag and the request path, both already
+      // present in the response body sent to the client.
+      this.logger.warn(`TMDB unavailable (retryable=${exception.retryable}) for ${request.method} ${request.url}`);
+    }
 
     const problem = createProblemDetails({
       title: exception.name,
