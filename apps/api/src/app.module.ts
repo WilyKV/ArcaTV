@@ -1,9 +1,12 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { JwtService } from '@nestjs/jwt';
 import { LoggerModule } from 'nestjs-pino';
 
 import { AccountModule } from './account/interface/account.module.js';
 import { CatalogModule } from './catalog/interface/catalog.module.js';
+import { JwtAuthGuard } from './common/auth/jwt-auth.guard.js';
 import { validateEnv } from './common/config/env.schema.js';
 import { HealthModule } from './health/health.module.js';
 
@@ -32,6 +35,17 @@ import { HealthModule } from './health/health.module.js';
     HealthModule,
     AccountModule,
     CatalogModule,
+  ],
+  providers: [
+    // Plain JwtService instance (no JwtModule registration), mirroring
+    // AccountModule's own provider — see JwtAuthGuard's doc comment for why
+    // a missing JWT_ACCESS_SECRET must only fail actual requests, never
+    // module bootstrap.
+    { provide: JwtService, useFactory: (): JwtService => new JwtService() },
+    // Global fail-closed guard (InitialPrompt.md auth guard task): every
+    // route requires a valid Authorization: Bearer token unless marked
+    // @Public(). See jwt-auth.guard.ts.
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
   ],
 })
 export class AppModule {}
