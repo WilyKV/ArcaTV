@@ -155,19 +155,33 @@ export class PrismaTrackingRepository {
     await this.prisma.episodeWatch.deleteMany({ where: { userId, episodeId } });
   }
 
+  /**
+   * review point 3 (perf): a single `createMany` statement instead of N
+   * sequential `upsert`s wrapped in `$transaction`. Both callers
+   * (MarkSeasonWatchedUseCase, MarkUpToEpisodeUseCase) already filter
+   * `episodeIds` down to not-yet-watched episodes via
+   * `findWatchedEpisodeIds` before calling this — so every row here is a
+   * genuine insert, never an update, and `skipDuplicates: true` only guards
+   * the race where a concurrent request marked the same episode watched
+   * between that filter and this insert (silently kept, not overwritten;
+   * still idempotent from the caller's point of view). A single INSERT
+   * statement is atomic in Postgres on its own — a bogus id violating the
+   * `episodeId` FK still rolls back the entire batch, so the "no partial
+   * application" guarantee `tracking.integration-spec.ts` asserts holds
+   * without needing an explicit `$transaction` wrapper.
+   */
   async markManyWatched(input: { userId: string; episodeIds: string[]; watchedAt: Date }): Promise<void> {
     if (input.episodeIds.length === 0) {
       return;
     }
-    await this.prisma.$transaction(
-      input.episodeIds.map((episodeId) =>
-        this.prisma.episodeWatch.upsert({
-          where: { userId_episodeId: { userId: input.userId, episodeId } },
-          create: { userId: input.userId, episodeId, watchedAt: input.watchedAt },
-          update: { watchedAt: input.watchedAt },
-        }),
-      ),
-    );
+    await this.prisma.episodeWatch.createMany({
+      data: input.episodeIds.map((episodeId) => ({
+        userId: input.userId,
+        episodeId,
+        watchedAt: input.watchedAt,
+      })),
+      skipDuplicates: true,
+    });
   }
 
   async findWatchedEpisodeIds(userId: string, showId: string): Promise<Set<string>> {
