@@ -1,0 +1,179 @@
+import { Module } from '@nestjs/common';
+
+import { CatalogModule } from '../../catalog/interface/catalog.module.js';
+import { GetMovieDetailsUseCase } from '../../catalog/application/use-cases/get-movie-details.use-case.js';
+import { GetOrSyncShowUseCase } from '../../catalog/application/use-cases/get-or-sync-show.use-case.js';
+import { PrismaModule } from '../../common/prisma/prisma.module.js';
+import { PrismaService } from '../../common/prisma/prisma.service.js';
+import { CreateTrackedItemUseCase } from '../application/use-cases/create-tracked-item.use-case.js';
+import { DeleteTrackedItemUseCase } from '../application/use-cases/delete-tracked-item.use-case.js';
+import { GetNextEpisodeUseCase } from '../application/use-cases/get-next-episode.use-case.js';
+import { GetProgressUseCase } from '../application/use-cases/get-progress.use-case.js';
+import { ListLibraryUseCase } from '../application/use-cases/list-library.use-case.js';
+import { MarkEpisodeWatchedUseCase } from '../application/use-cases/mark-episode-watched.use-case.js';
+import { MarkSeasonWatchedUseCase } from '../application/use-cases/mark-season-watched.use-case.js';
+import { MarkUpToEpisodeUseCase } from '../application/use-cases/mark-up-to-episode.use-case.js';
+import { UnmarkEpisodeWatchedUseCase } from '../application/use-cases/unmark-episode-watched.use-case.js';
+import { UpdateTrackedItemStatusUseCase } from '../application/use-cases/update-tracked-item-status.use-case.js';
+import { PrismaTrackingRepository } from '../infrastructure/prisma-tracking.repository.js';
+import { SystemClock } from '../infrastructure/system-clock.js';
+import { TrackingController } from './tracking.controller.js';
+
+/**
+ * Small adapter so every reader-port that only needs `findById` (update-
+ * status, delete, next-episode, mark-season, mark-up-to, progress) shares
+ * one shape instead of five near-identical inline object literals below.
+ */
+function trackedItemReader(repository: PrismaTrackingRepository): { findById: (id: string) => ReturnType<PrismaTrackingRepository['findTrackedItemById']> } {
+  return { findById: (id: string) => repository.findTrackedItemById(id) };
+}
+
+/**
+ * DI composition root for the `tracking` module (mirrors CatalogModule/
+ * AccountModule): one `PrismaTrackingRepository` instance, adapted per
+ * use-case into the exact port shape each one's spec expects (structural
+ * objects, no extra adapter classes needed — mirrors how
+ * `GetShowAggregateUseCase`/`GetMovieAggregateUseCase` are wired against
+ * `PrismaCatalogCacheRepository` in catalog.module.ts). `CreateTrackedItemUseCase`
+ * reuses the EXISTING `GetOrSyncShowUseCase`/`GetMovieDetailsUseCase` exported
+ * by `CatalogModule` instead of re-implementing TMDB sync.
+ */
+@Module({
+  imports: [PrismaModule, CatalogModule],
+  controllers: [TrackingController],
+  providers: [
+    {
+      provide: PrismaTrackingRepository,
+      inject: [PrismaService],
+      useFactory: (prisma: PrismaService): PrismaTrackingRepository => new PrismaTrackingRepository(prisma),
+    },
+    { provide: SystemClock, useFactory: (): SystemClock => new SystemClock() },
+    {
+      provide: CreateTrackedItemUseCase,
+      inject: [PrismaTrackingRepository, GetOrSyncShowUseCase, GetMovieDetailsUseCase],
+      useFactory: (
+        repository: PrismaTrackingRepository,
+        getOrSyncShow: GetOrSyncShowUseCase,
+        getMovieDetails: GetMovieDetailsUseCase,
+      ): CreateTrackedItemUseCase =>
+        new CreateTrackedItemUseCase({
+          trackedItemRepository: {
+            findByUserAndShow: (userId, showId) => repository.findTrackedItemByUserAndShow(userId, showId),
+            findByUserAndMovie: (userId, movieId) => repository.findTrackedItemByUserAndMovie(userId, movieId),
+            create: (input) => repository.createTrackedItem(input),
+          },
+          getOrSyncShow,
+          getMovieDetails,
+        }),
+    },
+    {
+      provide: UpdateTrackedItemStatusUseCase,
+      inject: [PrismaTrackingRepository],
+      useFactory: (repository: PrismaTrackingRepository): UpdateTrackedItemStatusUseCase =>
+        new UpdateTrackedItemStatusUseCase({
+          trackedItemRepository: {
+            ...trackedItemReader(repository),
+            updateStatus: (trackedItemId, status) => repository.updateTrackedItemStatus(trackedItemId, status),
+          },
+        }),
+    },
+    {
+      provide: DeleteTrackedItemUseCase,
+      inject: [PrismaTrackingRepository],
+      useFactory: (repository: PrismaTrackingRepository): DeleteTrackedItemUseCase =>
+        new DeleteTrackedItemUseCase({
+          trackedItemRepository: {
+            ...trackedItemReader(repository),
+            delete: (trackedItemId) => repository.deleteTrackedItem(trackedItemId),
+          },
+          episodeWatchAdmin: {
+            deleteAllForTrackedItem: (trackedItemId) =>
+              repository.deleteAllEpisodeWatchesForTrackedItem(trackedItemId),
+          },
+        }),
+    },
+    {
+      provide: MarkEpisodeWatchedUseCase,
+      inject: [PrismaTrackingRepository, SystemClock],
+      useFactory: (repository: PrismaTrackingRepository, clock: SystemClock): MarkEpisodeWatchedUseCase =>
+        new MarkEpisodeWatchedUseCase({
+          episodeReader: { findById: (episodeId) => repository.findEpisodeById(episodeId) },
+          episodeWatchRepository: { markEpisodeWatched: (input) => repository.markEpisodeWatched(input) },
+          clock,
+        }),
+    },
+    {
+      provide: UnmarkEpisodeWatchedUseCase,
+      inject: [PrismaTrackingRepository],
+      useFactory: (repository: PrismaTrackingRepository): UnmarkEpisodeWatchedUseCase =>
+        new UnmarkEpisodeWatchedUseCase({
+          episodeReader: { findById: (episodeId) => repository.findEpisodeById(episodeId) },
+          episodeWatchRepository: {
+            delete: (userId, episodeId) => repository.deleteEpisodeWatch(userId, episodeId),
+          },
+        }),
+    },
+    {
+      provide: GetNextEpisodeUseCase,
+      inject: [PrismaTrackingRepository, SystemClock],
+      useFactory: (repository: PrismaTrackingRepository, clock: SystemClock): GetNextEpisodeUseCase =>
+        new GetNextEpisodeUseCase({
+          trackedItemReader: trackedItemReader(repository),
+          episodeReader: { findAllByShowId: (showId) => repository.findEpisodesByShowId(showId) },
+          episodeWatchReader: {
+            findWatchedEpisodeIds: (userId, showId) => repository.findWatchedEpisodeIds(userId, showId),
+          },
+          clock,
+        }),
+    },
+    {
+      provide: MarkSeasonWatchedUseCase,
+      inject: [PrismaTrackingRepository, SystemClock],
+      useFactory: (repository: PrismaTrackingRepository, clock: SystemClock): MarkSeasonWatchedUseCase =>
+        new MarkSeasonWatchedUseCase({
+          trackedItemReader: trackedItemReader(repository),
+          episodeReader: {
+            findBySeasonNumber: (showId, seasonNumber) => repository.findEpisodesBySeasonNumber(showId, seasonNumber),
+          },
+          episodeWatchRepository: {
+            findWatchedEpisodeIds: (userId, showId) => repository.findWatchedEpisodeIds(userId, showId),
+            markManyWatched: (input) => repository.markManyWatched(input),
+          },
+          clock,
+        }),
+    },
+    {
+      provide: MarkUpToEpisodeUseCase,
+      inject: [PrismaTrackingRepository, SystemClock],
+      useFactory: (repository: PrismaTrackingRepository, clock: SystemClock): MarkUpToEpisodeUseCase =>
+        new MarkUpToEpisodeUseCase({
+          trackedItemReader: trackedItemReader(repository),
+          episodeReader: { findAllByShowId: (showId) => repository.findEpisodesByShowId(showId) },
+          episodeWatchRepository: {
+            findWatchedEpisodeIds: (userId, showId) => repository.findWatchedEpisodeIds(userId, showId),
+            markManyWatched: (input) => repository.markManyWatched(input),
+          },
+          clock,
+        }),
+    },
+    {
+      provide: GetProgressUseCase,
+      inject: [PrismaTrackingRepository],
+      useFactory: (repository: PrismaTrackingRepository): GetProgressUseCase =>
+        new GetProgressUseCase({
+          trackedItemReader: trackedItemReader(repository),
+          episodeCountReader: { countByShowId: (showId) => repository.countEpisodesByShowId(showId) },
+          watchCountReader: {
+            countWatchedByUserAndShow: (userId, showId) => repository.countWatchedEpisodesByUserAndShow(userId, showId),
+          },
+        }),
+    },
+    {
+      provide: ListLibraryUseCase,
+      inject: [PrismaTrackingRepository],
+      useFactory: (repository: PrismaTrackingRepository): ListLibraryUseCase =>
+        new ListLibraryUseCase({ libraryReader: { findPage: (input) => repository.findLibraryPage(input) } }),
+    },
+  ],
+})
+export class TrackingModule {}
