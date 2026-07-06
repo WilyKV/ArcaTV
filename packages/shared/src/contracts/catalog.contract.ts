@@ -30,6 +30,24 @@ import { mediaTypeSchema } from '../enums/media-type.enum.js';
 
 export const tmdbIdSchema = z.number().int().positive();
 
+/**
+ * Validates a raw TVDB external id (as found in the M1 import CSV, hence
+ * untrusted) *before* it is ever used to build a TMDB `/find/{external_id}`
+ * URL. Added as part of the RED-phase fix for the "findByExternalId skips
+ * input validation" security finding: `TmdbHttpClient.findByExternalId` must
+ * `.parse()` this (or `externalImdbIdSchema`) exactly like `searchByTitle`
+ * parses `searchQuerySchema` and `getMovieDetails`/`getShowDetails` parse
+ * `tmdbIdSchema`, instead of performing zero validation.
+ */
+export const externalTvdbIdSchema = z.number().int().positive();
+
+/**
+ * Validates a raw IMDB external id (also CSV-sourced/untrusted). TMDB's own
+ * IMDB ids are always of the form `tt` followed by one or more digits.
+ * See `externalTvdbIdSchema`'s doc comment for why this schema exists.
+ */
+export const externalImdbIdSchema = z.string().regex(/^tt\d+$/u);
+
 export const MAX_SEARCH_QUERY_LENGTH = 200;
 
 export const searchQuerySchema = z.string().trim().min(1).max(MAX_SEARCH_QUERY_LENGTH);
