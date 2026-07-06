@@ -38,6 +38,14 @@ export class GetShowAggregateUseCase {
       return syncResult;
     }
 
+    // review m9 (defensive branch, documented rather than removed): once
+    // `getOrSyncShow` reports `synced`, the row it just upserted should
+    // always be readable by the `showId` it returned in the SAME request —
+    // there is no legitimate path to `null` here in production. It is kept
+    // (mapped to `not_found`, the closest honest HTTP outcome, rather than a
+    // 500) purely as a guard against a hypothetical read-after-write
+    // inconsistency (e.g. a future change routes the read through a
+    // replica), not because any known caller can currently trigger it.
     const aggregate = await this.deps.aggregateReader.findShowAggregateById(syncResult.showId);
     if (aggregate === null) {
       return { status: 'not_found' };

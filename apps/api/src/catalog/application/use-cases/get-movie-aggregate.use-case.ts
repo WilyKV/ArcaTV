@@ -32,6 +32,11 @@ export class GetMovieAggregateUseCase {
       return syncResult;
     }
 
+    // review m9 (defensive branch, documented rather than removed) — see
+    // GetShowAggregateUseCase's identical comment: no known caller can reach
+    // this in production (the row `getMovieDetails` just reported `synced`
+    // should always be readable by the `movieId` it returned), kept only as
+    // a guard against a hypothetical read-after-write inconsistency.
     const movie = await this.deps.aggregateReader.findMovieFicheById(syncResult.movieId);
     if (movie === null) {
       return { status: 'not_found' };
