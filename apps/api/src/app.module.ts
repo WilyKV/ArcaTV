@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { LoggerModule } from 'nestjs-pino';
 
 import { AccountModule } from './account/interface/account.module.js';
+import { CatalogModule } from './catalog/interface/catalog.module.js';
 import { validateEnv } from './common/config/env.schema.js';
 import { HealthModule } from './health/health.module.js';
 
@@ -23,6 +24,7 @@ import { HealthModule } from './health/health.module.js';
     }),
     HealthModule,
     AccountModule,
+    CatalogModule,
   ],
 })
 export class AppModule {}

@@ -1,0 +1,63 @@
+import { Injectable } from '@nestjs/common';
+
+import type { CatalogMediaType } from '../application/match-result.js';
+import { PrismaCatalogCacheRepository } from './prisma-catalog-cache.repository.js';
+
+/**
+ * Bridges the Prisma-backed cache repository to the shape
+ * ResolveMediaByExternalIdUseCase and ResolveMediaByTitleUseCase's cache
+ * ports expect (`findByExternalId` / `upsertByTmdbId`, mediaType-aware —
+ * dispatching to the Show or Movie table).
+ */
+
+export interface CachedMediaRecord {
+  entityId: string;
+  tmdbId: number;
+  mediaType: CatalogMediaType;
+}
+
+function extractTitle(data: unknown): string {
+  if (typeof data === 'object' && data !== null && 'title' in data && typeof data.title === 'string') {
+    return data.title;
+  }
+  return 'Unknown title';
+}
+
+@Injectable()
+export class CatalogMatchCacheAdapter {
+  constructor(private readonly repository: PrismaCatalogCacheRepository) {}
+
+  async findByExternalId(query: { tvdbId?: number; imdbId?: string }): Promise<CachedMediaRecord | null> {
+    if (query.tvdbId !== undefined) {
+      const show = await this.repository.findShowByTvdbId(query.tvdbId);
+      if (show !== null) {
+        return { entityId: show.id, tmdbId: show.tmdbId, mediaType: 'SHOW' };
+      }
+    }
+    if (query.imdbId !== undefined) {
+      const show = await this.repository.findShowByImdbId(query.imdbId);
+      if (show !== null) {
+        return { entityId: show.id, tmdbId: show.tmdbId, mediaType: 'SHOW' };
+      }
+      const movie = await this.repository.findMovieByImdbId(query.imdbId);
+      if (movie !== null) {
+        return { entityId: movie.id, tmdbId: movie.tmdbId, mediaType: 'MOVIE' };
+      }
+    }
+    return null;
+  }
+
+  async upsertByTmdbId(input: {
+    tmdbId: number;
+    mediaType: CatalogMediaType;
+    data: unknown;
+  }): Promise<CachedMediaRecord> {
+    const title = extractTitle(input.data);
+    if (input.mediaType === 'SHOW') {
+      const show = await this.repository.upsertShow({ tmdbId: input.tmdbId, title });
+      return { entityId: show.id, tmdbId: show.tmdbId, mediaType: 'SHOW' };
+    }
+    const movie = await this.repository.upsertMovie({ tmdbId: input.tmdbId, title });
+    return { entityId: movie.id, tmdbId: movie.tmdbId, mediaType: 'MOVIE' };
+  }
+}
