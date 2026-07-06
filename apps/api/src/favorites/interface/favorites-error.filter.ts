@@ -4,16 +4,24 @@ import { createProblemDetails } from '@bingelog/shared';
 import type { Request, Response } from 'express';
 
 import {
+  FavoriteInvariantViolationError,
   FavoriteMediaNotFoundError,
   FavoriteNotFoundError,
   FavoriteProviderUnavailableError,
 } from '../domain/errors.js';
 
-type FavoritesDomainError = FavoriteNotFoundError | FavoriteMediaNotFoundError | FavoriteProviderUnavailableError;
+type FavoritesDomainError =
+  | FavoriteNotFoundError
+  | FavoriteMediaNotFoundError
+  | FavoriteProviderUnavailableError
+  | FavoriteInvariantViolationError;
 
 function statusFor(exception: FavoritesDomainError): number {
   if (exception instanceof FavoriteProviderUnavailableError) {
     return 503;
+  }
+  if (exception instanceof FavoriteInvariantViolationError) {
+    return 500;
   }
   return 404;
 }
@@ -28,8 +36,18 @@ function statusFor(exception: FavoritesDomainError): number {
  * forbidden/403 mapping anywhere in this filter — `FavoriteNotFoundError` is
  * thrown identically whether the resource truly doesn't exist or belongs to
  * a different user.
+ *
+ * review point 4 (invariant guard): `FavoriteInvariantViolationError` maps
+ * to 500, not 404 — it signals corrupted/invariant-violating input (a
+ * `CreateFavoriteInput` with neither showId nor movieId, which the DB CHECK
+ * constraint is meant to make unreachable), not a legitimate "not found".
  */
-@Catch(FavoriteNotFoundError, FavoriteMediaNotFoundError, FavoriteProviderUnavailableError)
+@Catch(
+  FavoriteNotFoundError,
+  FavoriteMediaNotFoundError,
+  FavoriteProviderUnavailableError,
+  FavoriteInvariantViolationError,
+)
 export class FavoritesErrorFilter implements ExceptionFilter {
   catch(exception: FavoritesDomainError, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();

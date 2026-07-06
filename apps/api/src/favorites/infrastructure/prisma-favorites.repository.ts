@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma, type PrismaClient } from '@prisma/client';
 
+import { FavoriteInvariantViolationError } from '../domain/errors.js';
 import type { FavoriteRow } from '../application/use-cases/list-favorites.use-case.js';
 import type { FavoriteRecord } from '../application/favorite.js';
 
@@ -71,8 +72,17 @@ export class PrismaFavoritesRepository {
       });
       return this.toFavoriteRecord(row);
     }
+    // review point 4 (invariant guard): the DB CHECK constraint on
+    // `favorites` (prisma/schema.prisma) makes `movieId === undefined` here
+    // unreachable in practice (showId is already known undefined) — this
+    // guard replaces a silent `input.movieId ?? ''` fallback (which would
+    // have looked up a favorite by an empty-string movieId) with an
+    // explicit, named failure mapped to a 500 by FavoritesErrorFilter.
+    if (input.movieId === undefined) {
+      throw new FavoriteInvariantViolationError();
+    }
     const row = await this.prisma.favorite.findUniqueOrThrow({
-      where: { userId_movieId: { userId: input.userId, movieId: input.movieId ?? '' } },
+      where: { userId_movieId: { userId: input.userId, movieId: input.movieId } },
       include: MEDIA_INCLUDE,
     });
     return this.toFavoriteRecord(row);

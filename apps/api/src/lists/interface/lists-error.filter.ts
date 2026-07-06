@@ -5,6 +5,7 @@ import type { Request, Response } from 'express';
 
 import {
   DuplicateListNameError,
+  ListItemInvariantViolationError,
   ListItemNotFoundError,
   ListMediaNotFoundError,
   ListNotFoundError,
@@ -18,7 +19,8 @@ type ListsDomainError =
   | DuplicateListNameError
   | ListMediaNotFoundError
   | ListProviderUnavailableError
-  | ListReorderInvalidError;
+  | ListReorderInvalidError
+  | ListItemInvariantViolationError;
 
 function statusFor(exception: ListsDomainError): number {
   if (exception instanceof ListProviderUnavailableError) {
@@ -29,6 +31,9 @@ function statusFor(exception: ListsDomainError): number {
   }
   if (exception instanceof ListReorderInvalidError) {
     return 400;
+  }
+  if (exception instanceof ListItemInvariantViolationError) {
+    return 500;
   }
   return 404;
 }
@@ -44,6 +49,11 @@ function statusFor(exception: ListsDomainError): number {
  * `ListItemNotFoundError` (INCLUDING the "crossed" case) are thrown
  * identically whether the resource truly doesn't exist or belongs to a
  * different owner.
+ *
+ * review point 4 (invariant guard): `ListItemInvariantViolationError` maps
+ * to 500, not 404 — it signals corrupted/invariant-violating input (a
+ * `CreateListItemInput` with neither showId nor movieId, which the DB CHECK
+ * constraint is meant to make unreachable), not a legitimate "not found".
  */
 @Catch(
   ListNotFoundError,
@@ -52,6 +62,7 @@ function statusFor(exception: ListsDomainError): number {
   ListMediaNotFoundError,
   ListProviderUnavailableError,
   ListReorderInvalidError,
+  ListItemInvariantViolationError,
 )
 export class ListsErrorFilter implements ExceptionFilter {
   catch(exception: ListsDomainError, host: ArgumentsHost): void {

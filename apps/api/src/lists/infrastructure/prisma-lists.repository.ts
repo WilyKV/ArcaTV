@@ -4,7 +4,7 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import type { ListItemRow } from '../application/use-cases/get-list.use-case.js';
 import type { ListSummaryRow } from '../application/use-cases/list-lists.use-case.js';
 import type { ListItemRecord, ListRecord } from '../application/list.js';
-import { DuplicateListNameError } from '../domain/errors.js';
+import { DuplicateListNameError, ListItemInvariantViolationError } from '../domain/errors.js';
 
 export interface CreateListInput {
   userId: string;
@@ -184,8 +184,17 @@ export class PrismaListsRepository {
       });
       return this.toListItemRecord(row);
     }
+    // review point 4 (invariant guard): the DB CHECK constraint on
+    // `list_items` (prisma/schema.prisma) makes `movieId === undefined` here
+    // unreachable in practice (showId is already known undefined) — this
+    // guard replaces a silent `input.movieId ?? ''` fallback (which would
+    // have looked up a list item by an empty-string movieId) with an
+    // explicit, named failure mapped to a 500 by ListsErrorFilter.
+    if (input.movieId === undefined) {
+      throw new ListItemInvariantViolationError();
+    }
     const row = await this.prisma.listItem.findUniqueOrThrow({
-      where: { listId_movieId: { listId: input.listId, movieId: input.movieId ?? '' } },
+      where: { listId_movieId: { listId: input.listId, movieId: input.movieId } },
       include: MEDIA_INCLUDE,
     });
     return this.toListItemRecord(row);

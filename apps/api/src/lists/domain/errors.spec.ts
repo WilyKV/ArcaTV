@@ -2,6 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 
 import {
   DuplicateListNameError,
+  ListItemInvariantViolationError,
   ListItemNotFoundError,
   ListMediaNotFoundError,
   ListNotFoundError,
@@ -149,6 +150,19 @@ describe('lists domain errors', () => {
 
     it('should set this.name explicitly to "ListReorderInvalidError"', () => {
       expect(new ListReorderInvalidError().name).toBe('ListReorderInvalidError');
+    });
+  });
+
+  describe('ListItemInvariantViolationError', () => {
+    it('should be an instance of Error carrying the LIST_ITEM_INVARIANT_VIOLATION code', () => {
+      const error = new ListItemInvariantViolationError();
+
+      expect(error).toBeInstanceOf(Error);
+      expect(error.code).toBe('LIST_ITEM_INVARIANT_VIOLATION');
+    });
+
+    it('should set this.name explicitly to "ListItemInvariantViolationError"', () => {
+      expect(new ListItemInvariantViolationError().name).toBe('ListItemInvariantViolationError');
     });
   });
 });

@@ -91,3 +91,26 @@ export class ListReorderInvalidError extends Error {
     this.name = 'ListReorderInvalidError';
   }
 }
+
+/**
+ * Thrown by `PrismaListsRepository.findExistingListItem` (the ADR-0010
+ * "catch P2002" idempotence fallback) when a `CreateListItemInput` has
+ * NEITHER `showId` NOR `movieId` set — the DB CHECK constraint on
+ * `list_items` (prisma/schema.prisma) makes this unreachable in practice, so
+ * this signals corrupted/invariant-violating input rather than a legitimate
+ * "not found". `code` is intentionally a module-local literal, NOT added to
+ * packages/shared's `ListsErrorCode` — mirrors
+ * `TrackedItemInvariantViolationError`'s precedent (tracking/domain/errors.ts)
+ * of a module-local code for a narrow, non-primary error path. Replaces a
+ * silent `input.movieId ?? ''` fallback (which would have looked up a list
+ * item by an empty-string movieId, surfacing as an opaque `findUniqueOrThrow`
+ * P2025 -> 500) with an explicit, named failure.
+ */
+export class ListItemInvariantViolationError extends Error {
+  readonly code = 'LIST_ITEM_INVARIANT_VIOLATION';
+
+  constructor() {
+    super('ListItem input violates the show/movie exclusivity invariant.');
+    this.name = 'ListItemInvariantViolationError';
+  }
+}

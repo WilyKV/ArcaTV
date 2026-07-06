@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 
 import {
+  FavoriteInvariantViolationError,
   FavoriteMediaNotFoundError,
   FavoriteNotFoundError,
   FavoriteProviderUnavailableError,
@@ -113,6 +114,23 @@ describe('favorites domain errors', () => {
 
     it('should set this.name explicitly to "FavoriteProviderUnavailableError"', () => {
       expect(new FavoriteProviderUnavailableError(false).name).toBe('FavoriteProviderUnavailableError');
+    });
+  });
+
+  describe('FavoriteInvariantViolationError', () => {
+    it('should carry the FAVORITE_INVARIANT_VIOLATION code', () => {
+      expect(new FavoriteInvariantViolationError().code).toBe('FAVORITE_INVARIANT_VIOLATION');
+    });
+
+    it('should be an instance of Error with a non-empty message', () => {
+      const error = new FavoriteInvariantViolationError();
+
+      expect(error).toBeInstanceOf(Error);
+      expect(error.message.length).toBeGreaterThan(0);
+    });
+
+    it('should set this.name explicitly to "FavoriteInvariantViolationError"', () => {
+      expect(new FavoriteInvariantViolationError().name).toBe('FavoriteInvariantViolationError');
     });
   });
 });
