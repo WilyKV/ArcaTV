@@ -271,9 +271,10 @@ describe('CreateTrackedItemUseCase', () => {
       deps.getOrSyncShow.execute.mockResolvedValue({ status: 'provider_error', retryable: true });
       const useCase = createUseCase(deps);
 
-      await expect(
-        useCase.execute({ userId: USER_ID, tmdbId: 1399, mediaType: 'show' }),
-      ).rejects.toMatchObject({ code: 'TMDB_UNAVAILABLE', retryable: true });
+      const result = useCase.execute({ userId: USER_ID, tmdbId: 1399, mediaType: 'show' });
+
+      await expect(result).rejects.toBeInstanceOf(TrackingProviderUnavailableError);
+      await expect(result).rejects.toMatchObject({ code: 'TMDB_UNAVAILABLE', retryable: true });
     });
 
     it('should throw TrackingProviderUnavailableError, propagating retryable=false', async () => {
@@ -281,9 +282,10 @@ describe('CreateTrackedItemUseCase', () => {
       deps.getMovieDetails.execute.mockResolvedValue({ status: 'provider_error', retryable: false });
       const useCase = createUseCase(deps);
 
-      await expect(
-        useCase.execute({ userId: USER_ID, tmdbId: 438631, mediaType: 'movie' }),
-      ).rejects.toMatchObject({ code: 'TMDB_UNAVAILABLE', retryable: false });
+      const result = useCase.execute({ userId: USER_ID, tmdbId: 438631, mediaType: 'movie' });
+
+      await expect(result).rejects.toBeInstanceOf(TrackingProviderUnavailableError);
+      await expect(result).rejects.toMatchObject({ code: 'TMDB_UNAVAILABLE', retryable: false });
       expect(deps.trackedItemRepository.create).not.toHaveBeenCalled();
     });
   });

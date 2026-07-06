@@ -83,7 +83,14 @@ describe('PrismaTrackingRepository (integration)', () => {
       datasources: { db: { url: databaseUrl } },
       log: [{ emit: 'event', level: 'query' }],
     });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // Prisma's `$on('query', ...)` overload is only exposed on the client
+    // when `log` is typed with `{ emit: 'event' }` entries at the generic
+    // level; here `PrismaClient` is constructed as the plain (non-generic)
+    // type, so TS falls back to the `$on(eventType: LogLevel, callback)`
+    // overload, which typescript-eslint can't narrow — hence the cast and
+    // the (necessarily broader) disable of both the explicit-any and the
+    // resulting unsafe-call/unsafe-member-access rules it triggers.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
     (prisma as any).$on('query', () => {
       queryCount += 1;
     });

@@ -330,7 +330,9 @@ describe('tracking isolation (e2e) — strict per-user scoping, 404 not 403', ()
   describe('no Authorization header at all: every tracking route answers 401, never leaking whether the id exists', () => {
     const arbitraryId = '00000000-0000-7000-8000-000000000000';
 
-    it.each([
+    type UnauthenticatedRouteCase = ['get' | 'post' | 'patch' | 'delete', string];
+
+    const unauthenticatedRouteCases: UnauthenticatedRouteCase[] = [
       ['get', '/api/v1/tracking/library'],
       ['get', `/api/v1/tracking/items/${arbitraryId}/progress`],
       ['patch', `/api/v1/tracking/items/${arbitraryId}/status`],
@@ -339,7 +341,9 @@ describe('tracking isolation (e2e) — strict per-user scoping, 404 not 403', ()
       ['post', `/api/v1/tracking/items/${arbitraryId}/seasons/1/watched`],
       ['post', `/api/v1/tracking/episodes/${arbitraryId}/watched`],
       ['delete', `/api/v1/tracking/episodes/${arbitraryId}/watched`],
-    ] as const)('%s %s returns 401 with no token', async (method, url) => {
+    ];
+
+    it.each(unauthenticatedRouteCases)('%s %s returns 401 with no token', async (method, url) => {
       const response = await request(httpServer())[method](url);
 
       expect(response.status).toBe(401);

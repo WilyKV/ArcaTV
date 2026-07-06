@@ -12,7 +12,11 @@ describe('domain enums (Zod schemas)', () => {
   it('trackStatusSchema accepts every valid member and rejects unknown values', () => {
     expect(trackStatusSchema.safeParse('WATCHING').success).toBe(true);
     expect(trackStatusSchema.safeParse('COMPLETED').success).toBe(true);
-    expect(trackStatusSchema.safeParse('PAUSED').success).toBe(false);
+    // PAUSED is a valid TrackStatus member (see track-status.enum.spec.ts,
+    // which locks in the full 5-member contract: PLANNED, WATCHING, PAUSED,
+    // COMPLETED, DROPPED).
+    expect(trackStatusSchema.safeParse('PAUSED').success).toBe(true);
+    expect(trackStatusSchema.safeParse('ARCHIVED').success).toBe(false);
   });
 
   it('mediaTypeSchema and trackedMediaTypeSchema only allow SHOW/MOVIE', () => {
