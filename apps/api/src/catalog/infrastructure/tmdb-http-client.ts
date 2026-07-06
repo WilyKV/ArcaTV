@@ -1,4 +1,4 @@
-import { searchQuerySchema, tmdbIdSchema } from '@bingelog/shared';
+import { externalImdbIdSchema, externalTvdbIdSchema, searchQuerySchema, tmdbIdSchema } from '@bingelog/shared';
 
 import { MediaNotFoundError, TmdbUnavailableError } from '../domain/errors.js';
 
@@ -269,6 +269,12 @@ export class TmdbHttpClient {
     tvdbId?: number;
     imdbId?: string;
   }): Promise<{ mediaType: CatalogMediaType; data: unknown }> {
+    if (query.tvdbId !== undefined) {
+      externalTvdbIdSchema.parse(query.tvdbId);
+    }
+    if (query.imdbId !== undefined) {
+      externalImdbIdSchema.parse(query.imdbId);
+    }
     const { externalId, externalSource } = this.resolveExternalIdParams(query);
     const url = this.buildUrl(`/find/${encodeURIComponent(externalId)}`, {
       external_source: externalSource,
