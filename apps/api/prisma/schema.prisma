@@ -96,6 +96,9 @@ model Show {
   firstAirDate  DateTime? @map("first_air_date") @db.Date
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Last time this row's fields were refreshed from TMDB — drives
+  /// GetOrSyncShowUseCase's freshness TTL check (catalog module, M1 prereq).
+  metadataSyncedAt DateTime? @map("metadata_synced_at") @db.Timestamptz(3)
 
   seasons      Season[]
   trackedItems TrackedItem[]
@@ -117,6 +120,8 @@ model Season {
   overview     String?
   posterPath   String?   @map("poster_path")
   airDate      DateTime? @map("air_date") @db.Date
+  /// See Show.metadataSyncedAt.
+  metadataSyncedAt DateTime? @map("metadata_synced_at") @db.Timestamptz(3)
 
   show     Show      @relation(fields: [showId], references: [id], onDelete: Cascade)
   episodes Episode[]
@@ -135,6 +140,8 @@ model Episode {
   overview       String?
   airDate        DateTime? @map("air_date") @db.Date
   runtimeMinutes Int?      @map("runtime_minutes")
+  /// See Show.metadataSyncedAt.
+  metadataSyncedAt DateTime? @map("metadata_synced_at") @db.Timestamptz(3)
 
   season  Season         @relation(fields: [seasonId], references: [id], onDelete: Cascade)
   watches EpisodeWatch[]
@@ -156,6 +163,8 @@ model Movie {
   runtimeMinutes Int?      @map("runtime_minutes")
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// See Show.metadataSyncedAt.
+  metadataSyncedAt DateTime? @map("metadata_synced_at") @db.Timestamptz(3)
 
   trackedItems TrackedItem[]
   ratings      Rating[]
