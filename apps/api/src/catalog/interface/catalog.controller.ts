@@ -53,13 +53,19 @@ export class CatalogController {
   @Get('search')
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'catalog-search': { limit: 30, ttl: 60_000 } })
-  @SkipThrottle({ default: true })
+  @SkipThrottle({ default: true, 'catalog-detail': true })
   async search(@Query() query: SearchCatalogQueryDto): Promise<SearchCatalogResult> {
     const page = await this.searchCatalogUseCase.execute(query);
     return searchCatalogResultSchema.parse(page);
   }
 
+  // security audit High: the cache-MISS path (first sync / stale refresh)
+  // calls TMDB directly, so this route needs its own non-zero, finite
+  // budget — see throttler.config.ts's 'catalog-detail' entry.
   @Get('shows/:tmdbId')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'catalog-detail': { limit: 60, ttl: 60_000 } })
+  @SkipThrottle({ default: true, 'catalog-search': true })
   async getShow(@Param() params: CatalogTmdbIdParamDto): Promise<ShowAggregate> {
     this.throwOnFailure(await this.getOrSyncShowUseCase.execute(params.tmdbId));
     const aggregate = await this.cacheRepository.findShowAggregateByTmdbId(params.tmdbId);
@@ -70,6 +76,9 @@ export class CatalogController {
   }
 
   @Get('movies/:tmdbId')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'catalog-detail': { limit: 60, ttl: 60_000 } })
+  @SkipThrottle({ default: true, 'catalog-search': true })
   async getMovie(@Param() params: CatalogTmdbIdParamDto): Promise<MovieAggregate> {
     this.throwOnFailure(await this.getMovieDetailsUseCase.execute(params.tmdbId));
     const movie = await this.cacheRepository.findMovieFicheByTmdbId(params.tmdbId);

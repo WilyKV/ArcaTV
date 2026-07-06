@@ -3,8 +3,9 @@ import type { ThrottlerModuleOptions } from '@nestjs/throttler';
 /**
  * The single, app-wide set of named `@nestjs/throttler` throttlers
  * (InitialPrompt.md §10): `'default'` guards `/auth/*` (login/register — see
- * account.controller.ts), `'catalog-search'` guards `/catalog/search` (see
- * catalog.controller.ts).
+ * account.controller.ts), `'catalog-search'` guards `/catalog/search`,
+ * `'catalog-detail'` guards `/catalog/shows/:tmdbId` and `/catalog/movies/
+ * :tmdbId` (see catalog.controller.ts).
  *
  * WHY THIS LIVES HERE INSTEAD OF A SINGLE `ThrottlerModule.forRoot()` CALL IN
  * `AppModule`: `@nestjs/throttler`'s `ThrottlerModule` is `@Global()`, and
@@ -36,4 +37,5 @@ import type { ThrottlerModuleOptions } from '@nestjs/throttler';
 export const THROTTLER_CONFIG: ThrottlerModuleOptions = [
   { name: 'default', ttl: 60_000, limit: 20 },
   { name: 'catalog-search', ttl: 60_000, limit: 30 },
+  { name: 'catalog-detail', ttl: 60_000, limit: 60 },
 ];
