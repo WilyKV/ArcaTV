@@ -1,4 +1,19 @@
-import { externalImdbIdSchema, externalTvdbIdSchema, searchQuerySchema, tmdbIdSchema } from '@bingelog/shared';
+import {
+  episodeFicheSchema,
+  externalImdbIdSchema,
+  externalTvdbIdSchema,
+  mediaSearchResultSchema,
+  movieFicheSchema,
+  searchQuerySchema,
+  seasonFicheSchema,
+  showFicheSchema,
+  tmdbIdSchema,
+  type EpisodeFiche,
+  type MediaSearchResult,
+  type MovieFiche,
+  type SeasonFiche,
+  type ShowFiche,
+} from '@bingelog/shared';
 
 import type { CatalogMediaType } from '../application/ports/catalog-media-type.js';
 import { MediaNotFoundError, TmdbUnavailableError } from '../domain/errors.js';
@@ -45,54 +60,15 @@ export interface TmdbHttpClientConfig {
   maxInFlightRequests?: number;
 }
 
-export interface MediaSearchHit {
-  tmdbId: number;
-  title: string;
-  originalTitle: string | null;
-  year: number | null;
-  posterPath: string | null;
-  mediaType: CatalogMediaType;
-}
-
-export interface ShowFiche {
-  tmdbId: number;
-  tvdbId: number | null;
-  imdbId: string | null;
-  title: string;
-  originalTitle: string | null;
-  overview: string | null;
-  posterPath: string | null;
-  firstAirDate: string | null;
-}
-
-export interface SeasonFiche {
-  tmdbId: number | null;
-  seasonNumber: number;
-  title: string | null;
-  overview: string | null;
-  posterPath: string | null;
-  airDate: string | null;
-}
-
-export interface EpisodeFiche {
-  tmdbId: number | null;
-  episodeNumber: number;
-  title: string | null;
-  overview: string | null;
-  airDate: string | null;
-  runtimeMinutes: number | null;
-}
-
-export interface MovieFiche {
-  tmdbId: number;
-  imdbId: string | null;
-  title: string;
-  originalTitle: string | null;
-  overview: string | null;
-  posterPath: string | null;
-  releaseDate: string | null;
-  runtimeMinutes: number | null;
-}
+/**
+ * `MediaSearchHit` is `@bingelog/shared`'s `MediaSearchResult` under the name
+ * this file has always used it by — kept as a local alias so the many
+ * internal signatures below don't have to be renamed, while the type itself
+ * has a single upstream declaration (`@bingelog/shared`'s
+ * `mediaSearchResultSchema`/`MediaSearchResult`) instead of a second,
+ * structurally-identical one declared here.
+ */
+export type MediaSearchHit = MediaSearchResult;
 
 export interface ShowDetails {
   show: ShowFiche;
@@ -364,24 +340,36 @@ export class TmdbHttpClient {
     };
   }
 
+  /**
+   * Every mapper below ends with a `*FicheSchema.parse(...)` (or
+   * `mediaSearchResultSchema.parse(...)`) call: this file's own mapping is
+   * the one place that turns TMDB's snake_case wire shape into the
+   * `@bingelog/shared` fiche shape the rest of the app (application layer,
+   * apps/web) agrees on, so validating the mapped object against that same
+   * shared schema right here — instead of trusting the object literal
+   * matches the TS interface at compile time only — catches any silent
+   * shared↔infra drift (e.g. a future edit to one of TMDB's response
+   * interfaces above without updating the corresponding mapper) as soon as
+   * it happens, not somewhere downstream.
+   */
   private mapSearchHit(raw: TmdbSearchResult, mediaType: CatalogMediaType): MediaSearchHit {
     const isShow = mediaType === 'SHOW';
     const title = (isShow ? raw.name : raw.title) ?? '';
     const originalTitle = (isShow ? raw.original_name : raw.original_title) ?? null;
     const dateStr = isShow ? raw.first_air_date : raw.release_date;
 
-    return {
+    return mediaSearchResultSchema.parse({
       tmdbId: raw.id,
       title,
       originalTitle,
       year: extractYear(dateStr),
       posterPath: raw.poster_path ?? null,
       mediaType,
-    };
+    });
   }
 
   private mapShow(raw: TmdbShowResponse): ShowFiche {
-    return {
+    return showFicheSchema.parse({
       tmdbId: raw.id,
       tvdbId: raw.external_ids?.tvdb_id ?? null,
       imdbId: raw.external_ids?.imdb_id ?? null,
@@ -390,33 +378,33 @@ export class TmdbHttpClient {
       overview: raw.overview ?? null,
       posterPath: raw.poster_path ?? null,
       firstAirDate: raw.first_air_date ?? null,
-    };
+    });
   }
 
   private mapSeason(raw: TmdbSeasonResponse): SeasonFiche {
-    return {
+    return seasonFicheSchema.parse({
       tmdbId: raw.id ?? null,
       seasonNumber: raw.season_number,
       title: raw.name ?? null,
       overview: raw.overview ?? null,
       posterPath: raw.poster_path ?? null,
       airDate: raw.air_date ?? null,
-    };
+    });
   }
 
   private mapEpisode(raw: TmdbEpisodeResponse): EpisodeFiche {
-    return {
+    return episodeFicheSchema.parse({
       tmdbId: raw.id ?? null,
       episodeNumber: raw.episode_number,
       title: raw.name ?? null,
       overview: raw.overview ?? null,
       airDate: raw.air_date ?? null,
       runtimeMinutes: raw.runtime ?? null,
-    };
+    });
   }
 
   private mapMovie(raw: TmdbMovieResponse): MovieFiche {
-    return {
+    return movieFicheSchema.parse({
       tmdbId: raw.id,
       imdbId: raw.imdb_id ?? null,
       title: raw.title,
@@ -425,7 +413,7 @@ export class TmdbHttpClient {
       posterPath: raw.poster_path ?? null,
       releaseDate: raw.release_date ?? null,
       runtimeMinutes: raw.runtime ?? null,
-    };
+    });
   }
 
   private buildUrl(path: string, params: Record<string, string> = {}): string {
