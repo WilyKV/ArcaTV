@@ -10,6 +10,7 @@ import { JwtAuthGuard } from './common/auth/jwt-auth.guard.js';
 import { validateEnv } from './common/config/env.schema.js';
 import { FavoritesModule } from './favorites/interface/favorites.module.js';
 import { HealthModule } from './health/health.module.js';
+import { ListsModule } from './lists/interface/lists.module.js';
 import { TrackingModule } from './tracking/interface/tracking.module.js';
 
 @Module({
@@ -39,6 +40,7 @@ import { TrackingModule } from './tracking/interface/tracking.module.js';
     CatalogModule,
     TrackingModule,
     FavoritesModule,
+    ListsModule,
   ],
   providers: [
     // Plain JwtService instance (no JwtModule registration), mirroring
