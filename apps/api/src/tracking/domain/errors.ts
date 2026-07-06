@@ -53,3 +53,29 @@ export class TrackingProviderUnavailableError extends Error {
     this.name = 'TrackingProviderUnavailableError';
   }
 }
+
+/**
+ * review point 4 (invariant guard): thrown by
+ * `PrismaTrackingRepository.findTrackedItemTmdbId` if a `TrackedItem` row
+ * somehow has neither (or both) of showId/movieId set — the "exactly one of
+ * the two" invariant a hand-added DB CHECK constraint (prisma/schema.prisma)
+ * is meant to make unreachable. Kept distinct from `TrackedItemNotFoundError`
+ * (mapped to 500, not 404, by `TrackingErrorFilter`): this signals corrupted
+ * data, not a legitimate "no such tracked item" outcome.
+ *
+ * `code` is intentionally a module-local literal, NOT added to packages/
+ * shared's `TrackingErrorCode` — that enum is this module's PUBLIC
+ * cross-cutting error contract (apps/web branches on it;
+ * tracking-error-code.enum.spec.ts pins its member count), and this error
+ * can never legitimately reach a client (the DB constraint makes it
+ * unreachable in practice) — it exists purely so an impossible-in-practice
+ * code path fails loudly and by name instead of silently coercing to `''`.
+ */
+export class TrackedItemInvariantViolationError extends Error {
+  readonly code = 'TRACKED_ITEM_INVARIANT_VIOLATION';
+
+  constructor() {
+    super('TrackedItem record violates the show/movie exclusivity invariant.');
+    this.name = 'TrackedItemInvariantViolationError';
+  }
+}

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma, PrismaClient, type TrackStatus as PrismaTrackStatus } from '@prisma/client';
 
+import { TrackedItemInvariantViolationError } from '../domain/errors.js';
 import type { EpisodeCandidate } from '../domain/next-episode-policy.js';
 import type { TrackedItemRecord } from '../application/tracked-item.js';
 import type { EpisodeWatchRecord } from '../application/use-cases/mark-episode-watched.use-case.js';
@@ -113,8 +114,17 @@ export class PrismaTrackingRepository {
       });
       return show.tmdbId;
     }
+    // review point 4 (invariant guard): the DB CHECK constraint on
+    // `tracked_items` (prisma/schema.prisma) makes `movieId === null` here
+    // unreachable in practice (showId is already known null) — this guard
+    // replaces a silent `record.movieId ?? ''` fallback (which would have
+    // looked up a movie by an empty-string id) with an explicit, named
+    // failure mapped to a 500 by TrackingErrorFilter.
+    if (record.movieId === null) {
+      throw new TrackedItemInvariantViolationError();
+    }
     const movie = await this.prisma.movie.findUniqueOrThrow({
-      where: { id: record.movieId ?? '' },
+      where: { id: record.movieId },
       select: { tmdbId: true },
     });
     return movie.tmdbId;

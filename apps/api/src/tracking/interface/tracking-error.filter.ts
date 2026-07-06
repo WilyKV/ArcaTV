@@ -5,6 +5,7 @@ import type { Request, Response } from 'express';
 
 import {
   EpisodeNotFoundError,
+  TrackedItemInvariantViolationError,
   TrackedItemNotFoundError,
   TrackingMediaNotFoundError,
   TrackingProviderUnavailableError,
@@ -14,11 +15,15 @@ type TrackingDomainError =
   | TrackedItemNotFoundError
   | EpisodeNotFoundError
   | TrackingMediaNotFoundError
-  | TrackingProviderUnavailableError;
+  | TrackingProviderUnavailableError
+  | TrackedItemInvariantViolationError;
 
 function statusFor(exception: TrackingDomainError): number {
   if (exception instanceof TrackingProviderUnavailableError) {
     return 503;
+  }
+  if (exception instanceof TrackedItemInvariantViolationError) {
+    return 500;
   }
   return 404;
 }
@@ -36,8 +41,19 @@ function statusFor(exception: TrackingDomainError): number {
  * `EpisodeNotFoundError` are thrown identically whether the resource truly
  * doesn't exist or belongs to a different user (see each use-case's own
  * "ownership" tests) — this filter's job is only to map codes to statuses.
+ *
+ * review point 4 (invariant guard): `TrackedItemInvariantViolationError`
+ * maps to 500, not 404 — it signals corrupted data (a TrackedItem row
+ * violating the show/movie exclusivity a DB CHECK constraint is meant to
+ * make unreachable), not a legitimate "not found" outcome.
  */
-@Catch(TrackedItemNotFoundError, EpisodeNotFoundError, TrackingMediaNotFoundError, TrackingProviderUnavailableError)
+@Catch(
+  TrackedItemNotFoundError,
+  EpisodeNotFoundError,
+  TrackingMediaNotFoundError,
+  TrackingProviderUnavailableError,
+  TrackedItemInvariantViolationError,
+)
 export class TrackingErrorFilter implements ExceptionFilter {
   catch(exception: TrackingDomainError, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
