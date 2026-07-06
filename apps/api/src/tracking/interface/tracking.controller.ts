@@ -82,7 +82,13 @@ export class TrackingController {
   @Post('items')
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
-  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true })
+  @SkipThrottle({
+    default: true,
+    'catalog-search': true,
+    'catalog-detail': true,
+    'favorites-mutation': true,
+    'lists-mutation': true,
+  })
   @ApiResponse({ status: 201, type: TrackedItemResponseDto, description: 'A new tracked item was created.' })
   @ApiResponse({
     status: 200,
@@ -129,7 +135,13 @@ export class TrackingController {
   @Patch('items/:trackedItemId/status')
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
-  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true })
+  @SkipThrottle({
+    default: true,
+    'catalog-search': true,
+    'catalog-detail': true,
+    'favorites-mutation': true,
+    'lists-mutation': true,
+  })
   @ApiOkResponse({ type: TrackedItemResponseDto, description: 'The tracked item now has the requested status.' })
   @ApiResponse({
     status: 400,
@@ -165,7 +177,13 @@ export class TrackingController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
-  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true })
+  @SkipThrottle({
+    default: true,
+    'catalog-search': true,
+    'catalog-detail': true,
+    'favorites-mutation': true,
+    'lists-mutation': true,
+  })
   @ApiResponse({ status: 204, description: 'The tracked item was deleted. Episode watch history is never erased.' })
   @ApiResponse({
     status: 404,
@@ -228,7 +246,13 @@ export class TrackingController {
   @HttpCode(HttpStatus.OK)
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
-  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true })
+  @SkipThrottle({
+    default: true,
+    'catalog-search': true,
+    'catalog-detail': true,
+    'favorites-mutation': true,
+    'lists-mutation': true,
+  })
   @ApiOkResponse({
     type: EpisodeWatchResponseDto,
     description: 'The episode is marked watched (idempotent — re-marking updates watchedAt in place).',
@@ -263,7 +287,13 @@ export class TrackingController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
-  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true })
+  @SkipThrottle({
+    default: true,
+    'catalog-search': true,
+    'catalog-detail': true,
+    'favorites-mutation': true,
+    'lists-mutation': true,
+  })
   @ApiResponse({
     status: 204,
     description: 'The episode is unmarked (idempotent — unmarking an already-unwatched episode is a no-op).',
@@ -281,7 +311,13 @@ export class TrackingController {
   @HttpCode(HttpStatus.OK)
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
-  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true })
+  @SkipThrottle({
+    default: true,
+    'catalog-search': true,
+    'catalog-detail': true,
+    'favorites-mutation': true,
+    'lists-mutation': true,
+  })
   @ApiOkResponse({
     type: BulkMarkWatchedResponseDto,
     description: 'Count of previously-unwatched episodes newly marked (0 for a movie or an already-watched season).',
@@ -312,7 +348,13 @@ export class TrackingController {
   @HttpCode(HttpStatus.OK)
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
-  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true })
+  @SkipThrottle({
+    default: true,
+    'catalog-search': true,
+    'catalog-detail': true,
+    'favorites-mutation': true,
+    'lists-mutation': true,
+  })
   @ApiOkResponse({
     type: BulkMarkWatchedResponseDto,
     description: 'Count of previously-unwatched episodes newly marked, up to and including the target episode.',

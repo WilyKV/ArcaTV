@@ -41,7 +41,13 @@ export class FavoritesController {
   @Post()
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'favorites-mutation': { limit: 120, ttl: 60_000 } })
-  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true, 'tracking-mutation': true })
+  @SkipThrottle({
+    default: true,
+    'catalog-search': true,
+    'catalog-detail': true,
+    'tracking-mutation': true,
+    'lists-mutation': true,
+  })
   @ApiResponse({ status: 201, type: FavoriteResponseDto, description: 'A new favorite was created.' })
   @ApiResponse({
     status: 200,
@@ -100,7 +106,13 @@ export class FavoritesController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'favorites-mutation': { limit: 120, ttl: 60_000 } })
-  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true, 'tracking-mutation': true })
+  @SkipThrottle({
+    default: true,
+    'catalog-search': true,
+    'catalog-detail': true,
+    'tracking-mutation': true,
+    'lists-mutation': true,
+  })
   @ApiResponse({ status: 204, description: 'The favorite was removed.' })
   @ApiResponse({
     status: 404,
