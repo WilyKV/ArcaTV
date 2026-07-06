@@ -28,8 +28,6 @@ import { MarkSeasonWatchedUseCase } from '../application/use-cases/mark-season-w
 import { MarkUpToEpisodeUseCase } from '../application/use-cases/mark-up-to-episode.use-case.js';
 import { UnmarkEpisodeWatchedUseCase } from '../application/use-cases/unmark-episode-watched.use-case.js';
 import { UpdateTrackedItemStatusUseCase } from '../application/use-cases/update-tracked-item-status.use-case.js';
-import type { TrackedItemRecord } from '../application/tracked-item.js';
-import { PrismaTrackingRepository } from '../infrastructure/prisma-tracking.repository.js';
 import { toDateOnlyString } from './date.util.js';
 import { AddTrackedItemDto } from './dto/add-tracked-item.dto.js';
 import { EpisodeIdParamDto } from './dto/episode-id-param.dto.js';
@@ -49,6 +47,13 @@ import { TrackingErrorFilter } from './tracking-error.filter.js';
  * `JwtAuthGuard`'s bearer token, and `userId` is read exclusively from
  * `@CurrentUser()` (the JWT `sub` claim), never the body/query/path — see
  * apps/api/test/tracking-isolation.e2e-spec.ts.
+ *
+ * review M1 (layering): this controller depends ONLY on use-cases, never on
+ * `PrismaTrackingRepository` (an infrastructure class) directly — same rule
+ * `CatalogController` already follows. The `updateTrackedItemStatus` route
+ * used to be the sole exception (it injected `PrismaTrackingRepository`
+ * itself to resolve the response's `tmdbId`); that resolution now lives
+ * behind `UpdateTrackedItemStatusUseCase.executeDetailed()`.
  */
 @ApiTags('tracking')
 @Controller('tracking')
@@ -65,12 +70,6 @@ export class TrackingController {
     private readonly markSeasonWatchedUseCase: MarkSeasonWatchedUseCase,
     private readonly markUpToEpisodeUseCase: MarkUpToEpisodeUseCase,
     private readonly listLibraryUseCase: ListLibraryUseCase,
-    // Sole auxiliary use of the repository directly from the controller: a
-    // tracked item's own record never carries the tmdbId a
-    // `TrackedItemResponse` requires on the wire (only the create route has
-    // it on hand, straight from the request body) — see
-    // `PrismaTrackingRepository.findTrackedItemTmdbId`'s doc comment.
-    private readonly trackedItemMediaReader: PrismaTrackingRepository,
   ) {}
 
   @Post('items')
@@ -108,12 +107,19 @@ export class TrackingController {
     @Param() params: TrackedItemIdParamDto,
     @Body() body: UpdateTrackedItemStatusDto,
   ): Promise<TrackedItemResponse> {
-    const record = await this.updateTrackedItemStatusUseCase.execute({
+    const { record, tmdbId } = await this.updateTrackedItemStatusUseCase.executeDetailed({
       userId,
       trackedItemId: params.trackedItemId,
       status: body.status,
     });
-    return this.toTrackedItemResponse(record);
+    return trackedItemResponseSchema.parse({
+      id: record.id,
+      mediaType: record.showId !== null ? 'show' : 'movie',
+      tmdbId,
+      status: record.status,
+      createdAt: record.createdAt.toISOString(),
+      updatedAt: record.updatedAt.toISOString(),
+    });
   }
 
   @Delete('items/:trackedItemId')
@@ -241,18 +247,6 @@ export class TrackingController {
         progress: item.progress,
         updatedAt: item.updatedAt.toISOString(),
       })),
-    });
-  }
-
-  private async toTrackedItemResponse(record: TrackedItemRecord): Promise<TrackedItemResponse> {
-    const tmdbId = await this.trackedItemMediaReader.findTrackedItemTmdbId(record);
-    return trackedItemResponseSchema.parse({
-      id: record.id,
-      mediaType: record.showId !== null ? 'show' : 'movie',
-      tmdbId,
-      status: record.status,
-      createdAt: record.createdAt.toISOString(),
-      updatedAt: record.updatedAt.toISOString(),
     });
   }
 }

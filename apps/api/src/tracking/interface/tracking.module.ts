@@ -77,6 +77,7 @@ function trackedItemReader(repository: PrismaTrackingRepository): { findById: (i
             ...trackedItemReader(repository),
             updateStatus: (trackedItemId, status) => repository.updateTrackedItemStatus(trackedItemId, status),
           },
+          tmdbIdReader: { findTmdbId: (record) => repository.findTrackedItemTmdbId(record) },
         }),
     },
     {
