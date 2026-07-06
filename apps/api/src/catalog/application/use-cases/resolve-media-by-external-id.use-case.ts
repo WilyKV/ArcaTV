@@ -83,6 +83,24 @@ export class ResolveMediaByExternalIdUseCase {
     }
   }
 
+  /**
+   * The `AmbiguousMatchError` branch is unreachable via the concrete
+   * `TmdbHttpClient.findByExternalId` implementation wired in production
+   * today: TMDB's `/find/{external_id}` returns arrays of hits, but the
+   * client always takes the first `tv_results`/`movie_results` entry and
+   * never throws `AmbiguousMatchError` (see tmdb-http-client.ts's
+   * `findByExternalId`) — external-id lookups are effectively 1:1 keyed, so
+   * genuine ambiguity is not something *that* adapter can currently produce.
+   * It is kept here (and covered by
+   * resolve-media-by-external-id.use-case.spec.ts's "provider finds several
+   * plausible candidates" test) because `ResolveByExternalIdTmdbProviderPort`
+   * is a generic port contract, not a promise specific to one implementation:
+   * a future provider adapter (a different external-id source, or a
+   * TmdbHttpClient revision that surfaces multiple `/find` hits instead of
+   * silently picking the first) may legitimately throw it, and this handling
+   * must already be correct when that day comes. Not removed, and not
+   * exercised by dead-code analysis alone — see the test referenced above.
+   */
   private toProviderFailureResult(error: unknown): MatchResult {
     if (error instanceof MediaNotFoundError) {
       return { status: 'not_found' };
