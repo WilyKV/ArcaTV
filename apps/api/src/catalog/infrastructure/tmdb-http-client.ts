@@ -30,6 +30,18 @@ export interface TmdbHttpClientConfig {
   maxRetries?: number;
   requestTimeoutMs?: number;
   concurrencyLimit?: number;
+  /**
+   * Upper bound on TMDB requests in flight AT ONCE across this client
+   * instance, counting every outbound HTTP attempt (search, movie/show
+   * details, season details, find-by-external-id, and every retry of any of
+   * those) — not just the season-detail fan-out `concurrencyLimit` already
+   * bounds. TmdbHttpClient is wired as a NestJS singleton (see
+   * CatalogModule), so this is effectively a process-wide cap: it protects
+   * TMDB (and this process' own socket/memory budget) from an unbounded
+   * burst, e.g. a future bulk M1 import resolving many external ids in
+   * parallel.
+   */
+  maxInFlightRequests?: number;
 }
 
 export type CatalogMediaType = 'SHOW' | 'MOVIE';
@@ -161,7 +173,41 @@ interface TmdbFindResponse {
 const DEFAULT_MAX_RETRIES = 3;
 const DEFAULT_REQUEST_TIMEOUT_MS = 8000;
 const DEFAULT_CONCURRENCY_LIMIT = 4;
+const DEFAULT_MAX_IN_FLIGHT_REQUESTS = 10;
 const BASE_BACKOFF_DELAY_MS = 500;
+
+/**
+ * Small in-house counting semaphore: bounds how many callers may hold the
+ * semaphore at once, queueing any caller beyond `limit` (FIFO) until a slot
+ * is released. No external library — this is the whole implementation.
+ */
+class Semaphore {
+  private available: number;
+  private readonly waiters: Array<() => void> = [];
+
+  constructor(limit: number) {
+    this.available = limit;
+  }
+
+  async acquire(): Promise<void> {
+    if (this.available > 0) {
+      this.available -= 1;
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      this.waiters.push(resolve);
+    });
+  }
+
+  release(): void {
+    const nextWaiter = this.waiters.shift();
+    if (nextWaiter !== undefined) {
+      nextWaiter();
+      return;
+    }
+    this.available += 1;
+  }
+}
 
 function isAbortError(error: unknown): boolean {
   // DOMException (thrown by AbortSignal-aware fetch implementations on abort)
@@ -213,6 +259,7 @@ export class TmdbHttpClient {
   private readonly maxRetries: number;
   private readonly requestTimeoutMs: number;
   private readonly concurrencyLimit: number;
+  private readonly outboundSemaphore: Semaphore;
 
   constructor(config: TmdbHttpClientConfig) {
     this.apiBaseUrl = config.apiBaseUrl.replace(/\/+$/u, '');
@@ -222,6 +269,7 @@ export class TmdbHttpClient {
     this.maxRetries = config.maxRetries ?? DEFAULT_MAX_RETRIES;
     this.requestTimeoutMs = config.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
     this.concurrencyLimit = config.concurrencyLimit ?? DEFAULT_CONCURRENCY_LIMIT;
+    this.outboundSemaphore = new Semaphore(config.maxInFlightRequests ?? DEFAULT_MAX_IN_FLIGHT_REQUESTS);
   }
 
   async searchByTitle(query: {
@@ -393,7 +441,7 @@ export class TmdbHttpClient {
   private async requestJson(url: string): Promise<unknown> {
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
       const isLastAttempt = attempt === this.maxRetries;
-      const outcome = await this.attemptFetch(url);
+      const outcome = await this.attemptFetchWithinGlobalLimit(url);
 
       if (outcome.kind === 'timeout' || outcome.kind === 'network-error') {
         if (isLastAttempt) {
@@ -419,6 +467,28 @@ export class TmdbHttpClient {
     }
     // Unreachable: the loop above always either returns or throws.
     throw new TmdbUnavailableError(true);
+  }
+
+  /**
+   * Acquires this instance's global outbound semaphore before delegating to
+   * `attemptFetch`, and always releases it afterwards — bounding how many
+   * TMDB requests (across every method and every retry) may be in flight at
+   * once, on top of (not instead of) the season-detail-specific
+   * `concurrencyLimit`.
+   */
+  private async attemptFetchWithinGlobalLimit(
+    url: string,
+  ): Promise<
+    | { kind: 'timeout' }
+    | { kind: 'network-error' }
+    | { kind: 'response'; status: number; ok: boolean; headers: TmdbFetchResponse['headers']; json(): Promise<unknown> }
+  > {
+    await this.outboundSemaphore.acquire();
+    try {
+      return await this.attemptFetch(url);
+    } finally {
+      this.outboundSemaphore.release();
+    }
   }
 
   private async attemptFetch(
