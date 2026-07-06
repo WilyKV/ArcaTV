@@ -1,0 +1,203 @@
+import { z } from 'zod';
+
+import { tmdbIdSchema } from './catalog.contract.js';
+
+/**
+ * Contracts for the `lists` module: named, ORDERED per-user collections of
+ * shows/movies (contrast with `favorites.contract.ts`'s simple, unordered
+ * set). Kept in packages/shared so apps/web and apps/api agree on exactly the
+ * same wire shapes for every `/api/v1/lists/*` endpoint.
+ *
+ * Decisions baked into these schemas (do not relax without revisiting the
+ * lists feature's design — see the RED-phase test suite under
+ * apps/api/src/lists/** and apps/api/test/lists-*.e2e-spec.ts for the full
+ * rationale of each):
+ *
+ *  - Strict user isolation: NONE of these schemas ever carry a `userId`
+ *    field — see favorites.contract.ts's identical decision.
+ *  - `isPublic`/public sharing is explicitly OUT OF SCOPE (deferred to v2):
+ *    there is no `isPublic` field anywhere in this contract (the DB column
+ *    exists per prisma/schema.prisma but always defaults to/stays `false` —
+ *    it is never read from OR written to by any schema below), and no public
+ *    read route exists for lists at all.
+ *  - List name uniqueness is CASE-INSENSITIVE per user (NOTE FOR THE
+ *    GREEN-PHASE DEVELOPER: this requires a Prisma migration — see
+ *    create-list.use-case.spec.ts and lists.integration-spec.ts's doc
+ *    comments — prisma/schema.prisma's `List` model has no such constraint
+ *    yet). `createListSchema`/`renameListSchema` do not lower-case `name`
+ *    themselves; the uniqueness check and the DB constraint are what enforce
+ *    case-insensitivity, not this wire schema.
+ *  - Reordering (`reorderListItemsSchema`) is a full replacement: the client
+ *    submits the COMPLETE ordered list of item ids it wants, and the server
+ *    rewrites position 0..n-1 in a single transaction (see
+ *    apps/api/src/lists/domain/reorder-policy.spec.ts and
+ *    reorder-list-items.use-case.spec.ts) — there is no partial "move item X
+ *    to position Y" endpoint.
+ *  - `.strict()` everywhere: an unexpected extra field is rejected with 400
+ *    rather than silently ignored — same convention as favorites.contract.ts.
+ */
+
+// ---------------------------------------------------------------------------
+// Wire-level media type discriminator for lists' HTTP boundary. Deliberately
+// lower-case (`show`/`movie`) — see favoriteMediaTypeSchema's doc comment.
+// ---------------------------------------------------------------------------
+
+export const listItemMediaTypeSchema = z.enum(['show', 'movie']);
+
+export type ListItemMediaType = z.infer<typeof listItemMediaTypeSchema>;
+
+// ---------------------------------------------------------------------------
+// POST /api/v1/lists — create a new named list.
+// PATCH /api/v1/lists/:listId — rename/redescribe an existing list.
+// ---------------------------------------------------------------------------
+
+export const MAX_LIST_NAME_LENGTH = 100;
+export const MAX_LIST_DESCRIPTION_LENGTH = 1000;
+
+export const createListSchema = z
+  .object({
+    name: z.string().trim().min(1).max(MAX_LIST_NAME_LENGTH),
+    description: z.string().trim().max(MAX_LIST_DESCRIPTION_LENGTH).optional(),
+  })
+  .strict();
+
+export type CreateList = z.infer<typeof createListSchema>;
+
+/**
+ * Same shape as `createListSchema` (a rename can also update the
+ * description) — kept as a DISTINCT exported schema rather than a reused
+ * alias so each endpoint's contract can evolve independently (mirrors
+ * tracking.contract.ts keeping `addTrackedItemSchema` and
+ * `updateTrackedItemStatusSchema` distinct even where shapes currently
+ * overlap).
+ */
+export const renameListSchema = z
+  .object({
+    name: z.string().trim().min(1).max(MAX_LIST_NAME_LENGTH),
+    description: z.string().trim().max(MAX_LIST_DESCRIPTION_LENGTH).optional(),
+  })
+  .strict();
+
+export type RenameList = z.infer<typeof renameListSchema>;
+
+export const listIdParamSchema = z
+  .object({
+    listId: z.string().uuid(),
+  })
+  .strict();
+
+export type ListIdParam = z.infer<typeof listIdParamSchema>;
+
+/**
+ * Summary shape for `GET /api/v1/lists` (one row per list) and the envelope
+ * of `POST`/`PATCH /api/v1/lists(/:listId)`. `itemCount` is a plain count
+ * (no N+1 — see prisma-lists.repository.spec.ts), NOT the items array itself;
+ * fetching a list's actual items is `GET /api/v1/lists/:listId`'s job
+ * (`listDetailResponseSchema` below).
+ */
+export const listResponseSchema = z
+  .object({
+    id: z.string().uuid(),
+    name: z.string().min(1),
+    description: z.string().nullable(),
+    itemCount: z.number().int().nonnegative(),
+    createdAt: z.string().datetime(),
+    updatedAt: z.string().datetime(),
+  })
+  .strict();
+
+export type ListResponse = z.infer<typeof listResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/lists — the caller's lists.
+// ---------------------------------------------------------------------------
+
+export const listListsResponseSchema = z
+  .object({
+    items: z.array(listResponseSchema),
+  })
+  .strict();
+
+export type ListListsResponse = z.infer<typeof listListsResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// POST   /api/v1/lists/:listId/items       — add an item to a list.
+// DELETE /api/v1/lists/:listId/items/:itemId
+// ---------------------------------------------------------------------------
+
+export const listItemIdParamSchema = z
+  .object({
+    listId: z.string().uuid(),
+    itemId: z.string().uuid(),
+  })
+  .strict();
+
+export type ListItemIdParam = z.infer<typeof listItemIdParamSchema>;
+
+export const addListItemSchema = z
+  .object({
+    tmdbId: tmdbIdSchema,
+    mediaType: listItemMediaTypeSchema,
+  })
+  .strict();
+
+export type AddListItem = z.infer<typeof addListItemSchema>;
+
+/**
+ * Enriched with the catalog's own title/posterPath, same rationale as
+ * favorites.contract.ts's `favoriteResponseSchema` — no "CatalogSummary" type
+ * exists in this codebase, enrichment is a direct Prisma `include`.
+ */
+export const listItemResponseSchema = z
+  .object({
+    id: z.string().uuid(),
+    mediaType: listItemMediaTypeSchema,
+    tmdbId: tmdbIdSchema,
+    title: z.string().min(1),
+    posterPath: z.string().min(1).nullable(),
+    position: z.number().int().nonnegative(),
+    addedAt: z.string().datetime(),
+  })
+  .strict();
+
+export type ListItemResponse = z.infer<typeof listItemResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/lists/:listId — a single list with its items, sorted by
+// `position` ascending (0..n-1). Read-only: unlike `AddListItemUseCase` /
+// `AddFavoriteUseCase`, fetching a list's detail never triggers a catalog
+// get-or-sync — it enriches strictly from whatever is ALREADY cached locally
+// (see get-list.use-case.spec.ts's doc comment).
+// ---------------------------------------------------------------------------
+
+export const listDetailResponseSchema = z
+  .object({
+    id: z.string().uuid(),
+    name: z.string().min(1),
+    description: z.string().nullable(),
+    createdAt: z.string().datetime(),
+    updatedAt: z.string().datetime(),
+    items: z.array(listItemResponseSchema),
+  })
+  .strict();
+
+export type ListDetailResponse = z.infer<typeof listDetailResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// POST /api/v1/lists/:listId/reorder — full replacement of item ordering.
+// ---------------------------------------------------------------------------
+
+/**
+ * Upper bound mirroring tracking.contract.ts's `MAX_LIBRARY_PAGE_SIZE`
+ * rationale: an unbounded array lets a client force an arbitrarily large
+ * single request/transaction. 500 is generous relative to any real list.
+ */
+export const MAX_REORDER_ITEM_IDS = 500;
+
+export const reorderListItemsSchema = z
+  .object({
+    orderedItemIds: z.array(z.string().uuid()).min(1).max(MAX_REORDER_ITEM_IDS),
+  })
+  .strict();
+
+export type ReorderListItems = z.infer<typeof reorderListItemsSchema>;
