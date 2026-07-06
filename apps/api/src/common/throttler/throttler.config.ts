@@ -39,4 +39,5 @@ export const THROTTLER_CONFIG: ThrottlerModuleOptions = [
   { name: 'catalog-search', ttl: 60_000, limit: 30 },
   { name: 'catalog-detail', ttl: 60_000, limit: 60 },
   { name: 'tracking-mutation', ttl: 60_000, limit: 120 },
+  { name: 'favorites-mutation', ttl: 60_000, limit: 120 },
 ];
