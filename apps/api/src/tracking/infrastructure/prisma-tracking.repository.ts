@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotImplementedException } from '@nestjs/common';
 import { Prisma, PrismaClient, type TrackStatus as PrismaTrackStatus } from '@prisma/client';
 
 import { TrackedItemInvariantViolationError } from '../domain/errors.js';
@@ -135,13 +135,29 @@ export class PrismaTrackingRepository {
   }
 
   /**
-   * Exposed for completeness (e.g. a future explicit "wipe my history"
-   * feature) — never called by `DeleteTrackedItemUseCase`. `EpisodeWatch`
-   * has no FK to `TrackedItem` at the schema level, so there is nothing to
-   * scope this by beyond the id itself; kept as an explicit no-op today.
+   * review point 5: wired into `EpisodeWatchAdminPort` (tracking.module.ts)
+   * for a possible future explicit "wipe my history" feature, but
+   * `DeleteTrackedItemUseCase` never calls it — `EpisodeWatch` has no FK to
+   * `TrackedItem` at the schema level, so this stays structurally
+   * unreachable from any route today. Left in place rather than removed:
+   * `delete-tracked-item.use-case.spec.ts` locks in the CRITICAL
+   * data-retention rule ("should NEVER delete EpisodeWatch history —
+   * episodeWatchAdmin.deleteAllForTrackedItem must not be called") BY
+   * asserting against this exact port, so deleting the port would mean
+   * deleting or rewriting that regression guard — out of scope for a
+   * behavior-preserving refactor. Changed from a silent no-op to an
+   * explicit NotImplementedException instead: since nothing calls this
+   * today, this is a pure implementation-detail change (no observable
+   * behavior differs for any current caller), but it means that if a future
+   * change ever DOES wire this up, it fails loudly instead of silently
+   * doing nothing.
    */
   async deleteAllEpisodeWatchesForTrackedItem(_trackedItemId: string): Promise<void> {
-    return Promise.resolve();
+    return Promise.reject(
+      new NotImplementedException(
+        'Deleting episode watch history for a tracked item is not implemented — EpisodeWatch rows are retained by design.',
+      ),
+    );
   }
 
   async findEpisodeById(episodeId: string): Promise<{ id: string } | null> {
