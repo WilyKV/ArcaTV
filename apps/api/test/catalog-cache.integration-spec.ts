@@ -204,4 +204,114 @@ describe('catalog cache repository (integration)', () => {
       await expect(repository.findMovieByImdbId('tt9999999')).resolves.toBeNull();
     });
   });
+
+  /**
+   * ==========================================================================
+   * NOTE FOR THE GREEN-PHASE DEVELOPER — CATALOG PREREQUISITE FOR `ratings`
+   * ==========================================================================
+   * `findSeasonByShowTmdbAndNumber` / `findEpisodeByShowTmdbSeasonEpisode` do
+   * not exist on `PrismaCatalogCacheRepository` yet — this whole describe
+   * block is RED until both are added (see
+   * apps/api/src/catalog/infrastructure/prisma-catalog-cache.repository.spec.ts's
+   * doc comment for the exact suggested implementation, and remember to also
+   * add both signatures to `CatalogAggregateReaderPort`
+   * (apps/api/src/catalog/application/ports/catalog-aggregate-reader.port.ts)).
+   *
+   * This describe block is the REAL-Postgres companion to that unit spec:
+   * it seeds a Show/Season/Episode tree via the repository's own
+   * `upsertShow`/`upsertSeason`/`upsertEpisode` (the same write path
+   * `GetOrSyncShowUseCase` drives), exactly as the `ratings` module will find
+   * it after a get-or-sync — then resolves it back down by
+   * `(showTmdbId, seasonNumber[, episodeNumber])`, proving the nested
+   * `show.tmdbId` / `season.show.tmdbId` FK join actually works against real
+   * relations, not just that the right arguments reached a mock.
+   * ==========================================================================
+   */
+  describe('season/episode resolution by (showTmdbId, number[, number]) — ratings prerequisite', () => {
+    it('resolves a season by (showTmdbId, seasonNumber) to its internal id', async () => {
+      const show = await repository.upsertShow({ tmdbId: 8000, title: 'Ratings Prereq Show' });
+      const season = await repository.upsertSeason({ showId: show.id, seasonNumber: 1, title: 'Season One' });
+
+      const result = await repository.findSeasonByShowTmdbAndNumber(8000, 1);
+
+      expect(result).toEqual({ id: season.id });
+    });
+
+    it('resolves season 0 (specials) correctly', async () => {
+      const show = await repository.upsertShow({ tmdbId: 8001, title: 'Ratings Prereq Show With Specials' });
+      const specials = await repository.upsertSeason({ showId: show.id, seasonNumber: 0, title: 'Specials' });
+
+      const result = await repository.findSeasonByShowTmdbAndNumber(8001, 0);
+
+      expect(result).toEqual({ id: specials.id });
+    });
+
+    it('returns null when the show tmdbId does not exist at all', async () => {
+      await expect(repository.findSeasonByShowTmdbAndNumber(999999801, 1)).resolves.toBeNull();
+    });
+
+    it('returns null when the show exists but that season number does not', async () => {
+      const show = await repository.upsertShow({ tmdbId: 8002, title: 'Single Season Show' });
+      await repository.upsertSeason({ showId: show.id, seasonNumber: 1 });
+
+      await expect(repository.findSeasonByShowTmdbAndNumber(8002, 2)).resolves.toBeNull();
+    });
+
+    it('never cross-resolves a season number belonging to a DIFFERENT show sharing the same season number', async () => {
+      const showA = await repository.upsertShow({ tmdbId: 8003, title: 'Show A' });
+      const showB = await repository.upsertShow({ tmdbId: 8004, title: 'Show B' });
+      const seasonA = await repository.upsertSeason({ showId: showA.id, seasonNumber: 1, title: 'A S1' });
+      await repository.upsertSeason({ showId: showB.id, seasonNumber: 1, title: 'B S1' });
+
+      const result = await repository.findSeasonByShowTmdbAndNumber(8003, 1);
+
+      expect(result).toEqual({ id: seasonA.id });
+    });
+
+    it('resolves an episode by (showTmdbId, seasonNumber, episodeNumber) to its internal id', async () => {
+      const show = await repository.upsertShow({ tmdbId: 8005, title: 'Ratings Prereq Show 2' });
+      const season = await repository.upsertSeason({ showId: show.id, seasonNumber: 1 });
+      const episode = await repository.upsertEpisode({ seasonId: season.id, episodeNumber: 1, title: 'Pilot' });
+
+      const result = await repository.findEpisodeByShowTmdbSeasonEpisode(8005, 1, 1);
+
+      expect(result).toEqual({ id: episode.id });
+    });
+
+    it('returns null when the show tmdbId does not exist at all', async () => {
+      await expect(repository.findEpisodeByShowTmdbSeasonEpisode(999999802, 1, 1)).resolves.toBeNull();
+    });
+
+    it('returns null when the show + season resolve but that episode number does not', async () => {
+      const show = await repository.upsertShow({ tmdbId: 8006, title: 'Short Season Show' });
+      const season = await repository.upsertSeason({ showId: show.id, seasonNumber: 1 });
+      await repository.upsertEpisode({ seasonId: season.id, episodeNumber: 1 });
+
+      await expect(repository.findEpisodeByShowTmdbSeasonEpisode(8006, 1, 2)).resolves.toBeNull();
+    });
+
+    it('returns null when the show resolves but the season number itself does not exist', async () => {
+      const show = await repository.upsertShow({ tmdbId: 8007, title: 'One Season Show' });
+      const season = await repository.upsertSeason({ showId: show.id, seasonNumber: 1 });
+      await repository.upsertEpisode({ seasonId: season.id, episodeNumber: 1 });
+
+      await expect(repository.findEpisodeByShowTmdbSeasonEpisode(8007, 2, 1)).resolves.toBeNull();
+    });
+
+    it('never cross-resolves an episode number belonging to a DIFFERENT season of the same show', async () => {
+      const show = await repository.upsertShow({ tmdbId: 8008, title: 'Multi Season Show' });
+      const season1 = await repository.upsertSeason({ showId: show.id, seasonNumber: 1 });
+      const season2 = await repository.upsertSeason({ showId: show.id, seasonNumber: 2 });
+      await repository.upsertEpisode({ seasonId: season1.id, episodeNumber: 1, title: 'S1E1' });
+      const season2Episode1 = await repository.upsertEpisode({
+        seasonId: season2.id,
+        episodeNumber: 1,
+        title: 'S2E1',
+      });
+
+      const result = await repository.findEpisodeByShowTmdbSeasonEpisode(8008, 2, 1);
+
+      expect(result).toEqual({ id: season2Episode1.id });
+    });
+  });
 });
