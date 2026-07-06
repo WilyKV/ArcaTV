@@ -90,8 +90,15 @@ export class PrismaFavoritesRepository {
     };
   }
 
-  async findById(favoriteId: string): Promise<FavoriteRecord | null> {
-    return this.prisma.favorite.findUnique({ where: { id: favoriteId } });
+  /**
+   * ADR-0009 layer-3 defense in depth: scoped by `userId` directly in the
+   * `where` clause so a cross-user lookup returns `null` at the query level
+   * already — `assertOwnedFavorite` (layer 4) still runs downstream as a
+   * redundant-by-design second check, so "not found" and "not yours" keep
+   * mapping to the exact same 404.
+   */
+  async findById(favoriteId: string, userId: string): Promise<FavoriteRecord | null> {
+    return this.prisma.favorite.findUnique({ where: { id: favoriteId, userId } });
   }
 
   async delete(favoriteId: string): Promise<void> {

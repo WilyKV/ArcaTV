@@ -16,7 +16,7 @@ import type { FavoriteRecord } from '../favorite.js';
  */
 
 export interface RemoveFavoriteRepositoryPort {
-  findById(favoriteId: string): Promise<FavoriteRecord | null>;
+  findById(favoriteId: string, userId: string): Promise<FavoriteRecord | null>;
   delete(favoriteId: string): Promise<void>;
 }
 
@@ -33,7 +33,7 @@ export class RemoveFavoriteUseCase {
   constructor(private readonly deps: RemoveFavoriteUseCaseDeps) {}
 
   async execute(input: RemoveFavoriteInput): Promise<void> {
-    const record = await this.deps.favoriteRepository.findById(input.favoriteId);
+    const record = await this.deps.favoriteRepository.findById(input.favoriteId, input.userId);
     assertOwnedFavorite(record, input.userId);
     await this.deps.favoriteRepository.delete(input.favoriteId);
   }

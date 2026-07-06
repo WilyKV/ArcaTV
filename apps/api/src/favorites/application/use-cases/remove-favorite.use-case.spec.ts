@@ -18,7 +18,7 @@ import { RemoveFavoriteUseCase } from './remove-favorite.use-case.js';
  *   }
  *
  *   interface RemoveFavoriteRepositoryPort {
- *     findById(favoriteId: string): Promise<FavoriteRecord | null>;
+ *     findById(favoriteId: string, userId: string): Promise<FavoriteRecord | null>;
  *     delete(favoriteId: string): Promise<void>;
  *   }
  *
@@ -68,7 +68,9 @@ function buildRecord(overrides: Partial<FavoriteRecord> = {}): FavoriteRecord {
 
 function createDeps() {
   const favoriteRepository = {
-    findById: jest.fn((_favoriteId: string): Promise<FavoriteRecord | null> => Promise.resolve(buildRecord())),
+    findById: jest.fn(
+      (_favoriteId: string, _userId: string): Promise<FavoriteRecord | null> => Promise.resolve(buildRecord()),
+    ),
     delete: jest.fn((_favoriteId: string): Promise<void> => Promise.resolve(undefined)),
   };
 

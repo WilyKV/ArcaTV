@@ -165,7 +165,7 @@ describe('PrismaFavoritesRepository (integration)', () => {
 
       await repository.delete(created.record.id);
 
-      await expect(repository.findById(created.record.id)).resolves.toBeNull();
+      await expect(repository.findById(created.record.id, user.id)).resolves.toBeNull();
     });
   });
 

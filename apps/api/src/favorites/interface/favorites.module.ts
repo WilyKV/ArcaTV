@@ -49,7 +49,7 @@ import { FavoritesController } from './favorites.controller.js';
       useFactory: (repository: PrismaFavoritesRepository): RemoveFavoriteUseCase =>
         new RemoveFavoriteUseCase({
           favoriteRepository: {
-            findById: (favoriteId) => repository.findById(favoriteId),
+            findById: (favoriteId, userId) => repository.findById(favoriteId, userId),
             delete: (favoriteId) => repository.delete(favoriteId),
           },
         }),
