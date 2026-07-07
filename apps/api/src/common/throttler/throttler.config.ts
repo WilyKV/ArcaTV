@@ -41,4 +41,5 @@ export const THROTTLER_CONFIG: ThrottlerModuleOptions = [
   { name: 'tracking-mutation', ttl: 60_000, limit: 120 },
   { name: 'favorites-mutation', ttl: 60_000, limit: 120 },
   { name: 'lists-mutation', ttl: 60_000, limit: 120 },
+  { name: 'ratings-mutation', ttl: 60_000, limit: 120 },
 ];

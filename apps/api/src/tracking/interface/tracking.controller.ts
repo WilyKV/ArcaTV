@@ -88,6 +88,7 @@ export class TrackingController {
     'catalog-detail': true,
     'favorites-mutation': true,
     'lists-mutation': true,
+    'ratings-mutation': true,
   })
   @ApiResponse({ status: 201, type: TrackedItemResponseDto, description: 'A new tracked item was created.' })
   @ApiResponse({
@@ -141,6 +142,7 @@ export class TrackingController {
     'catalog-detail': true,
     'favorites-mutation': true,
     'lists-mutation': true,
+    'ratings-mutation': true,
   })
   @ApiOkResponse({ type: TrackedItemResponseDto, description: 'The tracked item now has the requested status.' })
   @ApiResponse({
@@ -183,6 +185,7 @@ export class TrackingController {
     'catalog-detail': true,
     'favorites-mutation': true,
     'lists-mutation': true,
+    'ratings-mutation': true,
   })
   @ApiResponse({ status: 204, description: 'The tracked item was deleted. Episode watch history is never erased.' })
   @ApiResponse({
@@ -252,6 +255,7 @@ export class TrackingController {
     'catalog-detail': true,
     'favorites-mutation': true,
     'lists-mutation': true,
+    'ratings-mutation': true,
   })
   @ApiOkResponse({
     type: EpisodeWatchResponseDto,
@@ -293,6 +297,7 @@ export class TrackingController {
     'catalog-detail': true,
     'favorites-mutation': true,
     'lists-mutation': true,
+    'ratings-mutation': true,
   })
   @ApiResponse({
     status: 204,
@@ -317,6 +322,7 @@ export class TrackingController {
     'catalog-detail': true,
     'favorites-mutation': true,
     'lists-mutation': true,
+    'ratings-mutation': true,
   })
   @ApiOkResponse({
     type: BulkMarkWatchedResponseDto,
@@ -354,6 +360,7 @@ export class TrackingController {
     'catalog-detail': true,
     'favorites-mutation': true,
     'lists-mutation': true,
+    'ratings-mutation': true,
   })
   @ApiOkResponse({
     type: BulkMarkWatchedResponseDto,
