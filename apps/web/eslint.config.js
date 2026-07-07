@@ -18,6 +18,13 @@ export default [
       ...reactHooks.configs.recommended.rules,
       ...jsxA11y.configs.recommended.rules,
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
+      // TanStack Router's documented navigation pattern is `throw redirect(...)` from
+      // `beforeLoad`/`loader` — `redirect()` returns a `Response`-based `Redirect`
+      // object, not an `Error`, so it needs an explicit allow-list entry here.
+      '@typescript-eslint/only-throw-error': [
+        'error',
+        { allow: [{ from: 'package', package: '@tanstack/router-core', name: 'Redirect' }] },
+      ],
     },
   },
 ];

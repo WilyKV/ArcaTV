@@ -1,6 +1,7 @@
 {
   "app": {
-    "name": "Bingelog"
+    "name": "Bingelog",
+    "loading": "Loading the application…"
   },
   "home": {
     "title": "Welcome to Bingelog",
@@ -11,5 +12,14 @@
     "loading": "Checking API connection…",
     "ok": "API is healthy",
     "error": "API unavailable"
+  },
+  "library": {
+    "title": "Library"
+  },
+  "login": {
+    "title": "Login"
+  },
+  "register": {
+    "title": "Register"
   }
 }
