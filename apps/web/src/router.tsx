@@ -2,6 +2,9 @@ import { Outlet, createRootRouteWithContext, createRoute, createRouter, redirect
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { LoginPage } from './features/auth/LoginPage.js';
+import { RegisterPage } from './features/auth/RegisterPage.js';
+
 export interface RouterAuthContext {
   readonly status: 'authenticated' | 'unauthenticated';
 }
@@ -27,16 +30,6 @@ function AppShell(): JSX.Element {
 function LibraryPage(): JSX.Element {
   const { t } = useTranslation();
   return <div>{t('library.title')}</div>;
-}
-
-function LoginPage(): JSX.Element {
-  const { t } = useTranslation();
-  return <div>{t('login.title')}</div>;
-}
-
-function RegisterPage(): JSX.Element {
-  const { t } = useTranslation();
-  return <div>{t('register.title')}</div>;
 }
 
 function parseLoginSearch(search: Record<string, unknown>): LoginSearch {

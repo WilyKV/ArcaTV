@@ -21,5 +21,30 @@
   },
   "register": {
     "title": "Inscription"
+  },
+  "auth": {
+    "register": {
+      "title": "Créer un compte",
+      "displayNameLabel": "Nom affiché",
+      "emailLabel": "Adresse e-mail",
+      "passwordLabel": "Mot de passe",
+      "submit": "Créer mon compte",
+      "loginLink": "J'ai déjà un compte"
+    },
+    "login": {
+      "title": "Connexion",
+      "emailLabel": "Adresse e-mail",
+      "passwordLabel": "Mot de passe",
+      "submit": "Se connecter",
+      "registerLink": "Créer un compte"
+    }
+  },
+  "errors": {
+    "generic": "Une erreur est survenue. Réessayez.",
+    "auth": {
+      "EMAIL_ALREADY_EXISTS": "Cette adresse e-mail est déjà associée à un compte.",
+      "INVALID_CREDENTIALS": "Email ou mot de passe incorrect.",
+      "ACCOUNT_LOCKED": "Compte temporairement verrouillé, réessayez plus tard."
+    }
   }
 }

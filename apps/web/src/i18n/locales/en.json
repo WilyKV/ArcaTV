@@ -21,5 +21,30 @@
   },
   "register": {
     "title": "Register"
+  },
+  "auth": {
+    "register": {
+      "title": "Create an account",
+      "displayNameLabel": "Display name",
+      "emailLabel": "Email address",
+      "passwordLabel": "Password",
+      "submit": "Create my account",
+      "loginLink": "I already have an account"
+    },
+    "login": {
+      "title": "Login",
+      "emailLabel": "Email address",
+      "passwordLabel": "Password",
+      "submit": "Log in",
+      "registerLink": "Create an account"
+    }
+  },
+  "errors": {
+    "generic": "Something went wrong. Please try again.",
+    "auth": {
+      "EMAIL_ALREADY_EXISTS": "This email address is already linked to an account.",
+      "INVALID_CREDENTIALS": "Incorrect email or password.",
+      "ACCOUNT_LOCKED": "Account temporarily locked. Please try again later."
+    }
   }
 }
