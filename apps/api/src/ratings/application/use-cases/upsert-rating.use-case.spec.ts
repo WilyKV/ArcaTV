@@ -101,6 +101,7 @@ import { describe, expect, it, jest } from '@jest/globals';
  */
 
 import { RatingMediaNotFoundError, RatingProviderUnavailableError, RatingTargetNotFoundError } from '../../domain/errors.js';
+import type { GetMovieDetailsPort, GetOrSyncShowPort } from './upsert-rating.use-case.js';
 import { UpsertRatingUseCase } from './upsert-rating.use-case.js';
 
 interface RatingRecord {
@@ -169,10 +170,14 @@ function createDeps() {
     ),
   };
   const getOrSyncShow = {
-    execute: jest.fn((_tmdbId: number) => Promise.resolve({ status: 'synced' as const, showId: 'show-1' })),
+    execute: jest.fn<GetOrSyncShowPort['execute']>((_tmdbId: number) =>
+      Promise.resolve({ status: 'synced' as const, showId: 'show-1' }),
+    ),
   };
   const getMovieDetails = {
-    execute: jest.fn((_tmdbId: number) => Promise.resolve({ status: 'synced' as const, movieId: 'movie-1' })),
+    execute: jest.fn<GetMovieDetailsPort['execute']>((_tmdbId: number) =>
+      Promise.resolve({ status: 'synced' as const, movieId: 'movie-1' }),
+    ),
   };
   const seasonReader = {
     findByShowTmdbAndNumber: jest.fn(

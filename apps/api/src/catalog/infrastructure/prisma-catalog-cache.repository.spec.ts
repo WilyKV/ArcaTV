@@ -68,15 +68,17 @@ import { PrismaCatalogCacheRepository } from './prisma-catalog-cache.repository.
  * ============================================================================
  */
 
+type FindFirstMock = jest.Mock<() => Promise<{ id: string } | null>>;
+
 interface FakePrismaClient {
-  season: { findFirst: jest.Mock };
-  episode: { findFirst: jest.Mock };
+  season: { findFirst: FindFirstMock };
+  episode: { findFirst: FindFirstMock };
 }
 
 function createFakePrisma(): FakePrismaClient {
   return {
-    season: { findFirst: jest.fn() },
-    episode: { findFirst: jest.fn() },
+    season: { findFirst: jest.fn<() => Promise<{ id: string } | null>>() },
+    episode: { findFirst: jest.fn<() => Promise<{ id: string } | null>>() },
   };
 }
 
