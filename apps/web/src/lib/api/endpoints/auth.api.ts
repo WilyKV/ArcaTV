@@ -1,0 +1,43 @@
+import {
+  accessTokenResponseSchema,
+  meResponseSchema,
+  registerResponseSchema,
+  type AccessTokenResponse,
+  type LoginRequest,
+  type MeResponse,
+  type RegisterRequest,
+  type RegisterResponse,
+} from '@bingelog/shared';
+
+import { apiRequest, apiRequestParsed } from '../client.js';
+
+export async function register(input: RegisterRequest): Promise<RegisterResponse> {
+  return apiRequestParsed(registerResponseSchema, '/auth/register', {
+    method: 'POST',
+    auth: false,
+    body: input,
+  });
+}
+
+export async function login(input: LoginRequest): Promise<AccessTokenResponse> {
+  return apiRequestParsed(accessTokenResponseSchema, '/auth/login', {
+    method: 'POST',
+    auth: false,
+    body: input,
+  });
+}
+
+export async function refresh(): Promise<AccessTokenResponse> {
+  return apiRequestParsed(accessTokenResponseSchema, '/auth/refresh', {
+    method: 'POST',
+    auth: false,
+  });
+}
+
+export async function logout(): Promise<void> {
+  await apiRequest('/auth/logout', { method: 'POST', auth: false });
+}
+
+export async function getMe(): Promise<MeResponse> {
+  return apiRequestParsed(meResponseSchema, '/auth/me', { auth: true });
+}
