@@ -26,7 +26,12 @@ export type GetShowAggregateResult =
 
 export interface GetShowAggregateUseCaseDeps {
   getOrSyncShow: GetOrSyncShowPort;
-  aggregateReader: CatalogAggregateReaderPort;
+  // Narrowed to only the method actually used (mirrors GetOrSyncShowPort's
+  // own Pick<...> rationale above): the ratings module's addition of
+  // findSeasonByShowTmdbAndNumber/findEpisodeByShowTmdbSeasonEpisode to
+  // CatalogAggregateReaderPort must not force every unrelated consumer's
+  // test double to implement methods it never calls.
+  aggregateReader: Pick<CatalogAggregateReaderPort, 'findShowAggregateById'>;
 }
 
 export class GetShowAggregateUseCase {

@@ -325,6 +325,35 @@ export class PrismaCatalogCacheRepository implements CatalogAggregateReaderPort 
   }
 
   /**
+   * Resolves a season addressed the way ratings/tracking clients address it
+   * on the wire — `(showTmdbId, seasonNumber)` — down to the internal id
+   * `Rating.seasonId` needs. Returns `null` on ANY kind of miss (no such show
+   * at all, or the show exists but that season number doesn't); never
+   * throws — the caller (e.g. `UpsertRatingUseCase`) decides what a `null`
+   * means for its own domain.
+   */
+  async findSeasonByShowTmdbAndNumber(showTmdbId: number, seasonNumber: number): Promise<{ id: string } | null> {
+    const row = await this.prisma.season.findFirst({
+      where: { seasonNumber, show: { tmdbId: showTmdbId } },
+      select: { id: true },
+    });
+    return row === null ? null : { id: row.id };
+  }
+
+  /** Episode counterpart of `findSeasonByShowTmdbAndNumber` — see its doc comment. */
+  async findEpisodeByShowTmdbSeasonEpisode(
+    showTmdbId: number,
+    seasonNumber: number,
+    episodeNumber: number,
+  ): Promise<{ id: string } | null> {
+    const row = await this.prisma.episode.findFirst({
+      where: { episodeNumber, season: { seasonNumber, show: { tmdbId: showTmdbId } } },
+      select: { id: true },
+    });
+    return row === null ? null : { id: row.id };
+  }
+
+  /**
    * Exposed for completeness (e.g. a future admin cleanup job) — never
    * called by GetOrSyncShowUseCase itself: a season removed upstream on TMDB
    * must not cascade into deleting a local user relation.

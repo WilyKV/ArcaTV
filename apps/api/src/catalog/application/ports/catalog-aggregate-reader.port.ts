@@ -27,4 +27,10 @@ export interface ShowAggregateRecord {
 export interface CatalogAggregateReaderPort {
   findShowAggregateById(showId: string): Promise<ShowAggregateRecord | null>;
   findMovieFicheById(movieId: string): Promise<MovieFiche | null>;
+  findSeasonByShowTmdbAndNumber(showTmdbId: number, seasonNumber: number): Promise<{ id: string } | null>;
+  findEpisodeByShowTmdbSeasonEpisode(
+    showTmdbId: number,
+    seasonNumber: number,
+    episodeNumber: number,
+  ): Promise<{ id: string } | null>;
 }
