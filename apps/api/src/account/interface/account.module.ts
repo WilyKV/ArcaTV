@@ -6,6 +6,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { PrismaModule } from '../../common/prisma/prisma.module.js';
 import { THROTTLER_CONFIG } from '../../common/throttler/throttler.config.js';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
+import { GetMeUseCase } from '../application/use-cases/get-me.use-case.js';
 import { LoginUseCase } from '../application/use-cases/login.use-case.js';
 import { LogoutUseCase } from '../application/use-cases/logout.use-case.js';
 import { RefreshUseCase } from '../application/use-cases/refresh.use-case.js';
@@ -137,6 +138,12 @@ const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
         refreshTokenRepository: PrismaRefreshTokenRepository,
         refreshTokenHasher: Sha256RefreshTokenHasher,
       ): LogoutUseCase => new LogoutUseCase({ refreshTokenRepository, refreshTokenHasher }),
+    },
+    {
+      provide: GetMeUseCase,
+      inject: [PrismaUserRepository],
+      useFactory: (userRepository: PrismaUserRepository): GetMeUseCase =>
+        new GetMeUseCase({ userRepository }),
     },
   ],
 })

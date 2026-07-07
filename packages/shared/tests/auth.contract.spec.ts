@@ -6,6 +6,7 @@ import {
   loginRequestSchema,
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
+  meResponseSchema,
   passwordSchema,
   registerRequestSchema,
   registerResponseSchema,
@@ -167,6 +168,84 @@ describe('accessTokenResponseSchema', () => {
     const result = accessTokenResponseSchema.safeParse({
       ...validResponse,
       refreshToken: 'should-only-ever-live-in-an-httpOnly-cookie',
+    });
+
+    expect(result.success).toBe(false);
+  });
+});
+
+/**
+ * Response contract for GET /api/v1/auth/me (Module C, tranche T0). Same
+ * public shape as registerResponseSchema — `PublicUser`
+ * (apps/api/src/account/domain/public-user.ts): `{ id, email, displayName,
+ * createdAt }` — since both endpoints hand back exactly the account's public
+ * representation, never anything sensitive (passwordHash, failedAttempts,
+ * lockedUntil, ...). Deliberately `.strict()` for the same regression-guard
+ * reason as registerResponseSchema: a future change accidentally spreading a
+ * raw Prisma `User` row into the response fails validation instead of
+ * leaking a field silently.
+ */
+describe('meResponseSchema', () => {
+  const validResponse = {
+    id: '018f5e3a-9c3e-7c3a-9c3e-9c3e9c3e9c3e',
+    email: 'existing-user@bingelog.test',
+    displayName: 'Jane Doe',
+    createdAt: '2026-07-05T12:00:00.000Z',
+  };
+
+  it('accepts the public shape of the currently authenticated user', () => {
+    expect(meResponseSchema.safeParse(validResponse).success).toBe(true);
+  });
+
+  it('rejects a payload missing the id field', () => {
+    const { id: _id, ...rest } = validResponse;
+    expect(meResponseSchema.safeParse(rest).success).toBe(false);
+  });
+
+  it('rejects a payload missing the email field', () => {
+    const { email: _email, ...rest } = validResponse;
+    expect(meResponseSchema.safeParse(rest).success).toBe(false);
+  });
+
+  it('rejects a payload missing the displayName field', () => {
+    const { displayName: _displayName, ...rest } = validResponse;
+    expect(meResponseSchema.safeParse(rest).success).toBe(false);
+  });
+
+  it('rejects a payload missing the createdAt field', () => {
+    const { createdAt: _createdAt, ...rest } = validResponse;
+    expect(meResponseSchema.safeParse(rest).success).toBe(false);
+  });
+
+  it('rejects a non-uuid id', () => {
+    const result = meResponseSchema.safeParse({ ...validResponse, id: 'not-a-uuid' });
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects an invalid email', () => {
+    const result = meResponseSchema.safeParse({ ...validResponse, email: 'not-an-email' });
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a payload carrying an unexpected extra key (.strict())', () => {
+    const result = meResponseSchema.safeParse({ ...validResponse, role: 'admin' });
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a payload leaking a passwordHash field', () => {
+    const result = meResponseSchema.safeParse({
+      ...validResponse,
+      passwordHash: '$argon2id$v=19$m=65536,t=3,p=4$...',
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a payload leaking a failedAttempts/lockedUntil field', () => {
+    const result = meResponseSchema.safeParse({
+      ...validResponse,
+      failedAttempts: 0,
+      lockedUntil: null,
     });
 
     expect(result.success).toBe(false);

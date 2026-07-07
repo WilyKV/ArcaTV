@@ -49,6 +49,20 @@ export class PrismaUserRepository {
     };
   }
 
+  async findById(userId: string): Promise<PublicUser | null> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (user === null || user.deletedAt !== null) {
+      return null;
+    }
+
+    return {
+      id: user.id,
+      email: user.email,
+      displayName: user.displayName,
+      createdAt: user.createdAt.toISOString(),
+    };
+  }
+
   async create(input: {
     email: string;
     passwordHash: string;

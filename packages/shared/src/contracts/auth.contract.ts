@@ -97,3 +97,22 @@ export const accessTokenResponseSchema = z
   .strict();
 
 export type AccessTokenResponse = z.infer<typeof accessTokenResponseSchema>;
+
+/**
+ * Response contract for GET /api/v1/auth/me (Module C, tranche T0). Same
+ * public shape as `registerResponseSchema` — both endpoints hand back
+ * exactly the account's public representation (`PublicUser`), never
+ * anything sensitive (passwordHash, failedAttempts, lockedUntil, ...).
+ * Deliberately `.strict()` for the same regression-guard reason as
+ * `registerResponseSchema`.
+ */
+export const meResponseSchema = z
+  .object({
+    id: z.string().uuid(),
+    email: emailSchema,
+    displayName: displayNameSchema,
+    createdAt: z.string().datetime(),
+  })
+  .strict();
+
+export type MeResponse = z.infer<typeof meResponseSchema>;

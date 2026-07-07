@@ -54,3 +54,12 @@ export class RefreshTokenReusedError extends Error {
     this.name = 'RefreshTokenReusedError';
   }
 }
+
+export class UserNotFoundError extends Error {
+  readonly code = AuthErrorCode.USER_NOT_FOUND;
+
+  constructor() {
+    super('No user was found for the given identifier.');
+    this.name = 'UserNotFoundError';
+  }
+}

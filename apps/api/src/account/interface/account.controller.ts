@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Post,
@@ -13,16 +14,20 @@ import { ApiTags } from '@nestjs/swagger';
 import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import {
   accessTokenResponseSchema,
+  meResponseSchema,
   registerResponseSchema,
   type AccessTokenResponse,
+  type MeResponse,
   type RegisterResponse,
 } from '@bingelog/shared';
 import type { Request, Response } from 'express';
 
+import { GetMeUseCase } from '../application/use-cases/get-me.use-case.js';
 import { LoginUseCase } from '../application/use-cases/login.use-case.js';
 import { LogoutUseCase } from '../application/use-cases/logout.use-case.js';
 import { RefreshUseCase } from '../application/use-cases/refresh.use-case.js';
 import { RegisterUseCase } from '../application/use-cases/register.use-case.js';
+import { CurrentUser } from '../../common/auth/current-user.decorator.js';
 import { Public } from '../../common/auth/public.decorator.js';
 import { AccountErrorFilter } from './account-error.filter.js';
 import { readCookie } from './cookie.util.js';
@@ -32,20 +37,23 @@ import { RegisterRequestDto } from './dto/register.dto.js';
 const REFRESH_TOKEN_COOKIE = 'refresh_token';
 const REFRESH_TOKEN_COOKIE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
-// All four routes are public with respect to the bearer-token JwtAuthGuard:
-// register/login obviously (no account yet); refresh/logout authenticate
-// via the httpOnly `refresh_token` cookie, never a bearer access token, so
-// they must stay reachable with no Authorization header too.
+// register/login/refresh/logout are each individually public with respect to
+// the bearer-token JwtAuthGuard: register/login obviously (no account yet);
+// refresh/logout authenticate via the httpOnly `refresh_token` cookie, never
+// a bearer access token, so they must stay reachable with no Authorization
+// header too. `me` is deliberately NOT public — it must fall through to the
+// global JwtAuthGuard, which is why @Public() lives per-route rather than on
+// the class.
 @ApiTags('auth')
 @Controller('auth')
 @UseFilters(AccountErrorFilter)
-@Public()
 export class AccountController {
   constructor(
     private readonly registerUseCase: RegisterUseCase,
     private readonly loginUseCase: LoginUseCase,
     private readonly refreshUseCase: RefreshUseCase,
     private readonly logoutUseCase: LogoutUseCase,
+    private readonly getMeUseCase: GetMeUseCase,
   ) {}
 
   // InitialPrompt.md §10 rate limiting: max 15 req/60s/IP. Overrides the
@@ -53,6 +61,7 @@ export class AccountController {
   // review M4: skip the catalog throttlers so /auth/* is governed only by
   // 'default', regardless of how those unrelated budgets are configured.
   @Post('register')
+  @Public()
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @SkipThrottle({ 'catalog-search': true, 'catalog-detail': true })
@@ -64,6 +73,7 @@ export class AccountController {
   // InitialPrompt.md §10 rate limiting: max 20 req/60s/IP (the module's
   // 'default' throttler threshold). review M4: see 'register' above.
   @Post('login')
+  @Public()
   @HttpCode(HttpStatus.OK)
   @UseGuards(ThrottlerGuard)
   @SkipThrottle({ 'catalog-search': true, 'catalog-detail': true })
@@ -77,6 +87,7 @@ export class AccountController {
   }
 
   @Post('refresh')
+  @Public()
   @HttpCode(HttpStatus.OK)
   async refresh(
     @Req() request: Request,
@@ -89,6 +100,7 @@ export class AccountController {
   }
 
   @Post('logout')
+  @Public()
   @HttpCode(HttpStatus.OK)
   async logout(
     @Req() request: Request,
@@ -99,6 +111,14 @@ export class AccountController {
       await this.logoutUseCase.execute({ refreshToken });
     }
     response.clearCookie(REFRESH_TOKEN_COOKIE, { path: '/' });
+  }
+
+  // No @Public() here, deliberately: this route must be gated by the global
+  // JwtAuthGuard so only a valid bearer access token can resolve @CurrentUser().
+  @Get('me')
+  async me(@CurrentUser() userId: string): Promise<MeResponse> {
+    const user = await this.getMeUseCase.execute(userId);
+    return meResponseSchema.parse(user);
   }
 
   private toAccessTokenResponse(result: { accessToken: string; expiresIn: number }): AccessTokenResponse {

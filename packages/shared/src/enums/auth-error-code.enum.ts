@@ -26,6 +26,14 @@ export const AuthErrorCode = {
    * — a signal of possible token theft. The whole token family is revoked.
    */
   REFRESH_TOKEN_REUSED: 'REFRESH_TOKEN_REUSED',
+  /**
+   * A cryptographically-valid access token references a user that no
+   * longer exists (e.g. soft-deleted after the token was issued). Treated
+   * as "not authenticated" rather than "not found" — no more information is
+   * revealed than any other authentication failure (anti-enumeration,
+   * InitialPrompt.md §10).
+   */
+  USER_NOT_FOUND: 'USER_NOT_FOUND',
 } as const;
 
 export type AuthErrorCode = (typeof AuthErrorCode)[keyof typeof AuthErrorCode];
