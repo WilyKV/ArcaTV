@@ -210,6 +210,21 @@ describe('ratings isolation (e2e) — strict per-user scoping, 404 not 403', () 
       expect(body.items.some((item) => item.id === ratingIdA)).toBe(true);
     });
 
+    it("returns 404 RATING_NOT_FOUND (never 403, never A's rating) when B queries GET /api/v1/ratings/by-target for the same show A rated", async () => {
+      const response = await request(httpServer())
+        .get('/api/v1/ratings/by-target')
+        .query({ targetType: 'show', tmdbId: SHOW_TMDB_ID })
+        .set(authed(tokenB));
+
+      expect(response.status).toBe(404);
+      expect(response.status).not.toBe(403);
+      expect(response.headers['content-type']).toContain('application/problem+json');
+      const body = response.body as ProblemDetails;
+      expect(body.code).toBe('RATING_NOT_FOUND');
+      expect((response.body as { id?: string }).id).not.toBe(ratingIdA);
+      expect((response.body as { score?: number }).score).toBeUndefined();
+    });
+
     it("B rating the SAME show (shared catalog data) creates B's OWN independent rating, never overwriting A's", async () => {
       const response = await request(httpServer())
         .post('/api/v1/ratings')

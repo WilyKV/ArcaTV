@@ -70,7 +70,14 @@ export class CatalogController {
   @Get('search')
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'catalog-search': { limit: 30, ttl: 60_000 } })
-  @SkipThrottle({ default: true, 'catalog-detail': true, 'ratings-mutation': true })
+  @SkipThrottle({
+    default: true,
+    'catalog-detail': true,
+    'tracking-mutation': true,
+    'favorites-mutation': true,
+    'lists-mutation': true,
+    'ratings-mutation': true,
+  })
   @ApiOkResponse({ type: SearchCatalogResultDto, description: 'Normalized, paginated search results.' })
   @ApiResponse({
     status: 400,
@@ -93,7 +100,14 @@ export class CatalogController {
   @Get('shows/:tmdbId')
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'catalog-detail': { limit: 60, ttl: 60_000 } })
-  @SkipThrottle({ default: true, 'catalog-search': true, 'ratings-mutation': true })
+  @SkipThrottle({
+    default: true,
+    'catalog-search': true,
+    'tracking-mutation': true,
+    'favorites-mutation': true,
+    'lists-mutation': true,
+    'ratings-mutation': true,
+  })
   @ApiOkResponse({ type: ShowAggregateDto, description: 'The show, its seasons and their episodes.' })
   @ApiResponse({
     status: 400,
@@ -133,7 +147,14 @@ export class CatalogController {
   @Get('movies/:tmdbId')
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'catalog-detail': { limit: 60, ttl: 60_000 } })
-  @SkipThrottle({ default: true, 'catalog-search': true, 'ratings-mutation': true })
+  @SkipThrottle({
+    default: true,
+    'catalog-search': true,
+    'tracking-mutation': true,
+    'favorites-mutation': true,
+    'lists-mutation': true,
+    'ratings-mutation': true,
+  })
   @ApiOkResponse({ type: MovieAggregateDto, description: 'The movie fiche.' })
   @ApiResponse({
     status: 400,
