@@ -11,6 +11,7 @@ import { validateEnv } from './common/config/env.schema.js';
 import { FavoritesModule } from './favorites/interface/favorites.module.js';
 import { HealthModule } from './health/health.module.js';
 import { ListsModule } from './lists/interface/lists.module.js';
+import { RatingsModule } from './ratings/interface/ratings.module.js';
 import { TrackingModule } from './tracking/interface/tracking.module.js';
 
 @Module({
@@ -41,6 +42,7 @@ import { TrackingModule } from './tracking/interface/tracking.module.js';
     TrackingModule,
     FavoritesModule,
     ListsModule,
+    RatingsModule,
   ],
   providers: [
     // Plain JwtService instance (no JwtModule registration), mirroring
