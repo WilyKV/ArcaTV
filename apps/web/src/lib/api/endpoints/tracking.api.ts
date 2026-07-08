@@ -1,10 +1,19 @@
 import {
   trackedItemResponseSchema,
   libraryResponseSchema,
+  progressResponseSchema,
+  nextEpisodeResponseSchema,
+  episodeWatchResponseSchema,
+  bulkMarkWatchedResponseSchema,
   type LibraryQuery,
   type LibraryResponse,
   type TrackedItemResponse,
   type TrackStatus,
+  type ProgressResponse,
+  type NextEpisodeResponse,
+  type MarkEpisodeWatchedBody,
+  type EpisodeWatchResponse,
+  type BulkMarkWatchedResponse,
 } from '@bingelog/shared';
 
 import { apiRequestParsed } from '../client.js';
@@ -55,4 +64,38 @@ export async function addTrackedItem(input: AddTrackedItemInput): Promise<Tracke
     method: 'POST',
     body: buildAddTrackedItemBody(input),
   });
+}
+
+export async function getProgress(trackedItemId: string): Promise<ProgressResponse> {
+  return apiRequestParsed(progressResponseSchema, `/tracking/items/${trackedItemId}/progress`, {
+    auth: true,
+  });
+}
+
+export async function getNextEpisode(trackedItemId: string): Promise<NextEpisodeResponse> {
+  return apiRequestParsed(nextEpisodeResponseSchema, `/tracking/items/${trackedItemId}/next-episode`, {
+    auth: true,
+  });
+}
+
+export async function markEpisodeWatched(
+  episodeId: string,
+  body?: MarkEpisodeWatchedBody,
+): Promise<EpisodeWatchResponse> {
+  return apiRequestParsed(episodeWatchResponseSchema, `/tracking/episodes/${episodeId}/watched`, {
+    auth: true,
+    method: 'POST',
+    body: body ?? {},
+  });
+}
+
+export async function markSeasonWatched(
+  trackedItemId: string,
+  seasonNumber: number,
+): Promise<BulkMarkWatchedResponse> {
+  return apiRequestParsed(
+    bulkMarkWatchedResponseSchema,
+    `/tracking/items/${trackedItemId}/seasons/${seasonNumber}/watched`,
+    { auth: true, method: 'POST' },
+  );
 }
