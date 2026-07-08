@@ -28,7 +28,14 @@
       "PAUSED": "En pause",
       "COMPLETED": "Terminé",
       "DROPPED": "Abandonné"
-    }
+    },
+    "episodeCode": "S{{s}}E{{e}}",
+    "nextEpisode": "Prochain épisode : {{code}} — {{title}}",
+    "untitledEpisode": "Épisode sans titre",
+    "markWatched": "J'ai regardé",
+    "upToDate": "Vous êtes à jour !",
+    "markSeasonWatched": "Marquer la saison {{number}} vue",
+    "inLibrary": "Dans votre bibliothèque"
   },
   "library": {
     "title": "Bibliothèque",

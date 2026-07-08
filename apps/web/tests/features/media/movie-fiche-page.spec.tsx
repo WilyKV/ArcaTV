@@ -1,24 +1,45 @@
 /**
- * RED phase — T4b (Module C, front, fiches média + ajout au suivi).
+ * RED phase — T4b (Module C, front, fiches média + ajout au suivi), EXTENDED
+ * in T5b (Module C, front, progression + marquage — intégration dans les
+ * fiches média).
  *
  * Production code under test does not exist yet:
  *   - src/features/media/MovieFichePage.tsx
  *   - src/features/media/hooks/{use-movie,use-add-tracked-item}.ts (mocked
  *     below — see use-movie.spec.tsx / use-add-tracked-item.spec.tsx for
  *     their own isolated coverage)
+ *   - src/features/tracking/hooks/use-tracked-item.ts (T5a, already
+ *     RED-then-Green'd on its own — see
+ *     tests/features/tracking/use-tracked-item.spec.tsx — mocked below one
+ *     level above its own TanStack Query wiring)
  *   - the following i18n keys (developer-added, copy not fixed by these
  *     tests):
  *       media.notFound            — shown in the ErrorBanner on a 404
  *       media.addToLibrary         — the button's accessible name
  *       media.addedToLibrary       — the post-success confirmation text
  *       media.tmdbAttribution      — footer attribution text
+ *       tracking.inLibrary          — the "already tracked" indicator's text
+ *                                     (shown INSTEAD OF the add-to-library
+ *                                     button; movies never get episode/season
+ *                                     marking, so this is the only tracking
+ *                                     UI a movie fiche needs)
  *       errors.generic              (already exists) — non-404 error banner
  *
- * Mocking strategy: mock `useMovie` and `useAddTrackedItem` directly, same
- * rationale as show-fiche-page.spec.tsx (see that file's header comment).
- * MovieFichePage is the analogous page for movies: same three query states,
- * same add-to-library button wiring, but no seasons/episodes section and
- * `releaseDate` instead of `firstAirDate`.
+ * Mocking strategy: mock `useMovie`, `useAddTrackedItem` and
+ * `useTrackedItemByTmdb` directly, same rationale as
+ * show-fiche-page.spec.tsx (see that file's header comment). MovieFichePage
+ * is the analogous page for movies: same three query states, same
+ * add-to-library button wiring when NOT tracked, but no seasons/episodes
+ * section, `releaseDate` instead of `firstAirDate`, and — new in T5b — no
+ * progress bar / next-episode panel / season marking either (movies have no
+ * episodes): only a simple "already in your library" indicator replaces the
+ * add-to-library button once tracked.
+ *
+ * A `beforeEach` defaults `useTrackedItemByTmdb` to the NOT-tracked state so
+ * every pre-existing T4b test below (none of which are about tracking) keeps
+ * passing unchanged once MovieFichePage calls this hook unconditionally.
+ * Only the "when the item is already tracked" describe block further down
+ * overrides that default.
  *
  * Route mounting: a local TanStack memory router with its own
  * `/movies/$tmdbId` route (not importing src/router.tsx), same convention as
@@ -39,9 +60,9 @@ import {
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { JSX } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createProblemDetails, type MovieAggregate } from '@bingelog/shared';
+import { createProblemDetails, TrackStatus, type LibraryItem, type MovieAggregate } from '@bingelog/shared';
 
 import i18n from '../../../src/i18n/index.js';
 import { ApiError } from '../../../src/lib/api/errors.js';
@@ -65,12 +86,24 @@ interface UseAddTrackedItemResult {
   readonly isSuccess: boolean;
 }
 
+interface UseTrackedItemByTmdbResult {
+  readonly data: LibraryItem | null | undefined;
+  readonly isPending: boolean;
+  readonly isSuccess: boolean;
+  readonly isError: boolean;
+  readonly error: Error | null;
+}
+
 const useMovieMock = vi.hoisted(() => vi.fn<(tmdbId: number) => UseMovieResult>());
 const useAddTrackedItemMock = vi.hoisted(() => vi.fn<() => UseAddTrackedItemResult>());
+const useTrackedItemByTmdbMock = vi.hoisted(() => vi.fn<(tmdbId: number) => UseTrackedItemByTmdbResult>());
 
 vi.mock('../../../src/features/media/hooks/use-movie.js', () => ({ useMovie: useMovieMock }));
 vi.mock('../../../src/features/media/hooks/use-add-tracked-item.js', () => ({
   useAddTrackedItem: useAddTrackedItemMock,
+}));
+vi.mock('../../../src/features/tracking/hooks/use-tracked-item.js', () => ({
+  useTrackedItemByTmdb: useTrackedItemByTmdbMock,
 }));
 
 // Imported after the mocks above so MovieFichePage resolves the mocked hooks.
@@ -142,7 +175,26 @@ function idleMutation(mutate: (input: AddTrackedItemMutationInput) => void = vi.
   return { mutate, isPending: false, isError: false, isSuccess: false };
 }
 
+// --- T5b defaults for useTrackedItemByTmdb ----------------------------------
+//
+// Every existing (T4b) test below exercises the NOT-tracked path, so the
+// `beforeEach` wires this mock to a benign "not tracked" default. Only the
+// "when the item is already tracked" describe block further down overrides
+// it with a tracked-state value.
+
+function notTrackedState(): UseTrackedItemByTmdbResult {
+  return { data: null, isPending: false, isSuccess: true, isError: false, error: null };
+}
+
+function trackedState(item: LibraryItem): UseTrackedItemByTmdbResult {
+  return { data: item, isPending: false, isSuccess: true, isError: false, error: null };
+}
+
 describe('MovieFichePage', () => {
+  beforeEach(() => {
+    useTrackedItemByTmdbMock.mockReturnValue(notTrackedState());
+  });
+
   afterEach(() => {
     vi.clearAllMocks();
   });
@@ -266,5 +318,56 @@ describe('MovieFichePage', () => {
     renderMovieFichePage();
 
     expect(await screen.findByRole('alert')).toBeInTheDocument();
+  });
+
+  it('should call useTrackedItemByTmdb with the tmdbId route param (not-tracked path)', async () => {
+    useMovieMock.mockReturnValue(successState(sampleMovie));
+    useAddTrackedItemMock.mockReturnValue(idleMutation());
+
+    renderMovieFichePage(603);
+
+    await waitFor(() => expect(useTrackedItemByTmdbMock).toHaveBeenCalledWith(603));
+  });
+
+  describe('when the item is already tracked', () => {
+    const trackedItem: LibraryItem = {
+      trackedItemId: '66666666-6666-4666-8666-666666666666',
+      mediaType: 'movie',
+      tmdbId: 603,
+      title: 'The Matrix',
+      posterPath: '/matrix-poster.jpg',
+      status: TrackStatus.COMPLETED,
+      progress: { mediaType: 'movie', status: TrackStatus.COMPLETED },
+      updatedAt: new Date().toISOString(),
+    };
+
+    beforeEach(() => {
+      useMovieMock.mockReturnValue(successState(sampleMovie));
+      useAddTrackedItemMock.mockReturnValue(idleMutation());
+      useTrackedItemByTmdbMock.mockReturnValue(trackedState(trackedItem));
+    });
+
+    it('should render the "in library" indicator instead of the add-to-library button', async () => {
+      renderMovieFichePage(603);
+
+      expect(await screen.findByText(i18n.t('tracking.inLibrary'))).toBeInTheDocument();
+    });
+
+    it('should NOT render the "add to library" button', async () => {
+      renderMovieFichePage(603);
+
+      await screen.findByText('The Matrix');
+      expect(screen.queryByRole('button', { name: i18n.t('media.addToLibrary') })).not.toBeInTheDocument();
+    });
+
+    it('should not attempt to call the add-to-library mutation', async () => {
+      const mutate = vi.fn();
+      useAddTrackedItemMock.mockReturnValue(idleMutation(mutate));
+
+      renderMovieFichePage(603);
+
+      await screen.findByText('The Matrix');
+      expect(mutate).not.toHaveBeenCalled();
+    });
   });
 });

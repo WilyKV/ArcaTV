@@ -28,7 +28,14 @@
       "PAUSED": "Paused",
       "COMPLETED": "Completed",
       "DROPPED": "Dropped"
-    }
+    },
+    "episodeCode": "S{{s}}E{{e}}",
+    "nextEpisode": "Next episode: {{code}} — {{title}}",
+    "untitledEpisode": "Untitled episode",
+    "markWatched": "I've watched it",
+    "upToDate": "You're all caught up!",
+    "markSeasonWatched": "Mark season {{number}} as watched",
+    "inLibrary": "In your library"
   },
   "library": {
     "title": "Library",

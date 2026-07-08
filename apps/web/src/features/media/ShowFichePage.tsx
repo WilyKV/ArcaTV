@@ -2,13 +2,19 @@ import { useParams } from '@tanstack/react-router';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { ShowAggregate, ShowSeasonAggregate } from '@bingelog/shared';
+import type { NextEpisodeSummary, ShowAggregate, ShowSeasonAggregate } from '@bingelog/shared';
 
 import { Button } from '../../components/ui/Button.js';
 import { ErrorBanner } from '../../components/ui/ErrorBanner.js';
 import { PosterImage } from '../../components/ui/PosterImage.js';
 import { Spinner } from '../../components/ui/Spinner.js';
 import { ApiError } from '../../lib/api/errors.js';
+import { useMarkEpisodeWatched } from '../tracking/hooks/use-mark-episode-watched.js';
+import { useMarkSeasonWatched } from '../tracking/hooks/use-mark-season-watched.js';
+import { useNextEpisode } from '../tracking/hooks/use-next-episode.js';
+import { useProgress } from '../tracking/hooks/use-progress.js';
+import { useTrackedItemByTmdb } from '../tracking/hooks/use-tracked-item.js';
+import { NextEpisodePanel } from './components/NextEpisodePanel.js';
 import { useAddTrackedItem } from './hooks/use-add-tracked-item.js';
 import { useShow } from './hooks/use-show.js';
 
@@ -65,7 +71,79 @@ function AddToLibraryButton({ tmdbId }: { readonly tmdbId: number }): JSX.Elemen
   );
 }
 
-function ShowDetails({ show, tmdbId }: { readonly show: ShowAggregate['show']; readonly tmdbId: number }): JSX.Element {
+function ProgressBar({ percent }: { readonly percent: number }): JSX.Element {
+  return (
+    <div className="flex items-center gap-2">
+      <div
+        role="progressbar"
+        aria-valuenow={percent}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="h-2 flex-1 overflow-hidden rounded-full bg-slate-800"
+      >
+        <div className="h-full rounded-full bg-sky-500" style={{ width: `${percent}%` }} />
+      </div>
+      <span className="text-xs text-slate-400">{percent}%</span>
+    </div>
+  );
+}
+
+interface SeasonWatchedButtonsProps {
+  readonly seasons: readonly ShowSeasonAggregate[];
+  readonly onMarkSeasonWatched: (seasonNumber: number) => void;
+}
+
+function SeasonWatchedButtons({ seasons, onMarkSeasonWatched }: SeasonWatchedButtonsProps): JSX.Element {
+  const { t } = useTranslation();
+
+  return (
+    <ul className="flex flex-col gap-2">
+      {seasons.map((season) => (
+        <li key={season.season.seasonNumber}>
+          <Button type="button" onClick={() => onMarkSeasonWatched(season.season.seasonNumber)}>
+            {t('tracking.markSeasonWatched', { number: season.season.seasonNumber })}
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+interface TrackingSectionProps {
+  readonly seasons: readonly ShowSeasonAggregate[];
+  readonly percent: number | null;
+  readonly nextEpisode: NextEpisodeSummary | null;
+  readonly isMarkingEpisode: boolean;
+  readonly onMarkEpisodeWatched: (episodeId: string) => void;
+  readonly onMarkSeasonWatched: (seasonNumber: number) => void;
+}
+
+function TrackingSection({
+  seasons,
+  percent,
+  nextEpisode,
+  isMarkingEpisode,
+  onMarkEpisodeWatched,
+  onMarkSeasonWatched,
+}: TrackingSectionProps): JSX.Element {
+  return (
+    <div className="flex flex-col gap-3">
+      {percent !== null && <ProgressBar percent={percent} />}
+      <NextEpisodePanel nextEpisode={nextEpisode} isMarking={isMarkingEpisode} onMarkWatched={onMarkEpisodeWatched} />
+      <SeasonWatchedButtons seasons={seasons} onMarkSeasonWatched={onMarkSeasonWatched} />
+    </div>
+  );
+}
+
+function ShowDetails({
+  show,
+  tmdbId,
+  isTracked,
+}: {
+  readonly show: ShowAggregate['show'];
+  readonly tmdbId: number;
+  readonly isTracked: boolean;
+}): JSX.Element {
   const year = yearFromDate(show.firstAirDate);
 
   return (
@@ -77,7 +155,7 @@ function ShowDetails({ show, tmdbId }: { readonly show: ShowAggregate['show']; r
         <h1 className="text-2xl font-semibold text-slate-100">{show.title}</h1>
         {year !== null && <span className="text-sm text-slate-400">{year}</span>}
         <p className="text-sm text-slate-300">{show.overview}</p>
-        <AddToLibraryButton tmdbId={tmdbId} />
+        {!isTracked && <AddToLibraryButton tmdbId={tmdbId} />}
       </div>
     </header>
   );
@@ -89,13 +167,36 @@ export function ShowFichePage(): JSX.Element {
   const tmdbId = Number(params.tmdbId);
   const { data, isPending, isError, error } = useShow(tmdbId);
 
+  // Rules of Hooks: every hook below is called unconditionally, on every
+  // render, regardless of whether the item turns out to be tracked. Only the
+  // `enabled` option (and what gets rendered) varies with `isTracked`.
+  const tracked = useTrackedItemByTmdb(tmdbId).data ?? null;
+  const trackedItemId = tracked?.trackedItemId ?? '';
+  const isTracked = tracked !== null;
+  const progress = useProgress(trackedItemId, { enabled: isTracked });
+  const next = useNextEpisode(trackedItemId, { enabled: isTracked });
+  const markEpisode = useMarkEpisodeWatched(trackedItemId);
+  const markSeason = useMarkSeasonWatched(trackedItemId);
+
+  const showPercent = progress.data?.mediaType === 'show' ? progress.data.percent : null;
+
   return (
     <div className="flex flex-col gap-6">
       {isPending && <Spinner />}
       {isError && <ErrorBanner message={t(errorMessageKey(error))} />}
       {!isPending && !isError && data !== undefined && (
         <>
-          <ShowDetails show={data.show} tmdbId={tmdbId} />
+          <ShowDetails show={data.show} tmdbId={tmdbId} isTracked={isTracked} />
+          {isTracked && (
+            <TrackingSection
+              seasons={data.seasons}
+              percent={showPercent}
+              nextEpisode={next.data?.episode ?? null}
+              isMarkingEpisode={markEpisode.isPending}
+              onMarkEpisodeWatched={(episodeId) => markEpisode.mutate({ episodeId })}
+              onMarkSeasonWatched={(seasonNumber) => markSeason.mutate(seasonNumber)}
+            />
+          )}
           <SeasonList seasons={data.seasons} />
         </>
       )}

@@ -9,6 +9,7 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner.js';
 import { PosterImage } from '../../components/ui/PosterImage.js';
 import { Spinner } from '../../components/ui/Spinner.js';
 import { ApiError } from '../../lib/api/errors.js';
+import { useTrackedItemByTmdb } from '../tracking/hooks/use-tracked-item.js';
 import { useAddTrackedItem } from './hooks/use-add-tracked-item.js';
 import { useMovie } from './hooks/use-movie.js';
 
@@ -43,7 +44,21 @@ function AddToLibraryButton({ tmdbId }: { readonly tmdbId: number }): JSX.Elemen
   );
 }
 
-function MovieDetails({ movie, tmdbId }: { readonly movie: MovieFiche; readonly tmdbId: number }): JSX.Element {
+function InLibraryIndicator(): JSX.Element {
+  const { t } = useTranslation();
+
+  return <p className="text-sm text-slate-400">{t('tracking.inLibrary')}</p>;
+}
+
+function MovieDetails({
+  movie,
+  tmdbId,
+  isTracked,
+}: {
+  readonly movie: MovieFiche;
+  readonly tmdbId: number;
+  readonly isTracked: boolean;
+}): JSX.Element {
   const year = yearFromDate(movie.releaseDate);
 
   return (
@@ -55,7 +70,7 @@ function MovieDetails({ movie, tmdbId }: { readonly movie: MovieFiche; readonly 
         <h1 className="text-2xl font-semibold text-slate-100">{movie.title}</h1>
         {year !== null && <span className="text-sm text-slate-400">{year}</span>}
         <p className="text-sm text-slate-300">{movie.overview}</p>
-        <AddToLibraryButton tmdbId={tmdbId} />
+        {isTracked ? <InLibraryIndicator /> : <AddToLibraryButton tmdbId={tmdbId} />}
       </div>
     </header>
   );
@@ -66,12 +81,16 @@ export function MovieFichePage(): JSX.Element {
   const params = useParams({ strict: false });
   const tmdbId = Number(params.tmdbId);
   const { data, isPending, isError, error } = useMovie(tmdbId);
+  const tracked = useTrackedItemByTmdb(tmdbId).data ?? null;
+  const isTracked = tracked !== null;
 
   return (
     <div className="flex flex-col gap-6">
       {isPending && <Spinner />}
       {isError && <ErrorBanner message={t(errorMessageKey(error))} />}
-      {!isPending && !isError && data !== undefined && <MovieDetails movie={data.movie} tmdbId={tmdbId} />}
+      {!isPending && !isError && data !== undefined && (
+        <MovieDetails movie={data.movie} tmdbId={tmdbId} isTracked={isTracked} />
+      )}
       <footer className="text-xs text-slate-500">{t('media.tmdbAttribution')}</footer>
     </div>
   );
