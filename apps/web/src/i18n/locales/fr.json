@@ -10,6 +10,7 @@
     "library": "Bibliothèque",
     "search": "Recherche",
     "favorites": "Favoris",
+    "lists": "Listes",
     "logout": "Déconnexion"
   },
   "home": {
@@ -58,6 +59,17 @@
     "title": "Votre note",
     "rateLabel": "Noter {{n}}/10",
     "remove": "Retirer ma note"
+  },
+  "lists": {
+    "title": "Listes",
+    "emptyTitle": "Vous n'avez aucune liste",
+    "emptyDescription": "Créez une liste pour regrouper des séries ou des films.",
+    "itemCount_one": "{{count}} élément",
+    "itemCount_other": "{{count}} éléments",
+    "delete": "Supprimer",
+    "create": "Créer",
+    "nameLabel": "Nom de la liste",
+    "descriptionLabel": "Description (optionnelle)"
   },
   "login": {
     "title": "Connexion"

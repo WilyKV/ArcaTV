@@ -10,6 +10,7 @@
     "library": "Library",
     "search": "Search",
     "favorites": "Favorites",
+    "lists": "Lists",
     "logout": "Log out"
   },
   "home": {
@@ -58,6 +59,17 @@
     "title": "Your rating",
     "rateLabel": "Rate {{n}}/10",
     "remove": "Remove my rating"
+  },
+  "lists": {
+    "title": "Lists",
+    "emptyTitle": "You have no lists yet",
+    "emptyDescription": "Create a list to group shows or movies together.",
+    "itemCount_one": "{{count}} item",
+    "itemCount_other": "{{count}} items",
+    "delete": "Delete",
+    "create": "Create",
+    "nameLabel": "List name",
+    "descriptionLabel": "Description (optional)"
   },
   "login": {
     "title": "Login"
