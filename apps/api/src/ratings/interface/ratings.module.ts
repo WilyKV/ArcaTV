@@ -4,7 +4,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { CatalogModule } from '../../catalog/interface/catalog.module.js';
 import { GetMovieDetailsUseCase } from '../../catalog/application/use-cases/get-movie-details.use-case.js';
 import { GetOrSyncShowUseCase } from '../../catalog/application/use-cases/get-or-sync-show.use-case.js';
-import { PrismaCatalogCacheRepository } from '../../catalog/infrastructure/prisma-catalog-cache.repository.js';
+import { CATALOG_TARGET_LOCATOR, type CatalogTargetLocatorPort } from '../../catalog/application/ports/catalog-target-locator.port.js';
 import { PrismaModule } from '../../common/prisma/prisma.module.js';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
 import { THROTTLER_CONFIG } from '../../common/throttler/throttler.config.js';
@@ -22,11 +22,12 @@ import { RatingsController } from './ratings.controller.js';
  * exact port shape each one's spec expects. `UpsertRatingUseCase` /
  * `GetRatingByTargetUseCase` reuse the EXISTING `GetOrSyncShowUseCase` /
  * `GetMovieDetailsUseCase` exported by `CatalogModule` instead of
- * re-implementing TMDB sync, plus a dedicated read-only
- * `PrismaCatalogCacheRepository` instance for season/episode/show/movie
- * lookups by tmdb identity (`CatalogModule` does not export that class
- * itself — only its use-cases — so this module builds its own instance from
- * the shared `PrismaService`, same pattern `PrismaTrackingRepository` uses).
+ * re-implementing TMDB sync, plus the `CATALOG_TARGET_LOCATOR` token (also
+ * exported by `CatalogModule`, review Major #2) for season/episode/show/movie
+ * lookups by tmdb identity — this module injects that token instead of
+ * instantiating `PrismaCatalogCacheRepository` itself, so there is exactly
+ * ONE instance of that infrastructure class in the whole app, owned by
+ * `CatalogModule`, never a second one built here from a shared `PrismaService`.
  */
 @Module({
   imports: [PrismaModule, CatalogModule, ThrottlerModule.forRoot(THROTTLER_CONFIG)],
@@ -38,18 +39,13 @@ import { RatingsController } from './ratings.controller.js';
       useFactory: (prisma: PrismaService): PrismaRatingsRepository => new PrismaRatingsRepository(prisma),
     },
     {
-      provide: PrismaCatalogCacheRepository,
-      inject: [PrismaService],
-      useFactory: (prisma: PrismaService): PrismaCatalogCacheRepository => new PrismaCatalogCacheRepository(prisma),
-    },
-    {
       provide: UpsertRatingUseCase,
-      inject: [PrismaRatingsRepository, GetOrSyncShowUseCase, GetMovieDetailsUseCase, PrismaCatalogCacheRepository],
+      inject: [PrismaRatingsRepository, GetOrSyncShowUseCase, GetMovieDetailsUseCase, CATALOG_TARGET_LOCATOR],
       useFactory: (
         repository: PrismaRatingsRepository,
         getOrSyncShow: GetOrSyncShowUseCase,
         getMovieDetails: GetMovieDetailsUseCase,
-        catalogReader: PrismaCatalogCacheRepository,
+        catalogReader: CatalogTargetLocatorPort,
       ): UpsertRatingUseCase =>
         new UpsertRatingUseCase({
           ratingRepository: repository,
@@ -76,10 +72,10 @@ import { RatingsController } from './ratings.controller.js';
     },
     {
       provide: GetRatingByTargetUseCase,
-      inject: [PrismaRatingsRepository, PrismaCatalogCacheRepository],
+      inject: [PrismaRatingsRepository, CATALOG_TARGET_LOCATOR],
       useFactory: (
         repository: PrismaRatingsRepository,
-        catalogReader: PrismaCatalogCacheRepository,
+        catalogReader: CatalogTargetLocatorPort,
       ): GetRatingByTargetUseCase =>
         new GetRatingByTargetUseCase({
           ratingRepository: repository,

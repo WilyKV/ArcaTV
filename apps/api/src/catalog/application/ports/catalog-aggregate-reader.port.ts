@@ -17,6 +17,12 @@ import type { MovieFiche, ShowFiche, ShowSeasonAggregate } from '@bingelog/share
  * by `GetShowAggregateUseCase` / `GetMovieAggregateUseCase`
  * (application/use-cases/), which `CatalogController` depends on instead of
  * this port's infrastructure implementation directly.
+ *
+ * Scoped strictly to aggregate assembly (review Major #1): resolving a
+ * target by tmdb identity (show/movie/season/episode -> internal id), which
+ * `ratings` needs, lives in the separate `CatalogTargetLocatorPort`
+ * (`catalog-target-locator.port.ts`) instead — a consumer of one concern
+ * must not be forced to satisfy the other.
  */
 
 export interface ShowAggregateRecord {
@@ -27,10 +33,4 @@ export interface ShowAggregateRecord {
 export interface CatalogAggregateReaderPort {
   findShowAggregateById(showId: string): Promise<ShowAggregateRecord | null>;
   findMovieFicheById(movieId: string): Promise<MovieFiche | null>;
-  findSeasonByShowTmdbAndNumber(showTmdbId: number, seasonNumber: number): Promise<{ id: string } | null>;
-  findEpisodeByShowTmdbSeasonEpisode(
-    showTmdbId: number,
-    seasonNumber: number,
-    episodeNumber: number,
-  ): Promise<{ id: string } | null>;
 }

@@ -14,6 +14,7 @@ import type {
   CatalogAggregateReaderPort,
   ShowAggregateRecord,
 } from '../application/ports/catalog-aggregate-reader.port.js';
+import type { CatalogTargetLocatorPort } from '../application/ports/catalog-target-locator.port.js';
 
 /**
  * Prisma-backed metadata cache repository (InitialPrompt.md §5/§8): every
@@ -123,7 +124,7 @@ function toDateOnlyString(value: Date | null): string | null {
 }
 
 @Injectable()
-export class PrismaCatalogCacheRepository implements CatalogAggregateReaderPort {
+export class PrismaCatalogCacheRepository implements CatalogAggregateReaderPort, CatalogTargetLocatorPort {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
