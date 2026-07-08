@@ -11,7 +11,6 @@ import {
   registerResponseSchema,
   type AccessTokenResponse,
   type ProblemDetails,
-  type RegisterResponse,
 } from '@bingelog/shared';
 import { describe, expect, it, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
@@ -138,7 +137,7 @@ describe('DELETE /api/v1/auth/me (e2e)', () => {
       .post('/api/v1/auth/register')
       .send({ email, password: STRONG_PASSWORD, displayName })
       .expect(201);
-    const registered = registerResponseSchema.parse(registerResponse.body) as RegisterResponse;
+    const registered = registerResponseSchema.parse(registerResponse.body);
 
     const loginResponse = await request(httpServer())
       .post('/api/v1/auth/login')

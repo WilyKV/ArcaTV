@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
@@ -8,6 +8,7 @@ import { AccountModule } from './account/interface/account.module.js';
 import { CatalogModule } from './catalog/interface/catalog.module.js';
 import { JwtAuthGuard } from './common/auth/jwt-auth.guard.js';
 import { validateEnv } from './common/config/env.schema.js';
+import { DefaultEmptyBodyMiddleware } from './common/http/default-empty-body.middleware.js';
 import { FavoritesModule } from './favorites/interface/favorites.module.js';
 import { HealthModule } from './health/health.module.js';
 import { ListsModule } from './lists/interface/lists.module.js';
@@ -56,4 +57,8 @@ import { TrackingModule } from './tracking/interface/tracking.module.js';
     { provide: APP_GUARD, useClass: JwtAuthGuard },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(DefaultEmptyBodyMiddleware).forRoutes('*');
+  }
+}
