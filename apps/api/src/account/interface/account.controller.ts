@@ -18,12 +18,14 @@ import {
   meResponseSchema,
   registerResponseSchema,
   type AccessTokenResponse,
+  type AccountExport,
   type MeResponse,
   type RegisterResponse,
 } from '@bingelog/shared';
 import type { Request, Response } from 'express';
 
 import { DeleteAccountUseCase } from '../application/use-cases/delete-account.use-case.js';
+import { ExportAccountDataUseCase } from '../application/use-cases/export-account-data.use-case.js';
 import { GetMeUseCase } from '../application/use-cases/get-me.use-case.js';
 import { LoginUseCase } from '../application/use-cases/login.use-case.js';
 import { LogoutUseCase } from '../application/use-cases/logout.use-case.js';
@@ -58,6 +60,7 @@ export class AccountController {
     private readonly logoutUseCase: LogoutUseCase,
     private readonly getMeUseCase: GetMeUseCase,
     private readonly deleteAccountUseCase: DeleteAccountUseCase,
+    private readonly exportAccountDataUseCase: ExportAccountDataUseCase,
   ) {}
 
   // InitialPrompt.md §10 rate limiting: max 15 req/60s/IP. Overrides the
@@ -126,6 +129,15 @@ export class AccountController {
   async me(@CurrentUser() userId: string): Promise<MeResponse> {
     const user = await this.getMeUseCase.execute(userId);
     return meResponseSchema.parse(user);
+  }
+
+  // No @Public() here either: the personal-data export must only ever be
+  // reachable with a valid bearer access token (JwtAuthGuard), exactly like
+  // `me`. Declared as its own static segment ('me/export'), distinct from
+  // 'me' — no routing ambiguity between the two.
+  @Get('me/export')
+  async exportMe(@CurrentUser() userId: string): Promise<AccountExport> {
+    return this.exportAccountDataUseCase.execute(userId);
   }
 
   // No @Public() here either: permanent erasure must only ever be reachable
