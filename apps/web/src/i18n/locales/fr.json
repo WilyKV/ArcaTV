@@ -53,7 +53,14 @@
     "type": {
       "show": "Série",
       "movie": "Film"
-    }
+    },
+    "notFound": "Ce titre est introuvable.",
+    "season": "Saison {{number}}",
+    "episodesCount_one": "{{count}} épisode",
+    "episodesCount_other": "{{count}} épisodes",
+    "addToLibrary": "Ajouter à ma bibliothèque",
+    "addedToLibrary": "Ajouté à votre bibliothèque",
+    "tmdbAttribution": "Données fournies par TMDB"
   },
   "auth": {
     "register": {

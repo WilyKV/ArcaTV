@@ -53,7 +53,14 @@
     "type": {
       "show": "Show",
       "movie": "Movie"
-    }
+    },
+    "notFound": "This title could not be found.",
+    "season": "Season {{number}}",
+    "episodesCount_one": "{{count}} episode",
+    "episodesCount_other": "{{count}} episodes",
+    "addToLibrary": "Add to my library",
+    "addedToLibrary": "Added to your library",
+    "tmdbAttribution": "Data provided by TMDB"
   },
   "auth": {
     "register": {

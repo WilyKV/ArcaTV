@@ -21,9 +21,9 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { MediaType, type SearchCatalogResult } from '@bingelog/shared';
+import { MediaType, type MovieAggregate, type SearchCatalogResult, type ShowAggregate } from '@bingelog/shared';
 
-import { searchCatalog } from '../../../src/lib/api/endpoints/catalog.api.js';
+import { getMovie, getShow, searchCatalog } from '../../../src/lib/api/endpoints/catalog.api.js';
 import { ApiError } from '../../../src/lib/api/errors.js';
 import { jsonResponse, mockFetch, problemResponse } from '../../helpers/fetch.js';
 
@@ -41,6 +41,56 @@ const sampleResult: SearchCatalogResult = {
       mediaType: MediaType.SHOW,
     },
   ],
+};
+
+// --- T4b additions below: getShow / getMovie (fiches média) --------------
+
+const sampleShowAggregate: ShowAggregate = {
+  show: {
+    tmdbId: 1399,
+    tvdbId: null,
+    imdbId: null,
+    title: 'Game of Thrones',
+    originalTitle: 'Game of Thrones',
+    overview: 'Nine noble families fight for control of the mythical land of Westeros.',
+    posterPath: '/poster.jpg',
+    firstAirDate: '2011-04-17',
+  },
+  seasons: [
+    {
+      season: {
+        tmdbId: 3624,
+        seasonNumber: 1,
+        title: 'Season 1',
+        overview: null,
+        posterPath: null,
+        airDate: '2011-04-17',
+      },
+      episodes: [
+        {
+          tmdbId: 63056,
+          episodeNumber: 1,
+          title: 'Winter Is Coming',
+          overview: null,
+          airDate: '2011-04-17',
+          runtimeMinutes: 62,
+        },
+      ],
+    },
+  ],
+};
+
+const sampleMovieAggregate: MovieAggregate = {
+  movie: {
+    tmdbId: 603,
+    imdbId: 'tt0133093',
+    title: 'The Matrix',
+    originalTitle: 'The Matrix',
+    overview: 'A computer hacker learns from mysterious rebels about the true nature of his reality.',
+    posterPath: '/matrix-poster.jpg',
+    releaseDate: '1999-03-30',
+    runtimeMinutes: 136,
+  },
 };
 
 describe('catalog.api', () => {
@@ -106,6 +156,98 @@ describe('catalog.api', () => {
       });
 
       await expect(searchCatalog({ query: 'thrones' })).rejects.toMatchObject({ code: 'TMDB_UNAVAILABLE' });
+    });
+  });
+
+  describe('getShow', () => {
+    it('should call GET /catalog/shows/:tmdbId with the given tmdbId in the path', async () => {
+      const { callLogFor } = mockFetch({ 'GET /catalog/shows/1399': jsonResponse(200, sampleShowAggregate) });
+
+      await getShow(1399);
+
+      const [call] = callLogFor('GET /catalog/shows/1399');
+      expect(call).toBeDefined();
+      const url = new URL(call!.url);
+      expect(url.pathname).toContain('/catalog/shows/1399');
+    });
+
+    it('should return the parsed show aggregate (show + seasons + episodes) when the request succeeds', async () => {
+      mockFetch({ 'GET /catalog/shows/1399': jsonResponse(200, sampleShowAggregate) });
+
+      const result = await getShow(1399);
+
+      expect(result).toEqual(sampleShowAggregate);
+    });
+
+    it('should throw an ApiError when the request fails', async () => {
+      mockFetch({ 'GET /catalog/shows/1399': problemResponse(500, { title: 'Internal Server Error' }) });
+
+      await expect(getShow(1399)).rejects.toBeInstanceOf(ApiError);
+    });
+
+    it('should throw an ApiError carrying the MEDIA_NOT_FOUND code when the show does not exist (404)', async () => {
+      mockFetch({
+        'GET /catalog/shows/1399': problemResponse(404, { title: 'Not Found', code: 'MEDIA_NOT_FOUND' }),
+      });
+
+      await expect(getShow(1399)).rejects.toMatchObject({ code: 'MEDIA_NOT_FOUND' });
+    });
+
+    it('should throw an ApiError carrying the TMDB_UNAVAILABLE code when the upstream TMDB integration is down (503)', async () => {
+      mockFetch({
+        'GET /catalog/shows/1399': problemResponse(503, {
+          title: 'Service Unavailable',
+          code: 'TMDB_UNAVAILABLE',
+        }),
+      });
+
+      await expect(getShow(1399)).rejects.toMatchObject({ code: 'TMDB_UNAVAILABLE' });
+    });
+  });
+
+  describe('getMovie', () => {
+    it('should call GET /catalog/movies/:tmdbId with the given tmdbId in the path', async () => {
+      const { callLogFor } = mockFetch({ 'GET /catalog/movies/603': jsonResponse(200, sampleMovieAggregate) });
+
+      await getMovie(603);
+
+      const [call] = callLogFor('GET /catalog/movies/603');
+      expect(call).toBeDefined();
+      const url = new URL(call!.url);
+      expect(url.pathname).toContain('/catalog/movies/603');
+    });
+
+    it('should return the parsed movie aggregate when the request succeeds', async () => {
+      mockFetch({ 'GET /catalog/movies/603': jsonResponse(200, sampleMovieAggregate) });
+
+      const result = await getMovie(603);
+
+      expect(result).toEqual(sampleMovieAggregate);
+    });
+
+    it('should throw an ApiError when the request fails', async () => {
+      mockFetch({ 'GET /catalog/movies/603': problemResponse(500, { title: 'Internal Server Error' }) });
+
+      await expect(getMovie(603)).rejects.toBeInstanceOf(ApiError);
+    });
+
+    it('should throw an ApiError carrying the MEDIA_NOT_FOUND code when the movie does not exist (404)', async () => {
+      mockFetch({
+        'GET /catalog/movies/603': problemResponse(404, { title: 'Not Found', code: 'MEDIA_NOT_FOUND' }),
+      });
+
+      await expect(getMovie(603)).rejects.toMatchObject({ code: 'MEDIA_NOT_FOUND' });
+    });
+
+    it('should throw an ApiError carrying the TMDB_UNAVAILABLE code when the upstream TMDB integration is down (503)', async () => {
+      mockFetch({
+        'GET /catalog/movies/603': problemResponse(503, {
+          title: 'Service Unavailable',
+          code: 'TMDB_UNAVAILABLE',
+        }),
+      });
+
+      await expect(getMovie(603)).rejects.toMatchObject({ code: 'TMDB_UNAVAILABLE' });
     });
   });
 });

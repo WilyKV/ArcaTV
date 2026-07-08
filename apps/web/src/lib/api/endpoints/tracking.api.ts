@@ -1,6 +1,30 @@
-import { libraryResponseSchema, type LibraryQuery, type LibraryResponse } from '@bingelog/shared';
+import {
+  trackedItemResponseSchema,
+  libraryResponseSchema,
+  type LibraryQuery,
+  type LibraryResponse,
+  type TrackedItemResponse,
+  type TrackStatus,
+} from '@bingelog/shared';
 
 import { apiRequestParsed } from '../client.js';
+
+/**
+ * Input accepted by `addTrackedItem`. Deliberately narrower than the shared
+ * `AddTrackedItem` type (`z.infer<typeof addTrackedItemSchema>`): Zod's
+ * `.optional().default(...)` makes `status` a *required* key on the inferred
+ * TS type (its output is never `undefined`), even though callers may omit it
+ * and let the server apply `PLANNED`. The "Add to my library" button never
+ * offers a status choice, so it only ever supplies `{ tmdbId, mediaType }` —
+ * this local type keeps `status` genuinely optional for that call site while
+ * still accepting a full `AddTrackedItem` (a required key satisfies an
+ * optional one).
+ */
+export interface AddTrackedItemInput {
+  readonly tmdbId: number;
+  readonly mediaType: 'show' | 'movie';
+  readonly status?: TrackStatus;
+}
 
 function buildLibraryQuery(query: Partial<LibraryQuery>): Record<string, string | number | undefined> {
   const params: Record<string, string | number | undefined> = {};
@@ -14,5 +38,21 @@ export async function getLibrary(query: Partial<LibraryQuery>): Promise<LibraryR
   return apiRequestParsed(libraryResponseSchema, '/tracking/library', {
     auth: true,
     query: buildLibraryQuery(query),
+  });
+}
+
+function buildAddTrackedItemBody(input: AddTrackedItemInput): Record<string, unknown> {
+  const body: Record<string, unknown> = { tmdbId: input.tmdbId, mediaType: input.mediaType };
+  if (input.status !== undefined) {
+    body['status'] = input.status;
+  }
+  return body;
+}
+
+export async function addTrackedItem(input: AddTrackedItemInput): Promise<TrackedItemResponse> {
+  return apiRequestParsed(trackedItemResponseSchema, '/tracking/items', {
+    auth: true,
+    method: 'POST',
+    body: buildAddTrackedItemBody(input),
   });
 }

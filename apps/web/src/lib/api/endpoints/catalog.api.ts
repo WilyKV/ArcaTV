@@ -1,4 +1,12 @@
-import { searchCatalogResultSchema, type CatalogSearchType, type SearchCatalogResult } from '@bingelog/shared';
+import {
+  movieAggregateSchema,
+  searchCatalogResultSchema,
+  showAggregateSchema,
+  type CatalogSearchType,
+  type MovieAggregate,
+  type SearchCatalogResult,
+  type ShowAggregate,
+} from '@bingelog/shared';
 
 import { apiRequestParsed } from '../client.js';
 
@@ -20,4 +28,12 @@ export async function searchCatalog(query: SearchCatalogQuery): Promise<SearchCa
     auth: true,
     query: buildSearchQuery(query),
   });
+}
+
+export async function getShow(tmdbId: number): Promise<ShowAggregate> {
+  return apiRequestParsed(showAggregateSchema, `/catalog/shows/${tmdbId}`, { auth: true });
+}
+
+export async function getMovie(tmdbId: number): Promise<MovieAggregate> {
+  return apiRequestParsed(movieAggregateSchema, `/catalog/movies/${tmdbId}`, { auth: true });
 }

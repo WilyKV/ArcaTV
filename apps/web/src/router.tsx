@@ -4,6 +4,8 @@ import { AppShell } from './components/AppShell.js';
 import { LoginPage } from './features/auth/LoginPage.js';
 import { RegisterPage } from './features/auth/RegisterPage.js';
 import { LibraryPage } from './features/library/LibraryPage.js';
+import { MovieFichePage } from './features/media/MovieFichePage.js';
+import { ShowFichePage } from './features/media/ShowFichePage.js';
 import { SearchPage } from './features/search/SearchPage.js';
 
 export interface RouterAuthContext {
@@ -58,6 +60,18 @@ const searchRoute = createRoute({
   component: SearchPage,
 });
 
+const showFicheRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: '/shows/$tmdbId',
+  component: ShowFichePage,
+});
+
+const movieFicheRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: '/movies/$tmdbId',
+  component: MovieFichePage,
+});
+
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
@@ -83,7 +97,7 @@ const registerRoute = createRoute({
 
 export const routeTree = rootRoute.addChildren([
   indexRoute,
-  protectedRoute.addChildren([libraryRoute, searchRoute]),
+  protectedRoute.addChildren([libraryRoute, searchRoute, showFicheRoute, movieFicheRoute]),
   loginRoute,
   registerRoute,
 ]);
