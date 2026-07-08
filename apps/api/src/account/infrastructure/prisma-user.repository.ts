@@ -63,6 +63,38 @@ export class PrismaUserRepository {
     };
   }
 
+  async findCredentialsById(
+    userId: string,
+  ): Promise<{ id: string; passwordHash: string } | null> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (user === null || user.deletedAt !== null) {
+      return null;
+    }
+
+    return { id: user.id, passwordHash: user.passwordHash };
+  }
+
+  /**
+   * Hard delete (RGPD right to erasure, Module D tranche D1) — NOT a
+   * soft-delete. Every relation carrying a FK to `User` is declared
+   * `onDelete: Cascade` in schema.prisma, so this single delete purges all
+   * of the user's rows at the DB level. Idempotent against a
+   * concurrent/already-deleted row (Prisma P2025): the caller
+   * (DeleteAccountUseCase) has already verified the account exists and the
+   * password matches before calling this, so a race here is harmless to
+   * treat as "already gone" rather than an error.
+   */
+  async deleteById(userId: string): Promise<void> {
+    try {
+      await this.prisma.user.delete({ where: { id: userId } });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        return;
+      }
+      throw error;
+    }
+  }
+
   async create(input: {
     email: string;
     passwordHash: string;

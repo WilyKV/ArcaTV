@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -22,6 +23,7 @@ import {
 } from '@bingelog/shared';
 import type { Request, Response } from 'express';
 
+import { DeleteAccountUseCase } from '../application/use-cases/delete-account.use-case.js';
 import { GetMeUseCase } from '../application/use-cases/get-me.use-case.js';
 import { LoginUseCase } from '../application/use-cases/login.use-case.js';
 import { LogoutUseCase } from '../application/use-cases/logout.use-case.js';
@@ -32,6 +34,7 @@ import { Public } from '../../common/auth/public.decorator.js';
 import { AccountErrorFilter } from './account-error.filter.js';
 import { readCookie } from './cookie.util.js';
 import { buildRefreshTokenCookieOptions } from './refresh-cookie-options.js';
+import { DeleteAccountRequestDto } from './dto/delete-account.dto.js';
 import { LoginRequestDto } from './dto/login.dto.js';
 import { RegisterRequestDto } from './dto/register.dto.js';
 
@@ -54,6 +57,7 @@ export class AccountController {
     private readonly refreshUseCase: RefreshUseCase,
     private readonly logoutUseCase: LogoutUseCase,
     private readonly getMeUseCase: GetMeUseCase,
+    private readonly deleteAccountUseCase: DeleteAccountUseCase,
   ) {}
 
   // InitialPrompt.md §10 rate limiting: max 15 req/60s/IP. Overrides the
@@ -122,6 +126,22 @@ export class AccountController {
   async me(@CurrentUser() userId: string): Promise<MeResponse> {
     const user = await this.getMeUseCase.execute(userId);
     return meResponseSchema.parse(user);
+  }
+
+  // No @Public() here either: permanent erasure must only ever be reachable
+  // with a valid bearer access token (JwtAuthGuard), exactly like `me`.
+  @Delete('me')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async deleteMe(
+    @CurrentUser() userId: string,
+    @Body() body: DeleteAccountRequestDto,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    await this.deleteAccountUseCase.execute(userId, body.password);
+    const { maxAge: _maxAge, ...clearCookieOptions } = buildRefreshTokenCookieOptions(
+      process.env['NODE_ENV'],
+    );
+    response.clearCookie(REFRESH_TOKEN_COOKIE, clearCookieOptions);
   }
 
   private toAccessTokenResponse(result: { accessToken: string; expiresIn: number }): AccessTokenResponse {

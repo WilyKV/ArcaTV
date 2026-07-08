@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   accessTokenResponseSchema,
+  deleteAccountRequestSchema,
   emailSchema,
   loginRequestSchema,
   MAX_PASSWORD_LENGTH,
@@ -246,6 +247,65 @@ describe('meResponseSchema', () => {
       ...validResponse,
       failedAttempts: 0,
       lockedUntil: null,
+    });
+
+    expect(result.success).toBe(false);
+  });
+});
+
+/**
+ * Request contract for DELETE /api/v1/auth/me (Module D / RGPD, tranche D1
+ * — right to erasure). Deliberately requires only the *presence* of a
+ * non-empty password, exactly like loginRequestSchema: this schema's only
+ * job is "the caller typed something to re-confirm identity", never a
+ * strength check — an existing (possibly pre-policy, low-entropy) password
+ * must still be accepted here, since the real verification happens against
+ * the stored hash in DeleteAccountUseCase, not in zod. `.strict()` for the
+ * same regression-guard reason as every other request schema in this file:
+ * a stray extra field (e.g. a client-supplied `confirm` flag or `userId`)
+ * must fail validation instead of being silently ignored.
+ */
+describe('deleteAccountRequestSchema', () => {
+  it('accepts a payload carrying a non-empty password', () => {
+    const result = deleteAccountRequestSchema.safeParse({ password: 'x' });
+
+    expect(result.success).toBe(true);
+  });
+
+  it('accepts a low-entropy, pre-policy password (no strength check here — only presence is required)', () => {
+    const result = deleteAccountRequestSchema.safeParse({ password: 'legacy-weak-password' });
+
+    expect(result.success).toBe(true);
+  });
+
+  it('rejects an empty password', () => {
+    const result = deleteAccountRequestSchema.safeParse({ password: '' });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a payload missing the password field entirely', () => {
+    const result = deleteAccountRequestSchema.safeParse({});
+
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a non-string password', () => {
+    const result = deleteAccountRequestSchema.safeParse({ password: 12345 });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a payload carrying an unexpected extra key (.strict()), e.g. a client-supplied confirm flag', () => {
+    const result = deleteAccountRequestSchema.safeParse({ password: 'x', confirm: true });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a payload carrying a stray userId (IDOR guard: the target user always comes from the access token, never the body)', () => {
+    const result = deleteAccountRequestSchema.safeParse({
+      password: 'x',
+      userId: 'someone-elses-id',
     });
 
     expect(result.success).toBe(false);

@@ -6,6 +6,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { PrismaModule } from '../../common/prisma/prisma.module.js';
 import { THROTTLER_CONFIG } from '../../common/throttler/throttler.config.js';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
+import { DeleteAccountUseCase } from '../application/use-cases/delete-account.use-case.js';
 import { GetMeUseCase } from '../application/use-cases/get-me.use-case.js';
 import { LoginUseCase } from '../application/use-cases/login.use-case.js';
 import { LogoutUseCase } from '../application/use-cases/logout.use-case.js';
@@ -144,6 +145,14 @@ const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
       inject: [PrismaUserRepository],
       useFactory: (userRepository: PrismaUserRepository): GetMeUseCase =>
         new GetMeUseCase({ userRepository }),
+    },
+    {
+      provide: DeleteAccountUseCase,
+      inject: [PrismaUserRepository, Argon2PasswordHasher],
+      useFactory: (
+        userRepository: PrismaUserRepository,
+        passwordHasher: Argon2PasswordHasher,
+      ): DeleteAccountUseCase => new DeleteAccountUseCase({ userRepository, passwordHasher }),
     },
   ],
 })

@@ -116,3 +116,23 @@ export const meResponseSchema = z
   .strict();
 
 export type MeResponse = z.infer<typeof meResponseSchema>;
+
+/**
+ * Request contract for DELETE /api/v1/auth/me (Module D / RGPD, tranche D1
+ * — right to erasure). Only requires the *presence* of a non-empty
+ * password, exactly like `loginRequestSchema`: the real verification
+ * happens against the stored hash in `DeleteAccountUseCase`, not here — an
+ * existing (possibly pre-policy, low-entropy) password must still be
+ * accepted. `.strict()` for the same regression-guard reason as every other
+ * request schema in this file: a stray extra field (e.g. a client-supplied
+ * `confirm` flag or `userId`) must fail validation instead of being
+ * silently ignored — the target user always comes from the access token
+ * (ADR-0009), never the request body.
+ */
+export const deleteAccountRequestSchema = z
+  .object({
+    password: z.string().min(1, 'Password is required.'),
+  })
+  .strict();
+
+export type DeleteAccountRequest = z.infer<typeof deleteAccountRequestSchema>;
