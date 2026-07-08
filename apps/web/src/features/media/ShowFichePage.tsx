@@ -8,6 +8,7 @@ import { Button } from '../../components/ui/Button.js';
 import { ErrorBanner } from '../../components/ui/ErrorBanner.js';
 import { PosterImage } from '../../components/ui/PosterImage.js';
 import { Spinner } from '../../components/ui/Spinner.js';
+import { FavoriteButton } from '../favorites/components/FavoriteButton.js';
 import { ApiError } from '../../lib/api/errors.js';
 import { useMarkEpisodeWatched } from '../tracking/hooks/use-mark-episode-watched.js';
 import { useMarkSeasonWatched } from '../tracking/hooks/use-mark-season-watched.js';
@@ -152,7 +153,10 @@ function ShowDetails({
         <PosterImage posterPath={show.posterPath} alt={show.title} />
       </div>
       <div className="flex flex-col gap-3">
-        <h1 className="text-2xl font-semibold text-slate-100">{show.title}</h1>
+        <div className="flex items-center gap-3">
+          <h1 className="text-2xl font-semibold text-slate-100">{show.title}</h1>
+          <FavoriteButton tmdbId={tmdbId} mediaType="show" />
+        </div>
         {year !== null && <span className="text-sm text-slate-400">{year}</span>}
         <p className="text-sm text-slate-300">{show.overview}</p>
         {!isTracked && <AddToLibraryButton tmdbId={tmdbId} />}

@@ -8,6 +8,7 @@ import { Button } from '../../components/ui/Button.js';
 import { ErrorBanner } from '../../components/ui/ErrorBanner.js';
 import { PosterImage } from '../../components/ui/PosterImage.js';
 import { Spinner } from '../../components/ui/Spinner.js';
+import { FavoriteButton } from '../favorites/components/FavoriteButton.js';
 import { ApiError } from '../../lib/api/errors.js';
 import { useTrackedItemByTmdb } from '../tracking/hooks/use-tracked-item.js';
 import { useAddTrackedItem } from './hooks/use-add-tracked-item.js';
@@ -67,7 +68,10 @@ function MovieDetails({
         <PosterImage posterPath={movie.posterPath} alt={movie.title} />
       </div>
       <div className="flex flex-col gap-3">
-        <h1 className="text-2xl font-semibold text-slate-100">{movie.title}</h1>
+        <div className="flex items-center gap-3">
+          <h1 className="text-2xl font-semibold text-slate-100">{movie.title}</h1>
+          <FavoriteButton tmdbId={tmdbId} mediaType="movie" />
+        </div>
         {year !== null && <span className="text-sm text-slate-400">{year}</span>}
         <p className="text-sm text-slate-300">{movie.overview}</p>
         {isTracked ? <InLibraryIndicator /> : <AddToLibraryButton tmdbId={tmdbId} />}

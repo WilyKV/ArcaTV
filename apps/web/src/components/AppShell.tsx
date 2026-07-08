@@ -31,6 +31,9 @@ export function AppShell(): JSX.Element {
             <a href="/search" className="text-slate-300 hover:text-white">
               {t('nav.search')}
             </a>
+            <a href="/favorites" className="text-slate-300 hover:text-white">
+              {t('nav.favorites')}
+            </a>
           </nav>
         </div>
         <div className="flex items-center gap-4 text-sm">

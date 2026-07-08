@@ -3,6 +3,7 @@ import { Outlet, createRootRouteWithContext, createRoute, createRouter, redirect
 import { AppShell } from './components/AppShell.js';
 import { LoginPage } from './features/auth/LoginPage.js';
 import { RegisterPage } from './features/auth/RegisterPage.js';
+import { FavoritesPage } from './features/favorites/FavoritesPage.js';
 import { LibraryPage } from './features/library/LibraryPage.js';
 import { MovieFichePage } from './features/media/MovieFichePage.js';
 import { ShowFichePage } from './features/media/ShowFichePage.js';
@@ -60,6 +61,12 @@ const searchRoute = createRoute({
   component: SearchPage,
 });
 
+const favoritesRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: '/favorites',
+  component: FavoritesPage,
+});
+
 const showFicheRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: '/shows/$tmdbId',
@@ -97,7 +104,7 @@ const registerRoute = createRoute({
 
 export const routeTree = rootRoute.addChildren([
   indexRoute,
-  protectedRoute.addChildren([libraryRoute, searchRoute, showFicheRoute, movieFicheRoute]),
+  protectedRoute.addChildren([libraryRoute, searchRoute, favoritesRoute, showFicheRoute, movieFicheRoute]),
   loginRoute,
   registerRoute,
 ]);

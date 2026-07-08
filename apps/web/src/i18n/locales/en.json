@@ -9,6 +9,7 @@
   "nav": {
     "library": "Library",
     "search": "Search",
+    "favorites": "Favorites",
     "logout": "Log out"
   },
   "home": {
@@ -43,6 +44,14 @@
     "filterAll": "All",
     "emptyTitle": "Your library is empty",
     "emptyDescription": "Add shows or movies from search to start tracking your progress.",
+    "emptyCta": "Search for a title"
+  },
+  "favorites": {
+    "add": "Add to favorites",
+    "remove": "Remove from favorites",
+    "title": "Favorites",
+    "emptyTitle": "You have no favorites yet",
+    "emptyDescription": "Add shows or movies from search to find them here.",
     "emptyCta": "Search for a title"
   },
   "login": {

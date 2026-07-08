@@ -106,6 +106,17 @@ vi.mock('../../../src/features/tracking/hooks/use-tracked-item.js', () => ({
   useTrackedItemByTmdb: useTrackedItemByTmdbMock,
 }));
 
+// T6a addition: MovieFichePage is expected to render the real FavoriteButton
+// (props { tmdbId, mediaType }). Its own behaviour (toggle, mutate wiring,
+// busy state) is covered in isolation by
+// tests/features/favorites/favorite-button.spec.tsx, so here the component
+// is mocked out to a simple stub — this spec only proves MovieFichePage
+// renders it (integration), without pulling in useFavoriteByTmdb/
+// useAddFavorite/useRemoveFavorite mocking concerns.
+vi.mock('../../../src/features/favorites/components/FavoriteButton.js', () => ({
+  FavoriteButton: (): JSX.Element => <div data-testid="favorite-button" />,
+}));
+
 // Imported after the mocks above so MovieFichePage resolves the mocked hooks.
 import { MovieFichePage } from '../../../src/features/media/MovieFichePage.js';
 
@@ -266,6 +277,15 @@ describe('MovieFichePage', () => {
     renderMovieFichePage();
 
     expect(await screen.findByText(i18n.t('media.tmdbAttribution'))).toBeInTheDocument();
+  });
+
+  it('should render the FavoriteButton', async () => {
+    useMovieMock.mockReturnValue(successState(sampleMovie));
+    useAddTrackedItemMock.mockReturnValue(idleMutation());
+
+    renderMovieFichePage();
+
+    expect(await screen.findByTestId('favorite-button')).toBeInTheDocument();
   });
 
   it('should render an "add to library" button with the i18n label', async () => {

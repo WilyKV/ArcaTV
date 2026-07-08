@@ -9,6 +9,7 @@
   "nav": {
     "library": "Bibliothèque",
     "search": "Recherche",
+    "favorites": "Favoris",
     "logout": "Déconnexion"
   },
   "home": {
@@ -43,6 +44,14 @@
     "filterAll": "Tous",
     "emptyTitle": "Votre bibliothèque est vide",
     "emptyDescription": "Ajoutez des séries ou des films depuis la recherche pour commencer à suivre votre progression.",
+    "emptyCta": "Rechercher un titre"
+  },
+  "favorites": {
+    "add": "Ajouter aux favoris",
+    "remove": "Retirer des favoris",
+    "title": "Favoris",
+    "emptyTitle": "Vous n'avez aucun favori",
+    "emptyDescription": "Ajoutez des séries ou des films depuis la recherche pour les retrouver ici.",
     "emptyCta": "Rechercher un titre"
   },
   "login": {
