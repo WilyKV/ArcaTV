@@ -3,6 +3,14 @@
     "name": "Bingelog",
     "loading": "Loading the application…"
   },
+  "common": {
+    "loading": "Loading…"
+  },
+  "nav": {
+    "library": "Library",
+    "search": "Search",
+    "logout": "Log out"
+  },
   "home": {
     "title": "Welcome to Bingelog",
     "subtitle": "Your show and movie library, coming soon.",
@@ -13,8 +21,22 @@
     "ok": "API is healthy",
     "error": "API unavailable"
   },
+  "tracking": {
+    "status": {
+      "PLANNED": "Planned",
+      "WATCHING": "Watching",
+      "PAUSED": "Paused",
+      "COMPLETED": "Completed",
+      "DROPPED": "Dropped"
+    }
+  },
   "library": {
-    "title": "Library"
+    "title": "Library",
+    "filterLabel": "Status",
+    "filterAll": "All",
+    "emptyTitle": "Your library is empty",
+    "emptyDescription": "Add shows or movies from search to start tracking your progress.",
+    "emptyCta": "Search for a title"
   },
   "login": {
     "title": "Login"

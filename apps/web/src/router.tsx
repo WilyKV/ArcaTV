@@ -1,9 +1,9 @@
 import { Outlet, createRootRouteWithContext, createRoute, createRouter, redirect } from '@tanstack/react-router';
-import type { JSX } from 'react';
-import { useTranslation } from 'react-i18next';
 
+import { AppShell } from './components/AppShell.js';
 import { LoginPage } from './features/auth/LoginPage.js';
 import { RegisterPage } from './features/auth/RegisterPage.js';
+import { LibraryPage } from './features/library/LibraryPage.js';
 
 export interface RouterAuthContext {
   readonly status: 'authenticated' | 'unauthenticated';
@@ -15,21 +15,6 @@ interface RouterContext {
 
 interface LoginSearch {
   readonly redirect?: string;
-}
-
-function AppShell(): JSX.Element {
-  const { t } = useTranslation();
-  return (
-    <div>
-      <header>{t('app.name')}</header>
-      <Outlet />
-    </div>
-  );
-}
-
-function LibraryPage(): JSX.Element {
-  const { t } = useTranslation();
-  return <div>{t('library.title')}</div>;
 }
 
 function parseLoginSearch(search: Record<string, unknown>): LoginSearch {

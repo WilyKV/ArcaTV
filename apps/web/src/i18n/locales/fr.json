@@ -3,6 +3,14 @@
     "name": "Bingelog",
     "loading": "Chargement de l'application…"
   },
+  "common": {
+    "loading": "Chargement…"
+  },
+  "nav": {
+    "library": "Bibliothèque",
+    "search": "Recherche",
+    "logout": "Déconnexion"
+  },
   "home": {
     "title": "Bienvenue sur Bingelog",
     "subtitle": "Votre bibliothèque de séries et de films, bientôt ici.",
@@ -13,8 +21,22 @@
     "ok": "API opérationnelle",
     "error": "API indisponible"
   },
+  "tracking": {
+    "status": {
+      "PLANNED": "À voir",
+      "WATCHING": "En cours",
+      "PAUSED": "En pause",
+      "COMPLETED": "Terminé",
+      "DROPPED": "Abandonné"
+    }
+  },
   "library": {
-    "title": "Bibliothèque"
+    "title": "Bibliothèque",
+    "filterLabel": "Statut",
+    "filterAll": "Tous",
+    "emptyTitle": "Votre bibliothèque est vide",
+    "emptyDescription": "Ajoutez des séries ou des films depuis la recherche pour commencer à suivre votre progression.",
+    "emptyCta": "Rechercher un titre"
   },
   "login": {
     "title": "Connexion"
