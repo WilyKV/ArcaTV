@@ -44,6 +44,17 @@
   "register": {
     "title": "Inscription"
   },
+  "search": {
+    "inputLabel": "Rechercher une série ou un film",
+    "emptyPrompt": "Commencez à taper pour rechercher une série ou un film.",
+    "noResults": "Aucun résultat pour cette recherche."
+  },
+  "media": {
+    "type": {
+      "show": "Série",
+      "movie": "Film"
+    }
+  },
   "auth": {
     "register": {
       "title": "Créer un compte",

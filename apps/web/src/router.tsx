@@ -4,6 +4,7 @@ import { AppShell } from './components/AppShell.js';
 import { LoginPage } from './features/auth/LoginPage.js';
 import { RegisterPage } from './features/auth/RegisterPage.js';
 import { LibraryPage } from './features/library/LibraryPage.js';
+import { SearchPage } from './features/search/SearchPage.js';
 
 export interface RouterAuthContext {
   readonly status: 'authenticated' | 'unauthenticated';
@@ -51,6 +52,12 @@ const libraryRoute = createRoute({
   component: LibraryPage,
 });
 
+const searchRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: '/search',
+  component: SearchPage,
+});
+
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
@@ -76,7 +83,7 @@ const registerRoute = createRoute({
 
 export const routeTree = rootRoute.addChildren([
   indexRoute,
-  protectedRoute.addChildren([libraryRoute]),
+  protectedRoute.addChildren([libraryRoute, searchRoute]),
   loginRoute,
   registerRoute,
 ]);
