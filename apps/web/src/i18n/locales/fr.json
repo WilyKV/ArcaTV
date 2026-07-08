@@ -54,6 +54,11 @@
     "emptyDescription": "Ajoutez des séries ou des films depuis la recherche pour les retrouver ici.",
     "emptyCta": "Rechercher un titre"
   },
+  "ratings": {
+    "title": "Votre note",
+    "rateLabel": "Noter {{n}}/10",
+    "remove": "Retirer ma note"
+  },
   "login": {
     "title": "Connexion"
   },

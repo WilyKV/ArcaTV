@@ -54,6 +54,11 @@
     "emptyDescription": "Add shows or movies from search to find them here.",
     "emptyCta": "Search for a title"
   },
+  "ratings": {
+    "title": "Your rating",
+    "rateLabel": "Rate {{n}}/10",
+    "remove": "Remove my rating"
+  },
   "login": {
     "title": "Login"
   },

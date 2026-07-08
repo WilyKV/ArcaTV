@@ -9,6 +9,7 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner.js';
 import { PosterImage } from '../../components/ui/PosterImage.js';
 import { Spinner } from '../../components/ui/Spinner.js';
 import { FavoriteButton } from '../favorites/components/FavoriteButton.js';
+import { RatingWidget } from '../ratings/components/RatingWidget.js';
 import { ApiError } from '../../lib/api/errors.js';
 import { useMarkEpisodeWatched } from '../tracking/hooks/use-mark-episode-watched.js';
 import { useMarkSeasonWatched } from '../tracking/hooks/use-mark-season-watched.js';
@@ -20,14 +21,20 @@ import { useAddTrackedItem } from './hooks/use-add-tracked-item.js';
 import { useShow } from './hooks/use-show.js';
 
 function errorMessageKey(error: Error | null): string {
-  return error instanceof ApiError && error.code === 'MEDIA_NOT_FOUND' ? 'media.notFound' : 'errors.generic';
+  return error instanceof ApiError && error.code === 'MEDIA_NOT_FOUND'
+    ? 'media.notFound'
+    : 'errors.generic';
 }
 
 function yearFromDate(date: string | null): string | null {
   return date === null ? null : date.slice(0, 4);
 }
 
-function SeasonList({ seasons }: { readonly seasons: readonly ShowSeasonAggregate[] }): JSX.Element {
+function SeasonList({
+  seasons,
+}: {
+  readonly seasons: readonly ShowSeasonAggregate[];
+}): JSX.Element {
   const { t } = useTranslation();
 
   return (
@@ -94,7 +101,10 @@ interface SeasonWatchedButtonsProps {
   readonly onMarkSeasonWatched: (seasonNumber: number) => void;
 }
 
-function SeasonWatchedButtons({ seasons, onMarkSeasonWatched }: SeasonWatchedButtonsProps): JSX.Element {
+function SeasonWatchedButtons({
+  seasons,
+  onMarkSeasonWatched,
+}: SeasonWatchedButtonsProps): JSX.Element {
   const { t } = useTranslation();
 
   return (
@@ -130,7 +140,11 @@ function TrackingSection({
   return (
     <div className="flex flex-col gap-3">
       {percent !== null && <ProgressBar percent={percent} />}
-      <NextEpisodePanel nextEpisode={nextEpisode} isMarking={isMarkingEpisode} onMarkWatched={onMarkEpisodeWatched} />
+      <NextEpisodePanel
+        nextEpisode={nextEpisode}
+        isMarking={isMarkingEpisode}
+        onMarkWatched={onMarkEpisodeWatched}
+      />
       <SeasonWatchedButtons seasons={seasons} onMarkSeasonWatched={onMarkSeasonWatched} />
     </div>
   );
@@ -159,6 +173,7 @@ function ShowDetails({
         </div>
         {year !== null && <span className="text-sm text-slate-400">{year}</span>}
         <p className="text-sm text-slate-300">{show.overview}</p>
+        <RatingWidget targetType="show" tmdbId={tmdbId} />
         {!isTracked && <AddToLibraryButton tmdbId={tmdbId} />}
       </div>
     </header>

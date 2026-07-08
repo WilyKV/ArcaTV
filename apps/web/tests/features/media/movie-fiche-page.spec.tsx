@@ -117,6 +117,17 @@ vi.mock('../../../src/features/favorites/components/FavoriteButton.js', () => ({
   FavoriteButton: (): JSX.Element => <div data-testid="favorite-button" />,
 }));
 
+// T6b addition: MovieFichePage is expected to render the real RatingWidget
+// (props { targetType, tmdbId }). Its own behaviour (star radios, upsert/
+// delete wiring, busy/loading states) is covered in isolation by
+// tests/features/ratings/rating-widget.spec.tsx, so here the component is
+// mocked out to a simple stub — this spec only proves MovieFichePage renders
+// it (integration), without pulling in useRatingByTarget/useUpsertRating/
+// useDeleteRating mocking concerns.
+vi.mock('../../../src/features/ratings/components/RatingWidget.js', () => ({
+  RatingWidget: (): JSX.Element => <div data-testid="rating-widget" />,
+}));
+
 // Imported after the mocks above so MovieFichePage resolves the mocked hooks.
 import { MovieFichePage } from '../../../src/features/media/MovieFichePage.js';
 
@@ -286,6 +297,15 @@ describe('MovieFichePage', () => {
     renderMovieFichePage();
 
     expect(await screen.findByTestId('favorite-button')).toBeInTheDocument();
+  });
+
+  it('should render the RatingWidget', async () => {
+    useMovieMock.mockReturnValue(successState(sampleMovie));
+    useAddTrackedItemMock.mockReturnValue(idleMutation());
+
+    renderMovieFichePage();
+
+    expect(await screen.findByTestId('rating-widget')).toBeInTheDocument();
   });
 
   it('should render an "add to library" button with the i18n label', async () => {

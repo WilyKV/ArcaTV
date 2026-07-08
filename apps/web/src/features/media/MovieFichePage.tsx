@@ -9,13 +9,16 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner.js';
 import { PosterImage } from '../../components/ui/PosterImage.js';
 import { Spinner } from '../../components/ui/Spinner.js';
 import { FavoriteButton } from '../favorites/components/FavoriteButton.js';
+import { RatingWidget } from '../ratings/components/RatingWidget.js';
 import { ApiError } from '../../lib/api/errors.js';
 import { useTrackedItemByTmdb } from '../tracking/hooks/use-tracked-item.js';
 import { useAddTrackedItem } from './hooks/use-add-tracked-item.js';
 import { useMovie } from './hooks/use-movie.js';
 
 function errorMessageKey(error: Error | null): string {
-  return error instanceof ApiError && error.code === 'MEDIA_NOT_FOUND' ? 'media.notFound' : 'errors.generic';
+  return error instanceof ApiError && error.code === 'MEDIA_NOT_FOUND'
+    ? 'media.notFound'
+    : 'errors.generic';
 }
 
 function yearFromDate(date: string | null): string | null {
@@ -74,6 +77,7 @@ function MovieDetails({
         </div>
         {year !== null && <span className="text-sm text-slate-400">{year}</span>}
         <p className="text-sm text-slate-300">{movie.overview}</p>
+        <RatingWidget targetType="movie" tmdbId={tmdbId} />
         {isTracked ? <InLibraryIndicator /> : <AddToLibraryButton tmdbId={tmdbId} />}
       </div>
     </header>
