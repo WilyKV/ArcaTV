@@ -247,7 +247,7 @@ describe('RegisterPage', () => {
 
     const describedBy = emailInput.getAttribute('aria-describedby');
     expect(describedBy).toBeTruthy();
-    // eslint-disable-next-line testing-library/no-node-access -- resolving the described-by id is the only way to check the linkage
+     
     const errorElement = document.getElementById(describedBy ?? '');
     expect(errorElement).not.toBeNull();
     expect(errorElement).toHaveAttribute('role', 'alert');

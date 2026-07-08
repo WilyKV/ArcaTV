@@ -241,7 +241,9 @@ describe('accountExportSchema', () => {
 
   it('rejects a ratings entry missing the comment field entirely (must be present, nullable rather than optional)', () => {
     const valid = buildValidExport() as { ratings: Array<Record<string, unknown>> };
-    const { comment: _comment, ...ratingWithoutComment } = valid.ratings[0];
+    const firstRating = valid.ratings[0];
+    if (firstRating === undefined) throw new Error('fixture invariant: ratings[0] must exist');
+    const { comment: _comment, ...ratingWithoutComment } = firstRating;
     const invalid = { ...valid, ratings: [ratingWithoutComment] };
 
     expect(accountExportSchema.safeParse(invalid).success).toBe(false);
@@ -279,9 +281,13 @@ describe('accountExportSchema', () => {
 
   it('rejects a lists item entry with a negative position', () => {
     const valid = buildValidExport() as { lists: Array<{ items: Array<Record<string, unknown>> } & Record<string, unknown>> };
+    const firstList = valid.lists[0];
+    if (firstList === undefined) throw new Error('fixture invariant: lists[0] must exist');
+    const firstItem = firstList.items[0];
+    if (firstItem === undefined) throw new Error('fixture invariant: lists[0].items[0] must exist');
     const invalid = {
       ...valid,
-      lists: [{ ...valid.lists[0], items: [{ ...valid.lists[0].items[0], position: -1 }] }],
+      lists: [{ ...firstList, items: [{ ...firstItem, position: -1 }] }],
     };
 
     expect(accountExportSchema.safeParse(invalid).success).toBe(false);
@@ -289,9 +295,13 @@ describe('accountExportSchema', () => {
 
   it('rejects a lists item entry with an unexpected extra field (.strict())', () => {
     const valid = buildValidExport() as { lists: Array<{ items: Array<Record<string, unknown>> } & Record<string, unknown>> };
+    const firstList = valid.lists[0];
+    if (firstList === undefined) throw new Error('fixture invariant: lists[0] must exist');
+    const firstItem = firstList.items[0];
+    if (firstItem === undefined) throw new Error('fixture invariant: lists[0].items[0] must exist');
     const invalid = {
       ...valid,
-      lists: [{ ...valid.lists[0], items: [{ ...valid.lists[0].items[0], addedBy: 'leak' }] }],
+      lists: [{ ...firstList, items: [{ ...firstItem, addedBy: 'leak' }] }],
     };
 
     expect(accountExportSchema.safeParse(invalid).success).toBe(false);

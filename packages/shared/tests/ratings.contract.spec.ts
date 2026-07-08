@@ -283,7 +283,9 @@ describe('ratingByTargetQuerySchema', () => {
   it('coerces raw query-string tmdbId to a number for a show target', () => {
     const result = ratingByTargetQuerySchema.safeParse({ targetType: 'show', tmdbId: '1399' });
     expect(result.success).toBe(true);
-    expect(result.success && result.data.tmdbId).toBe(1399);
+    if (!result.success) throw new Error('expected a successful parse');
+    if (result.data.targetType !== 'show') throw new Error('expected a show target');
+    expect(result.data.tmdbId).toBe(1399);
   });
 
   it('coerces raw query-string showTmdbId/seasonNumber/episodeNumber for an episode target', () => {
