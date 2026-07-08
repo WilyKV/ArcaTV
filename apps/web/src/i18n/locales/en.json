@@ -69,7 +69,17 @@
     "delete": "Delete",
     "create": "Create",
     "nameLabel": "List name",
-    "descriptionLabel": "Description (optional)"
+    "descriptionLabel": "Description (optional)",
+    "notFound": "This list could not be found.",
+    "removeItem": "Remove",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "rename": "Rename",
+    "emptyItems": "This list has no items yet.",
+    "chooseList": "Choose a list",
+    "addToList": "Add to list",
+    "noListsYet": "You have no lists yet. Create one to add items to it.",
+    "added": "Added to the list."
   },
   "login": {
     "title": "Login"

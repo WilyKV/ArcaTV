@@ -9,6 +9,7 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner.js';
 import { PosterImage } from '../../components/ui/PosterImage.js';
 import { Spinner } from '../../components/ui/Spinner.js';
 import { FavoriteButton } from '../favorites/components/FavoriteButton.js';
+import { AddToListButton } from '../lists/components/AddToListButton.js';
 import { RatingWidget } from '../ratings/components/RatingWidget.js';
 import { ApiError } from '../../lib/api/errors.js';
 import { useTrackedItemByTmdb } from '../tracking/hooks/use-tracked-item.js';
@@ -78,6 +79,7 @@ function MovieDetails({
         {year !== null && <span className="text-sm text-slate-400">{year}</span>}
         <p className="text-sm text-slate-300">{movie.overview}</p>
         <RatingWidget targetType="movie" tmdbId={tmdbId} />
+        <AddToListButton tmdbId={tmdbId} mediaType="movie" />
         {isTracked ? <InLibraryIndicator /> : <AddToLibraryButton tmdbId={tmdbId} />}
       </div>
     </header>

@@ -69,7 +69,17 @@
     "delete": "Supprimer",
     "create": "Créer",
     "nameLabel": "Nom de la liste",
-    "descriptionLabel": "Description (optionnelle)"
+    "descriptionLabel": "Description (optionnelle)",
+    "notFound": "Cette liste est introuvable.",
+    "removeItem": "Retirer",
+    "moveUp": "Monter",
+    "moveDown": "Descendre",
+    "rename": "Renommer",
+    "emptyItems": "Cette liste ne contient aucun élément.",
+    "chooseList": "Choisir une liste",
+    "addToList": "Ajouter à la liste",
+    "noListsYet": "Vous n'avez aucune liste. Créez-en une pour pouvoir y ajouter des éléments.",
+    "added": "Ajouté à la liste."
   },
   "login": {
     "title": "Connexion"

@@ -5,6 +5,7 @@ import { LoginPage } from './features/auth/LoginPage.js';
 import { RegisterPage } from './features/auth/RegisterPage.js';
 import { FavoritesPage } from './features/favorites/FavoritesPage.js';
 import { LibraryPage } from './features/library/LibraryPage.js';
+import { ListDetailPage } from './features/lists/ListDetailPage.js';
 import { ListsPage } from './features/lists/ListsPage.js';
 import { MovieFichePage } from './features/media/MovieFichePage.js';
 import { ShowFichePage } from './features/media/ShowFichePage.js';
@@ -74,6 +75,12 @@ const listsRoute = createRoute({
   component: ListsPage,
 });
 
+const listDetailRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: '/lists/$listId',
+  component: ListDetailPage,
+});
+
 const showFicheRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: '/shows/$tmdbId',
@@ -111,7 +118,15 @@ const registerRoute = createRoute({
 
 export const routeTree = rootRoute.addChildren([
   indexRoute,
-  protectedRoute.addChildren([libraryRoute, searchRoute, favoritesRoute, listsRoute, showFicheRoute, movieFicheRoute]),
+  protectedRoute.addChildren([
+    libraryRoute,
+    searchRoute,
+    favoritesRoute,
+    listsRoute,
+    listDetailRoute,
+    showFicheRoute,
+    movieFicheRoute,
+  ]),
   loginRoute,
   registerRoute,
 ]);

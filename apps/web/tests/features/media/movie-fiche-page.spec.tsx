@@ -128,6 +128,17 @@ vi.mock('../../../src/features/ratings/components/RatingWidget.js', () => ({
   RatingWidget: (): JSX.Element => <div data-testid="rating-widget" />,
 }));
 
+// T6c-b addition: MovieFichePage is expected to render the real
+// AddToListButton (props { tmdbId, mediaType }). Its own behaviour (list
+// select population, busy/success states, mutate wiring) is covered in
+// isolation by tests/features/lists/add-to-list-button.spec.tsx, so here the
+// component is mocked out to a simple stub — this spec only proves
+// MovieFichePage renders it (integration), without pulling in useLists/
+// useAddListItem mocking concerns.
+vi.mock('../../../src/features/lists/components/AddToListButton.js', () => ({
+  AddToListButton: (): JSX.Element => <div data-testid="add-to-list-button" />,
+}));
+
 // Imported after the mocks above so MovieFichePage resolves the mocked hooks.
 import { MovieFichePage } from '../../../src/features/media/MovieFichePage.js';
 
@@ -306,6 +317,15 @@ describe('MovieFichePage', () => {
     renderMovieFichePage();
 
     expect(await screen.findByTestId('rating-widget')).toBeInTheDocument();
+  });
+
+  it('should render the AddToListButton', async () => {
+    useMovieMock.mockReturnValue(successState(sampleMovie));
+    useAddTrackedItemMock.mockReturnValue(idleMutation());
+
+    renderMovieFichePage();
+
+    expect(await screen.findByTestId('add-to-list-button')).toBeInTheDocument();
   });
 
   it('should render an "add to library" button with the i18n label', async () => {

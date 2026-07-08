@@ -9,6 +9,7 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner.js';
 import { PosterImage } from '../../components/ui/PosterImage.js';
 import { Spinner } from '../../components/ui/Spinner.js';
 import { FavoriteButton } from '../favorites/components/FavoriteButton.js';
+import { AddToListButton } from '../lists/components/AddToListButton.js';
 import { RatingWidget } from '../ratings/components/RatingWidget.js';
 import { ApiError } from '../../lib/api/errors.js';
 import { useMarkEpisodeWatched } from '../tracking/hooks/use-mark-episode-watched.js';
@@ -174,6 +175,7 @@ function ShowDetails({
         {year !== null && <span className="text-sm text-slate-400">{year}</span>}
         <p className="text-sm text-slate-300">{show.overview}</p>
         <RatingWidget targetType="show" tmdbId={tmdbId} />
+        <AddToListButton tmdbId={tmdbId} mediaType="show" />
         {!isTracked && <AddToLibraryButton tmdbId={tmdbId} />}
       </div>
     </header>
