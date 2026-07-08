@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { createContext, useCallback, useContext, useEffect, useState, type JSX, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 
 import type { MeResponse, RegisterRequest } from '@bingelog/shared';
 
@@ -33,25 +33,35 @@ async function bootstrapSession(): Promise<MeResponse | null> {
 export function AuthProvider({ children, queryClient }: AuthProviderProps): JSX.Element {
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [user, setUser] = useState<MeResponse | null>(null);
+  // Holds the single in-flight bootstrap promise across effect invocations.
+  const bootstrapRef = useRef<Promise<MeResponse | null> | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
+    let active = true;
 
-    bootstrapSession()
+    // React.StrictMode double-invokes effects in dev (mount -> cleanup -> mount).
+    // bootstrapSession() calls refresh() then getMe(), and the refresh token is
+    // rotated server-side on use: firing it twice would revoke the session on the
+    // second (reused) token. The ref ensures refresh()/getMe() run exactly once
+    // across the double-invocation, while `active` still guards against applying
+    // state from an invocation whose cleanup already ran (including a real unmount).
+    bootstrapRef.current ??= bootstrapSession();
+
+    bootstrapRef.current
       .then((me) => {
-        if (cancelled) return;
+        if (!active) return;
         setUser(me);
         setStatus('authenticated');
       })
       .catch(() => {
-        if (cancelled) return;
+        if (!active) return;
         tokenStore.clear();
         setUser(null);
         setStatus('unauthenticated');
       });
 
     return () => {
-      cancelled = true;
+      active = false;
     };
   }, []);
 

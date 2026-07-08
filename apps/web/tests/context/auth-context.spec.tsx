@@ -11,7 +11,7 @@
  */
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { StrictMode, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createProblemDetails, type AccessTokenResponse, type MeResponse, type RegisterRequest } from '@bingelog/shared';
@@ -60,6 +60,16 @@ const registerInput: RegisterRequest = {
 function makeWrapper(queryClient?: QueryClient): (props: { children: ReactNode }) => ReturnType<typeof AuthProvider> {
   return function Wrapper({ children }: { children: ReactNode }): ReturnType<typeof AuthProvider> {
     return <AuthProvider {...(queryClient ? { queryClient } : {})}>{children}</AuthProvider>;
+  };
+}
+
+function makeStrictModeWrapper(queryClient?: QueryClient): (props: { children: ReactNode }) => ReturnType<typeof AuthProvider> {
+  return function StrictWrapper({ children }: { children: ReactNode }): ReturnType<typeof AuthProvider> {
+    return (
+      <StrictMode>
+        <AuthProvider {...(queryClient ? { queryClient } : {})}>{children}</AuthProvider>
+      </StrictMode>
+    );
   };
 }
 
@@ -286,6 +296,43 @@ describe('AuthContext', () => {
       expect(() => renderHook(() => useAuth())).toThrow(/useAuth/i);
 
       consoleErrorSpy.mockRestore();
+    });
+  });
+
+  describe('bootstrap under React.StrictMode', () => {
+    it('should call authApi.refresh exactly once even when effects are double-invoked (StrictMode)', async () => {
+      authApi.refresh.mockResolvedValue(accessTokenResponse);
+      authApi.getMe.mockResolvedValue(meResponse);
+
+      const { result } = renderHook(() => useAuth(), { wrapper: makeStrictModeWrapper() });
+
+      // Let the double-invoked (StrictMode) effects and their promise chains settle.
+      await waitFor(() => expect(authApi.refresh).toHaveBeenCalled());
+      await waitFor(() => expect(result.current.status).toBe('authenticated'));
+
+      // The guard under test must dedupe the StrictMode double-invocation down to a
+      // single network round-trip, otherwise the server's refresh-token rotation sees
+      // a reuse of the same refresh token and revokes the session.
+      expect(authApi.refresh).toHaveBeenCalledTimes(1);
+      expect(authApi.getMe).toHaveBeenCalledTimes(1);
+
+      // The happy path must still work: authenticated with the fetched user.
+      expect(result.current.user).toEqual(meResponse);
+      expect(tokenStore.get()).toBe(accessTokenResponse.accessToken);
+    });
+
+    it('should still reach unauthenticated once when refresh rejects under StrictMode', async () => {
+      authApi.refresh.mockRejectedValue(new Error('no refresh token'));
+
+      const { result } = renderHook(() => useAuth(), { wrapper: makeStrictModeWrapper() });
+
+      await waitFor(() => expect(authApi.refresh).toHaveBeenCalled());
+      await waitFor(() => expect(result.current.status).toBe('unauthenticated'));
+
+      expect(authApi.refresh).toHaveBeenCalledTimes(1);
+      expect(authApi.getMe).not.toHaveBeenCalled();
+      expect(result.current.user).toBeNull();
+      expect(tokenStore.get()).toBeNull();
     });
   });
 });
