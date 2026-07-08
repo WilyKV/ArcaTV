@@ -31,11 +31,11 @@ import { CurrentUser } from '../../common/auth/current-user.decorator.js';
 import { Public } from '../../common/auth/public.decorator.js';
 import { AccountErrorFilter } from './account-error.filter.js';
 import { readCookie } from './cookie.util.js';
+import { buildRefreshTokenCookieOptions } from './refresh-cookie-options.js';
 import { LoginRequestDto } from './dto/login.dto.js';
 import { RegisterRequestDto } from './dto/register.dto.js';
 
 const REFRESH_TOKEN_COOKIE = 'refresh_token';
-const REFRESH_TOKEN_COOKIE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 // register/login/refresh/logout are each individually public with respect to
 // the bearer-token JwtAuthGuard: register/login obviously (no account yet);
@@ -110,7 +110,10 @@ export class AccountController {
     if (refreshToken !== undefined) {
       await this.logoutUseCase.execute({ refreshToken });
     }
-    response.clearCookie(REFRESH_TOKEN_COOKIE, { path: '/' });
+    const { maxAge: _maxAge, ...clearCookieOptions } = buildRefreshTokenCookieOptions(
+      process.env['NODE_ENV'],
+    );
+    response.clearCookie(REFRESH_TOKEN_COOKIE, clearCookieOptions);
   }
 
   // No @Public() here, deliberately: this route must be gated by the global
@@ -130,12 +133,7 @@ export class AccountController {
   }
 
   private setRefreshTokenCookie(response: Response, token: string): void {
-    response.cookie(REFRESH_TOKEN_COOKIE, token, {
-      httpOnly: true,
-      secure: true,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: REFRESH_TOKEN_COOKIE_MAX_AGE_MS,
-    });
+    const options = buildRefreshTokenCookieOptions(process.env['NODE_ENV']);
+    response.cookie(REFRESH_TOKEN_COOKIE, token, options);
   }
 }
