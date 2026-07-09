@@ -106,6 +106,41 @@ function readFixtureRows(): TrackingV2Row[] {
   return parseCsv(content).rows;
 }
 
+/**
+ * ============================================================================
+ * NOTE FOR THE GREEN-PHASE DEVELOPER — code-review FIX4 companion coverage
+ * (bound `parsePositiveIntegerColumn`'s digit count, tranche T-d GO-merge
+ * follow-up)
+ * ============================================================================
+ * See `user-tv-show-data-parser.spec.ts`'s FIX4 note for the full rationale
+ * (precision loss / potential `Infinity` from an unbounded digit-only
+ * string reaching `Number()`, same failure class as FIX1's poison-pill
+ * movie title). This file's `parseTrackingV2Row` uses its OWN independent
+ * copy of `parsePositiveIntegerColumn` (`tracking-v2.parser.ts` lines
+ * 35-41, byte-for-byte identical to `user-tv-show-data.parser.ts`'s copy)
+ * for `s_id`, `season_number`, and `episode_number`. Fixing only the
+ * `user_tv_show_data.csv` parser and leaving this one unpatched would keep
+ * the exact same corrupted-id risk alive for `tracking-prod-records-v2.csv`
+ * imports — this is why the review asked for coverage "des deux côtés".
+ *
+ * These tests apply the SAME bound (10 digits, `MAX_ID_DIGITS` below,
+ * mirroring `MAX_TV_SHOW_ID_DIGITS` in the sibling spec) to `s_id`, and pin
+ * the existing `invalid` reason strings this file already asserts elsewhere
+ * (`'watch-episode row is missing a numeric s_id'` /
+ * `'user-series row is missing a numeric s_id'`) — an oversized `s_id` is
+ * just another way of saying "not a usable numeric id", so it reuses the
+ * SAME code path/reason as the existing "missing"/"non-numeric" cases
+ * above, no new reason string required.
+ *
+ * Only `s_id` is exercised below (not `season_number`/`episode_number`)
+ * since all three route through the identical shared-by-copy-paste helper
+ * in this file — fixing the helper once fixes all three call sites at
+ * once; `s_id` is representative and keeps this addition minimal per the
+ * review's "MINEUR défense" framing.
+ * ============================================================================
+ */
+const MAX_ID_DIGITS = 10;
+
 describe('parseTrackingV2Row', () => {
   describe('watch-episode-* -> watched-episode', () => {
     it('should map a valid watch-episode row to a fully populated watched-episode item', () => {
@@ -476,6 +511,88 @@ describe('parseTrackingV2Row', () => {
         'invalid', // row 6: watch-episode missing s_id/season_number
         'unknown', // row 7: unrecognized key prefix
       ]);
+    });
+  });
+
+  describe('s_id digit-count bound (poison-pill defense — code-review FIX4, companion to user-tv-show-data-parser.spec.ts)', () => {
+    it('classifies a watch-episode row as invalid when s_id is a 30-digit numeric string (grossly oversized)', () => {
+      const input = row(21, {
+        key: 'watch-episode-aaaa-bbbb',
+        s_id: '1'.repeat(30),
+        season_number: '1',
+        episode_number: '1',
+      });
+
+      const item = parseTrackingV2Row(input);
+
+      expect(item).toEqual({
+        kind: 'invalid',
+        rowNumber: 21,
+        reason: 'watch-episode row is missing a numeric s_id',
+      });
+    });
+
+    it('classifies a watch-episode row as watched-episode when s_id has exactly MAX_ID_DIGITS digits (boundary: at the bound is OK)', () => {
+      const sId = '9'.repeat(MAX_ID_DIGITS);
+      const input = row(22, {
+        key: 'watch-episode-aaaa-bbbb',
+        s_id: sId,
+        season_number: '1',
+        episode_number: '1',
+      });
+
+      const item = parseTrackingV2Row(input);
+
+      expect(item.kind).toBe('watched-episode');
+      if (item.kind === 'watched-episode') {
+        expect(item.showTvdbId).toBe(Number(sId));
+      }
+    });
+
+    it('classifies a watch-episode row as invalid when s_id has MAX_ID_DIGITS + 1 digits (boundary: one digit over)', () => {
+      const input = row(23, {
+        key: 'watch-episode-aaaa-bbbb',
+        s_id: '9'.repeat(MAX_ID_DIGITS + 1),
+        season_number: '1',
+        episode_number: '1',
+      });
+
+      const item = parseTrackingV2Row(input);
+
+      expect(item.kind).toBe('invalid');
+    });
+
+    it('classifies a user-series row as invalid when s_id is a 30-digit numeric string (grossly oversized)', () => {
+      const input = row(24, {
+        key: 'user-series-cccccccc-cccc-cccc-cccc-cccccccccccc',
+        s_id: '2'.repeat(30),
+        series_name: 'Show With A Corrupted Id',
+      });
+
+      const item = parseTrackingV2Row(input);
+
+      expect(item).toEqual({
+        kind: 'invalid',
+        rowNumber: 24,
+        reason: 'user-series row is missing a numeric s_id',
+      });
+    });
+
+    it('non-regression: a realistic short s_id (6 digits, well under the bound) still resolves normally on both row kinds', () => {
+      const watchEpisodeInput = row(25, {
+        key: 'watch-episode-aaaa-bbbb',
+        s_id: '100001',
+        season_number: '1',
+        episode_number: '1',
+      });
+      const userSeriesInput = row(26, {
+        key: 'user-series-cccccccc-cccc-cccc-cccc-cccccccccccc',
+        s_id: '100002',
+        series_name: 'Série Exemple B',
+      });
+
+      expect(parseTrackingV2Row(watchEpisodeInput).kind).toBe('watched-episode');
+      expect(parseTrackingV2Row(userSeriesInput).kind).toBe('followed-series');
     });
   });
 });

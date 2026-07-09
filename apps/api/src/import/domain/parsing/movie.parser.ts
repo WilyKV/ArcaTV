@@ -1,3 +1,5 @@
+import { MAX_SEARCH_QUERY_LENGTH } from '@bingelog/shared';
+
 import type { ImportItem } from '../model/import-item.js';
 
 /**
@@ -25,6 +27,13 @@ const AGGREGATE_ROW_REASON =
   'movie row is the tracking-prod-records.csv aggregate/total row (movie_name is empty), not an individual movie';
 const LIST_ROW_REASON = 'movie row belongs to a list, handled by the lists import tranche';
 const RELEASE_YEAR_PATTERN = /^(\d{4})-\d{2}-\d{2}$/;
+
+// Aligned with the real downstream TMDB search-query bound
+// (packages/shared/src/contracts/catalog.contract.ts) so an oversized
+// movie_name is rejected here, before it can reach that constraint deep in
+// the resolver pipeline.
+const MAX_MOVIE_NAME_LENGTH = MAX_SEARCH_QUERY_LENGTH;
+const MOVIE_NAME_TOO_LONG_REASON = `movie_name exceeds the maximum allowed length of ${MAX_MOVIE_NAME_LENGTH} characters`;
 
 function column(row: MovieTrackingRow, name: string): string {
   return row.columns[name] ?? '';
@@ -55,6 +64,10 @@ export function parseMovieRow(row: MovieTrackingRow): ImportItem {
 
   if (column(row, 'type') === 'list') {
     return { kind: 'ignored', rowNumber: row.rowNumber, reason: LIST_ROW_REASON };
+  }
+
+  if (movieName.trim().length > MAX_MOVIE_NAME_LENGTH) {
+    return { kind: 'invalid', rowNumber: row.rowNumber, reason: MOVIE_NAME_TOO_LONG_REASON };
   }
 
   return {

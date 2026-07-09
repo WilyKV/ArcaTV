@@ -1,5 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 
+import { MAX_SEARCH_QUERY_LENGTH } from '@bingelog/shared';
+
 import { parseMovieRow } from './movie.parser.js';
 
 /**
@@ -111,6 +113,81 @@ import { parseMovieRow } from './movie.parser.js';
  *   it as an accidental fallthrough.
  * ============================================================================
  */
+
+/**
+ * ============================================================================
+ * NOTE FOR THE GREEN-PHASE DEVELOPER — code-review FIX1 (poison-pill
+ * `movie_name` defense, tranche T-d GO-merge follow-up)
+ * ============================================================================
+ * REVIEW FINDING BEING FIXED: an oversized `movie_name` (> the TMDB search
+ * query bound) passes `parseMovieRow` unchecked today, becomes a
+ * `watched-movie` `ImportItem`, and is later handed to
+ * `ResolveMovieUseCase.resolveByTitle` -> `ResolveMediaByTitleUseCase` ->
+ * the TMDB HTTP client, which does `searchQuerySchema.parse(query.title)`
+ * (packages/shared/src/contracts/catalog.contract.ts,
+ * apps/api/src/catalog/infrastructure/tmdb-http-client.ts). That schema is
+ * `z.string().trim().min(1).max(MAX_SEARCH_QUERY_LENGTH)` — an oversized
+ * title throws an uncaught `ZodError` that is NOT a modeled `MatchResult`
+ * variant, so it propagates out of `resolveByTitle`/`execute()` entirely.
+ * Net effect: one poisoned row (a movie title > 200 chars, which DOES happen
+ * in real TV Time exports for anthology/compilation titles) can leave an
+ * entire import job stuck in PROCESSING forever, and the failure is
+ * deterministic — retrying the same job never converges. This violates
+ * CLAUDE.md priority #1 ("Fiabilité de l'import ... sans perte de données").
+ *
+ * TARGET FIX — defense AT THE SOURCE, in `parseMovieRow` itself:
+ *   - Add a length guard on `movie_name` (measured AFTER `.trim()`, to match
+ *     `searchQuerySchema`'s own `.trim()` step — a title padded with
+ *     whitespace that trims down to a valid length must not be rejected).
+ *   - When the trimmed `movie_name` exceeds the bound -> return `{ kind:
+ *     'invalid', rowNumber, reason: MOVIE_NAME_TOO_LONG_REASON }` (see exact
+ *     reason string below) INSTEAD of `watched-movie`. The row becomes a
+ *     reported, traceable `invalid` record (surfaced to the user as
+ *     UNRESOLVED/needs-attention) — never a crash, never silently dropped.
+ *   - Do NOT throw. Do NOT import Zod / `searchQuerySchema` itself into this
+ *     pure domain parser (`movie.parser.ts` must stay dependency-light and
+ *     never talk HTTP/TMDB-shaped types) — only import the plain numeric
+ *     constant, exactly as this spec does below.
+ *
+ * BOUND VALUE & LOCATION — do not invent a new magic number:
+ *   `MAX_SEARCH_QUERY_LENGTH` (packages/shared/src/contracts/catalog.contract.ts,
+ *   currently `200`) is already exported from `@bingelog/shared` and is the
+ *   REAL downstream constraint this guard exists to front-run. Recommended:
+ *   in `movie.parser.ts`, `import { MAX_SEARCH_QUERY_LENGTH } from
+ *   '@bingelog/shared';` and either use it directly or alias it locally,
+ *   e.g. `const MAX_MOVIE_NAME_LENGTH = MAX_SEARCH_QUERY_LENGTH;` with a
+ *   one-line comment explaining the alignment (this spec does the same
+ *   aliasing below — keep the two in lockstep, do NOT hardcode `200` a
+ *   second time). This spec imports `MAX_SEARCH_QUERY_LENGTH` directly so
+ *   the tests stay correct even if TMDB's bound is ever revisited.
+ *
+ * DISPATCH ORDER — the new check is a NEW step 3, inserted BEFORE building
+ * `watched-movie`, but it must NOT run ahead of the two existing `ignored`
+ * checks (empty `movie_name` / `type === 'list'`):
+ *   1. `movie_name` empty -> `ignored` (AGGREGATE_ROW_REASON) — unaffected,
+ *      an empty string can never exceed the length bound anyway.
+ *   2. `type === 'list'` -> `ignored` (LIST_ROW_REASON) — takes priority
+ *      over the length check: a list-row's movie is out of scope for this
+ *      tranche regardless of how long its name is, so it must stay
+ *      `ignored`, never get reclassified as `invalid`. See the dedicated
+ *      test below that pins this down.
+ *   3. trimmed `movie_name` longer than `MAX_MOVIE_NAME_LENGTH` -> `invalid`
+ *      (MOVIE_NAME_TOO_LONG_REASON) — NEW.
+ *   4. else -> `watched-movie`, unchanged.
+ *
+ * REASON STRING: this spec asserts on SUBSTRINGS (`stringContaining`), not
+ * an exact string, to leave the developer free wording latitude — unlike
+ * `AGGREGATE_ROW_REASON`/`LIST_ROW_REASON` above (which are pinned exactly
+ * because they're pure prose with no interpolated value). The reason text
+ * MUST mention both "movie_name" and a word conveying "too long/exceeds" so
+ * a human triaging UNRESOLVED rows can understand why at a glance.
+ * ============================================================================
+ */
+
+// Kept as an alias of the real shared bound (not re-declared as a literal
+// `200`) so this spec cannot silently drift from `MAX_SEARCH_QUERY_LENGTH`
+// if that constant is ever tuned — see the NOTE above.
+const MAX_MOVIE_NAME_LENGTH = MAX_SEARCH_QUERY_LENGTH;
 
 const AGGREGATE_ROW_REASON =
   'movie row is the tracking-prod-records.csv aggregate/total row (movie_name is empty), not an individual movie';
@@ -269,5 +346,142 @@ describe('parseMovieRow', () => {
 
     // Assert
     expect(result).toMatchObject({ kind: 'watched-movie', movieName: 'Film With No Watch Count Column', watchCount: 0 });
+  });
+
+  describe('movie_name length guard (poison-pill defense — code-review FIX1)', () => {
+    it('returns "watched-movie" when movie_name is exactly MAX_MOVIE_NAME_LENGTH characters (boundary: at the bound is OK)', () => {
+      // Arrange
+      const movieName = 'A'.repeat(MAX_MOVIE_NAME_LENGTH);
+      const row = buildMovieRow({
+        movie_name: movieName,
+        type: 'follow',
+        watch_count: '1',
+        release_date: '2020-01-01',
+      });
+
+      // Act
+      const result = parseMovieRow(row);
+
+      // Assert
+      expect(result).toEqual({
+        kind: 'watched-movie',
+        rowNumber: 2,
+        movieName,
+        releaseYear: 2020,
+        watchCount: 1,
+      });
+    });
+
+    it('returns "invalid" (never crashes) when movie_name is MAX_MOVIE_NAME_LENGTH + 1 characters (boundary: one over the bound)', () => {
+      // Arrange
+      const movieName = 'A'.repeat(MAX_MOVIE_NAME_LENGTH + 1);
+      const row = buildMovieRow({
+        movie_name: movieName,
+        type: 'follow',
+        watch_count: '1',
+        release_date: '2020-01-01',
+      });
+
+      // Act
+      const result = parseMovieRow(row);
+
+      // Assert
+      expect(result.kind).toBe('invalid');
+      if (result.kind === 'invalid') {
+        expect(result.rowNumber).toBe(2);
+        expect(result.reason).toEqual(expect.stringContaining('movie_name'));
+        expect(result.reason.toLowerCase()).toMatch(/exceed|too long|max/);
+      }
+    });
+
+    it('returns "invalid" for a grossly oversized movie_name (e.g. 5000 characters), never throwing', () => {
+      // Arrange
+      const movieName = 'B'.repeat(5000);
+      const row = buildMovieRow({
+        movie_name: movieName,
+        type: 'follow',
+        watch_count: '1',
+        release_date: '2020-01-01',
+      });
+
+      // Act & Assert
+      expect(() => parseMovieRow(row)).not.toThrow();
+      expect(parseMovieRow(row).kind).toBe('invalid');
+    });
+
+    it('measures the length AFTER trimming: a movie_name that only exceeds the bound because of surrounding whitespace stays "watched-movie"', () => {
+      // Arrange — MAX_MOVIE_NAME_LENGTH core characters, padded with
+      // leading/trailing whitespace that pushes the RAW length past the
+      // bound but trims back down to exactly the bound.
+      const core = 'C'.repeat(MAX_MOVIE_NAME_LENGTH);
+      const row = buildMovieRow({
+        movie_name: `   ${core}   `,
+        type: 'follow',
+        watch_count: '1',
+        release_date: '2020-01-01',
+      });
+
+      // Act
+      const result = parseMovieRow(row);
+
+      // Assert
+      expect(result.kind).toBe('watched-movie');
+    });
+
+    it('measures the length AFTER trimming: a movie_name whose CORE (post-trim) content exceeds the bound stays "invalid" even though it is padded with whitespace', () => {
+      // Arrange — MAX_MOVIE_NAME_LENGTH + 1 core characters (still too long
+      // once trimmed), padded with extra whitespace on both sides.
+      const core = 'D'.repeat(MAX_MOVIE_NAME_LENGTH + 1);
+      const row = buildMovieRow({
+        movie_name: `   ${core}   `,
+        type: 'follow',
+        watch_count: '1',
+        release_date: '2020-01-01',
+      });
+
+      // Act
+      const result = parseMovieRow(row);
+
+      // Assert
+      expect(result.kind).toBe('invalid');
+    });
+
+    it('normal-length movie_name (well under the bound) is unaffected — non-regression', () => {
+      // Arrange
+      const row = buildMovieRow({
+        movie_name: 'A Perfectly Normal Movie Title',
+        type: 'follow',
+        watch_count: '2',
+        release_date: '2018-04-04',
+      });
+
+      // Act
+      const result = parseMovieRow(row);
+
+      // Assert
+      expect(result).toEqual({
+        kind: 'watched-movie',
+        rowNumber: 2,
+        movieName: 'A Perfectly Normal Movie Title',
+        releaseYear: 2018,
+        watchCount: 2,
+      });
+    });
+
+    it('a type=list row keeps "ignored" (LIST_ROW_REASON), NOT "invalid", even when its movie_name is oversized — the list check takes priority over the length guard', () => {
+      // Arrange
+      const row = buildMovieRow({
+        movie_name: 'E'.repeat(MAX_MOVIE_NAME_LENGTH + 1),
+        type: 'list',
+        watch_count: '1',
+        release_date: '2020-01-01',
+      });
+
+      // Act
+      const result = parseMovieRow(row);
+
+      // Assert
+      expect(result).toEqual({ kind: 'ignored', rowNumber: 2, reason: LIST_ROW_REASON });
+    });
   });
 });

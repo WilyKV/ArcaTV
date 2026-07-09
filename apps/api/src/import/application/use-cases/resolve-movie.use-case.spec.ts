@@ -256,6 +256,112 @@ function expectReasonToMention(result: { outcome: string; reason?: string }, tit
   expect(result.reason).toEqual(expect.stringContaining(title));
 }
 
+/**
+ * ============================================================================
+ * NOTE FOR THE GREEN-PHASE DEVELOPER — code-review FIX2 & FIX3 (T-d GO-merge
+ * follow-up)
+ * ============================================================================
+ *
+ * ----------------------------------------------------------------------------
+ * FIX2 — defense-in-depth: an UNEXPECTED thrown/rejected error from either
+ * catalog dependency must become `{ outcome: 'unresolved' }`, never escape
+ * `resolveByTitle`.
+ * ----------------------------------------------------------------------------
+ * CONTEXT: FIX1 (see `movie-parser.spec.ts`) already fixes the most common
+ * concrete trigger of this class of bug at the SOURCE — an oversized
+ * `movie_name` never reaches `resolveByTitle` at all anymore, because
+ * `parseMovieRow` now reports it as `invalid` up front. FIX2 is the
+ * DECISION, made explicitly here rather than left implicit, to ALSO harden
+ * `ResolveMovieUseCase` itself: `resolveMediaByTitle.execute(...)` and
+ * `getMovieDetails.execute(...)` are calls into another module's use-cases
+ * (`ResolveMediaByTitleUseCase`, `GetMovieDetailsUseCase`) which may, now or
+ * in the future, throw/reject with something that is NOT one of the
+ * modeled `MatchResult`/`GetMovieDetailsResult` variants — a `ZodError` from
+ * some validation this method doesn't know about, a bug in a future catalog
+ * change, etc. Today, any such throw propagates straight out of
+ * `resolveByTitle` uncaught (see current `resolve()`/`syncMatchedMovie()`
+ * bodies in resolve-movie.use-case.ts — neither has a try/catch), which
+ * means ONE poisoned/unexpected row can still stall an entire import job in
+ * PROCESSING, exactly like FIX1's bug, just via a DIFFERENT, not-yet-known
+ * trigger. Kept in scope (not skipped as "redundant with FIX1") because:
+ * FIX1 only closes the one KNOWN trigger (title length); FIX2 closes the
+ * whole CLASS of "unexpected exception from a dependency" for near-zero
+ * implementation cost, and this use-case is exactly the kind of ACL
+ * boundary (see its own doc comment: "translating every catalog result into
+ * a MovieResolution") that should never let an un-mapped exception cross it.
+ *
+ * TARGET BEHAVIOR: wrap the call to `resolveMediaByTitle.execute(...)` in
+ * `resolve()`, and the call to `getMovieDetails.execute(...)` in
+ * `syncMatchedMovie()`, in a try/catch (or an equivalent `.catch()` on the
+ * promise). On a caught exception, return `{ outcome: 'unresolved', reason:
+ * <generic message mentioning the title, NOT the raw error/exception
+ * details> }`. "Sans PII au-delà du titre déjà présent" means: do not
+ * interpolate `error.message` (or any other property of the caught value)
+ * into the reason — the title is already non-sensitive (it's already in
+ * every other reason string in this file), but an arbitrary caught
+ * exception's message could contain anything (stack fragments, internal
+ * object dumps, etc.) and must not be echoed back into a reason string that
+ * ends up in a report a user reads.
+ *
+ * MUST NOT CHANGE: the EXISTING `provider_error` handling (`retryable:
+ * true` -> `transient`, `retryable: false` -> `unresolved`) is a MODELED,
+ * intentional result variant — not an exception. FIX2 only concerns values
+ * that are THROWN/REJECTED (an actual JS exception propagating out of
+ * `.execute(...)`), never a resolved `MatchResult`/`GetMovieDetailsResult`
+ * with `status: 'provider_error'`. Do not route `provider_error` through
+ * the new catch block, and do not change its existing `transient`/
+ * `unresolved` mapping — the tests further up this file already pin that
+ * down and must keep passing unchanged.
+ *
+ * ----------------------------------------------------------------------------
+ * FIX3 — cache key: structure it as a manifestly non-ambiguous composite,
+ * not a plain string concatenation.
+ * ----------------------------------------------------------------------------
+ * TRANSPARENCY NOTE (read before "fixing" a bug that may not reproduce):
+ * the current `cacheKey` (resolve-movie.use-case.ts lines 29-31) is:
+ *   `` `${title} ${year === null ? 'null' : String(year)}` ``
+ * The review's illustrative collision example is `("Foo", 1999)` vs
+ * `("Foo 1999", null)`. Verified by hand against the CURRENT source: this
+ * produces `"Foo 1999"` for the first pair and `"Foo 1999 null"` for the
+ * second — these two strings are NOT equal, so this specific example does
+ * NOT currently collide (the `year === null ? 'null' : ...` branch already
+ * prevents it, and — more generally — because the year-string never
+ * contains a space while the separator is a single literal space, this
+ * particular concatenation scheme cannot ever alias two different (title,
+ * year) pairs onto the same string; a short proof: if a string had two
+ * valid `title + " " + yearStr` decompositions, the EARLIER split's
+ * "yearStr" suffix would have to contain the LATER split's separator
+ * space — but a valid `yearStr` is always digits-only or the literal
+ * `"null"`, neither of which ever contains a space, so no such second
+ * decomposition can exist). The test below therefore is NOT expected to be
+ * "red" against the current implementation — it already passes today. It
+ * is included anyway, per the code-review request, as a locked-in
+ * regression/non-regression contract on OBSERVABLE behavior (never on the
+ * private `cacheKey`/`cache` implementation details, which this spec has
+ * never had access to and still doesn't).
+ *
+ * WHY FIX THIS ANYWAY: even though no concrete collision is currently
+ * reachable, the scheme's safety today rests on a non-obvious proof about
+ * "yearStr never contains a space" rather than being unambiguous BY
+ * CONSTRUCTION — the next person to touch `cacheKey` (e.g. to add a third
+ * dimension to the key, or to change the separator) could easily
+ * reintroduce a real collision without realizing it. Recommended target
+ * implementation: `JSON.stringify([title, year])` as the `Map<string,
+ * MovieResolution>` key (trivially unambiguous — JSON-encodes the tuple
+ * structurally, `null` and numbers are encoded distinctly and
+ * unambiguously by construction, no hand-rolled separator logic to reason
+ * about) — or, equally acceptable, replace the flat `Map<string,
+ * MovieResolution>` with a nested `Map<string, Map<number | null,
+ * MovieResolution>>` (title -> year -> resolution), which sidesteps string
+ * concatenation entirely by relying on `Map`'s SameValueZero key equality.
+ * Either way, ALL of this file's EXISTING memoization tests (`describe(
+ * 'memoization within a single run ...')` above) must keep passing
+ * unchanged — they already pin down every behavior this refactor must
+ * preserve (same-key dedup, distinct-title independence, year:null vs
+ * year:0 non-collision, non-memoization of `transient`).
+ * ============================================================================
+ */
+
 describe('ResolveMovieUseCase', () => {
   describe('resolveByTitle -- happy path (matched then synced)', () => {
     it('resolves to { outcome: "resolved", movieId, movieTmdbId } when both catalog steps succeed', async () => {
@@ -517,6 +623,136 @@ describe('ResolveMovieUseCase', () => {
     it('is a defined, unique Symbol', () => {
       expect(typeof MOVIE_RESOLVER).toBe('symbol');
       expect(MOVIE_RESOLVER.toString()).toContain('MOVIE_RESOLVER');
+    });
+  });
+
+  describe('resolveByTitle — defense-in-depth against an UNEXPECTED thrown/rejected error (code-review FIX2)', () => {
+    it('maps a REJECTED promise from resolveMediaByTitle.execute to { outcome: "unresolved" } mentioning the title, without letting the exception propagate', async () => {
+      const deps = createDeps();
+      deps.resolveMediaByTitle.execute.mockRejectedValue(new Error('unexpected downstream validation error (e.g. a ZodError)'));
+      const useCase = createUseCase(deps);
+
+      const result = await useCase.resolveByTitle(TITLE, YEAR);
+
+      expect(result.outcome).toBe('unresolved');
+      expectReasonToMention(result, TITLE);
+      expect(deps.getMovieDetails.execute).not.toHaveBeenCalled();
+    });
+
+    it('maps a SYNCHRONOUS throw from resolveMediaByTitle.execute (not merely a rejected promise) to { outcome: "unresolved" }, without letting the exception propagate', async () => {
+      const deps = createDeps();
+      deps.resolveMediaByTitle.execute.mockImplementation(() => {
+        throw new Error('synchronous unexpected error thrown before any Promise is created');
+      });
+      const useCase = createUseCase(deps);
+
+      await expect(useCase.resolveByTitle(TITLE, YEAR)).resolves.toMatchObject({ outcome: 'unresolved' });
+    });
+
+    it('maps a REJECTED promise from getMovieDetails.execute (after a successful match) to { outcome: "unresolved" } mentioning the title, without letting the exception propagate', async () => {
+      const deps = createDeps();
+      deps.resolveMediaByTitle.execute.mockResolvedValue(matched());
+      deps.getMovieDetails.execute.mockRejectedValue(new Error('unexpected downstream validation error (e.g. a ZodError)'));
+      const useCase = createUseCase(deps);
+
+      const result = await useCase.resolveByTitle(TITLE, YEAR);
+
+      expect(result.outcome).toBe('unresolved');
+      expectReasonToMention(result, TITLE);
+    });
+
+    it('does NOT echo the caught error message into the reason (no PII/internal-detail leakage beyond the title)', async () => {
+      const deps = createDeps();
+      const SENSITIVE_MESSAGE = 'SENSITIVE_INTERNAL_DETAIL_should_never_leak_into_a_user_facing_report';
+      deps.resolveMediaByTitle.execute.mockRejectedValue(new Error(SENSITIVE_MESSAGE));
+      const useCase = createUseCase(deps);
+
+      const result = await useCase.resolveByTitle(TITLE, YEAR);
+
+      expect(result.outcome).toBe('unresolved');
+      if (result.outcome === 'unresolved') {
+        expect(result.reason).not.toEqual(expect.stringContaining(SENSITIVE_MESSAGE));
+      }
+    });
+
+    it('does NOT affect the existing provider_error mapping: a retryable provider_error result (not a thrown exception) is still "transient"', async () => {
+      // Non-regression guard: FIX2 must only intercept THROWN/REJECTED
+      // exceptions, never a normally-returned `{ status: 'provider_error' }`
+      // result, which is a modeled outcome handled by existing logic above.
+      const deps = createDeps();
+      deps.resolveMediaByTitle.execute.mockResolvedValue({ status: 'provider_error', retryable: true });
+      const useCase = createUseCase(deps);
+
+      const result = await useCase.resolveByTitle(TITLE, YEAR);
+
+      expect(result.outcome).toBe('transient');
+    });
+  });
+
+  describe('cache key structure — non-ambiguous by construction (code-review FIX3)', () => {
+    it('does not cross-contaminate the cache between a title that embeds a year-shaped token and a distinct (shorter title, explicit year) pair', async () => {
+      // Arrange
+      const deps = createDeps();
+      const TITLE_WITH_EMBEDDED_YEAR = 'Foo 1999';
+      const SHORT_TITLE = 'Foo';
+      const SHORT_TITLE_YEAR = 1999;
+      const EMBEDDED_TMDB_ID = 11111;
+      const EMBEDDED_MOVIE_ID = 'movie-uuid-embedded-year';
+      const SHORT_TMDB_ID = 22222;
+      const SHORT_MOVIE_ID = 'movie-uuid-short-title';
+
+      deps.resolveMediaByTitle.execute.mockImplementation(({ title, year }) =>
+        Promise.resolve(
+          title === TITLE_WITH_EMBEDDED_YEAR && year === null
+            ? matched(EMBEDDED_TMDB_ID, 'catalog-entity-embedded')
+            : matched(SHORT_TMDB_ID, 'catalog-entity-short'),
+        ),
+      );
+      deps.getMovieDetails.execute.mockImplementation((tmdbId) =>
+        Promise.resolve(tmdbId === EMBEDDED_TMDB_ID ? synced(EMBEDDED_MOVIE_ID) : synced(SHORT_MOVIE_ID)),
+      );
+      const useCase = createUseCase(deps);
+
+      // Act
+      const embeddedResult = await useCase.resolveByTitle(TITLE_WITH_EMBEDDED_YEAR, null);
+      const shortResult = await useCase.resolveByTitle(SHORT_TITLE, SHORT_TITLE_YEAR);
+
+      // Assert — each call must get its OWN resolution, never the other's
+      expect(embeddedResult).toEqual({ outcome: 'resolved', movieId: EMBEDDED_MOVIE_ID, movieTmdbId: EMBEDDED_TMDB_ID });
+      expect(shortResult).toEqual({ outcome: 'resolved', movieId: SHORT_MOVIE_ID, movieTmdbId: SHORT_TMDB_ID });
+      expect(deps.resolveMediaByTitle.execute).toHaveBeenCalledTimes(2);
+      expect(deps.getMovieDetails.execute).toHaveBeenCalledWith(EMBEDDED_TMDB_ID);
+      expect(deps.getMovieDetails.execute).toHaveBeenCalledWith(SHORT_TMDB_ID);
+    });
+
+    it('still memoizes correctly for each side of that pair — re-querying either one hits the cache, not the provider', async () => {
+      // Arrange
+      const deps = createDeps();
+      const TITLE_WITH_EMBEDDED_YEAR = 'Foo 1999';
+      const SHORT_TITLE = 'Foo';
+      const SHORT_TITLE_YEAR = 1999;
+
+      deps.resolveMediaByTitle.execute.mockImplementation(({ title, year }) =>
+        Promise.resolve(
+          title === TITLE_WITH_EMBEDDED_YEAR && year === null ? matched(11111, 'catalog-entity-embedded') : matched(22222, 'catalog-entity-short'),
+        ),
+      );
+      deps.getMovieDetails.execute.mockImplementation((tmdbId) =>
+        Promise.resolve(tmdbId === 11111 ? synced('movie-uuid-embedded-year') : synced('movie-uuid-short-title')),
+      );
+      const useCase = createUseCase(deps);
+
+      // Act
+      const first = await useCase.resolveByTitle(TITLE_WITH_EMBEDDED_YEAR, null);
+      const second = await useCase.resolveByTitle(SHORT_TITLE, SHORT_TITLE_YEAR);
+      const firstAgain = await useCase.resolveByTitle(TITLE_WITH_EMBEDDED_YEAR, null);
+      const secondAgain = await useCase.resolveByTitle(SHORT_TITLE, SHORT_TITLE_YEAR);
+
+      // Assert
+      expect(firstAgain).toEqual(first);
+      expect(secondAgain).toEqual(second);
+      expect(deps.resolveMediaByTitle.execute).toHaveBeenCalledTimes(2);
+      expect(deps.getMovieDetails.execute).toHaveBeenCalledTimes(2);
     });
   });
 });

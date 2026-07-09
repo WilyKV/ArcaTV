@@ -32,9 +32,15 @@ function column(row: TrackingV2Row, name: string): string {
   return row.columns[name] ?? '';
 }
 
+// Bounds the accepted digit count comfortably above any real TheTVDB id
+// (small integers today) while rejecting pathological/corrupted input long
+// before it could cause floating-point precision loss or Infinity once
+// passed to Number() -- see this file's spec, "FIX4" section.
+const MAX_ID_DIGITS = 10;
+
 function parsePositiveIntegerColumn(value: string): number | null {
   const trimmed = value.trim();
-  if (!/^\d+$/.test(trimmed)) {
+  if (!/^\d+$/.test(trimmed) || trimmed.length > MAX_ID_DIGITS) {
     return null;
   }
   return Number(trimmed);
