@@ -103,7 +103,7 @@
   - [ ] Domaine Show / Episode / Movie / Rating / UserTracking
   - [ ] Tests unitaires domaine
 
-- [ ] **T-b : Upload + ImportJob + Idempotence**
+- [x] **T-b (cœur) : ImportJob + idempotence checksum** — contrat shared, ports, use-case create-import-job idempotent, hasher SHA-256, repo Prisma (isolation + UNIQUE). Reste T-b2 (upload HTTP + ZIP + e2e).
   - [ ] Endpoint POST `/import/upload` (multipart ZIP)
   - [ ] Entity ImportJob (status, checksum, error report)
   - [ ] Idempotence via checksum

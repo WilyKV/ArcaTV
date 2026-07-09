@@ -1,0 +1,92 @@
+import { Injectable } from '@nestjs/common';
+import type { ImportJob, Prisma } from '@prisma/client';
+
+import type { PrismaService } from '../../common/prisma/prisma.service.js';
+import type {
+  CreateImportJobInput,
+  ImportJobRecord,
+  ImportJobRepositoryPort,
+} from '../application/ports/import-job-repository.port.js';
+import type { ImportRecordRepositoryPort } from '../application/ports/import-record-repository.port.js';
+
+function toImportJobRecord(row: ImportJob): ImportJobRecord {
+  return {
+    id: row.id,
+    userId: row.userId,
+    status: row.status,
+    sourceFormat: row.sourceFormat,
+    fileName: row.fileName,
+    fileChecksum: row.fileChecksum,
+    totalRecords: row.totalRecords,
+    processedRecords: row.processedRecords,
+    unresolvedRecords: row.unresolvedRecords,
+    startedAt: row.startedAt?.toISOString() ?? null,
+    completedAt: row.completedAt?.toISOString() ?? null,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+/**
+ * Single Prisma-backed repository for the whole `import` module — mirrors
+ * `PrismaTrackingRepository`/`PrismaFavoritesRepository`: one infrastructure
+ * class implementing both `ImportJobRepositoryPort` and
+ * `ImportRecordRepositoryPort`. Every lookup is explicitly scoped by
+ * `userId` (OWASP A01 isolation). `create` intentionally lets a
+ * `@@unique([userId, fileChecksum])` violation (Prisma P2002) propagate
+ * unchanged — unlike favorites/lists' "catch P2002" idempotence fallback,
+ * here the idempotence check already happened one layer up
+ * (`CreateImportJobUseCase.execute` calls `findByChecksum` first), so a
+ * P2002 reaching this far means a genuine race, and the caller is expected
+ * to surface it rather than silently paper over it.
+ */
+@Injectable()
+export class PrismaImportRepository implements ImportJobRepositoryPort, ImportRecordRepositoryPort {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async findByChecksum(userId: string, checksum: string): Promise<ImportJobRecord | null> {
+    const row = await this.prisma.importJob.findUnique({
+      where: { userId_fileChecksum: { userId, fileChecksum: checksum } },
+    });
+    return row !== null ? toImportJobRecord(row) : null;
+  }
+
+  async create(input: CreateImportJobInput): Promise<ImportJobRecord> {
+    const row = await this.prisma.importJob.create({
+      data: {
+        userId: input.userId,
+        status: input.status,
+        sourceFormat: input.sourceFormat,
+        fileName: input.fileName,
+        fileChecksum: input.fileChecksum,
+        totalRecords: input.totalRecords,
+      },
+    });
+    return toImportJobRecord(row);
+  }
+
+  async findById(jobId: string, userId: string): Promise<ImportJobRecord | null> {
+    const row = await this.prisma.importJob.findUnique({ where: { id: jobId, userId } });
+    return row !== null ? toImportJobRecord(row) : null;
+  }
+
+  async findAllByUser(userId: string): Promise<ImportJobRecord[]> {
+    const rows = await this.prisma.importJob.findMany({ where: { userId } });
+    return rows.map((row) => toImportJobRecord(row));
+  }
+
+  async createManyRaw(
+    jobId: string,
+    records: Array<{ rowNumber: number; rawPayload: unknown }>,
+  ): Promise<void> {
+    if (records.length === 0) {
+      return;
+    }
+    await this.prisma.importRecord.createMany({
+      data: records.map((record) => ({
+        importJobId: jobId,
+        rowNumber: record.rowNumber,
+        rawPayload: record.rawPayload as Prisma.InputJsonValue,
+      })),
+    });
+  }
+}

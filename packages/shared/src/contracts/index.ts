@@ -6,3 +6,14 @@ export * from './favorites.contract.js';
 export * from './lists.contract.js';
 export * from './ratings.contract.js';
 export * from './account-export.contract.js';
+// `importStatusSchema`/`ImportStatus` are deliberately NOT re-exported here:
+// they're the same schema/type already re-exported by `../enums/index.js`
+// (import.contract.ts only re-exports them locally so the contract module
+// stays self-contained on its own); re-exporting both here would make the
+// package barrel (src/index.ts) ambiguous between the two `export *` paths.
+export {
+  importSummarySchema,
+  importJobResponseSchema,
+  type ImportSummary,
+  type ImportJobResponse,
+} from './import.contract.js';
