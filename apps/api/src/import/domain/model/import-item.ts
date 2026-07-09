@@ -27,6 +27,19 @@ export type ImportItem =
       status: 'following' | 'archived' | 'for-later';
       followedAt: string | null;
     }
+  | {
+      kind: 'watched-movie';
+      rowNumber: number;
+      movieName: string;
+      releaseYear: number | null;
+      watchCount: number;
+    }
+  | {
+      kind: 'favorited-series';
+      rowNumber: number;
+      showTvdbId: number;
+      seriesName: string;
+    }
   | { kind: 'ignored'; rowNumber: number; reason: string }
   | { kind: 'unknown'; rowNumber: number; keyPrefix: string }
   | { kind: 'invalid'; rowNumber: number; reason: string };
