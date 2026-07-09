@@ -14,12 +14,15 @@ export interface ArchiveRow {
  * Read-side port over an already-uploaded GDPR export archive. `entryNames`
  * feeds `detectSourceFormat` (domain/parsing/source-format.ts);
  * `readRelevantRows` extracts every row `CreateImportJobUseCase` needs to
- * persist as raw `ImportRecord`s. A real ZIP-backed implementation is wired
- * in tranche T-b2 — this use-case only ever talks to the port.
+ * persist as raw `ImportRecord`s. STATELESS (tranche T-b2 design decision):
+ * both methods take the archive's raw bytes as an explicit `zip: Buffer`
+ * argument instead of the reader holding a buffer as instance state — see
+ * `ZipArchiveReader` (infrastructure/zip-archive.reader.ts), the real
+ * implementation wired in tranche T-b2.
  */
 export interface ArchiveReaderPort {
-  entryNames(): string[];
-  readRelevantRows(): Promise<ArchiveRow[]>;
+  entryNames(zip: Buffer): string[];
+  readRelevantRows(zip: Buffer): Promise<ArchiveRow[]>;
 }
 
 /** DI token for `ArchiveReaderPort` (an interface, erased at runtime). */

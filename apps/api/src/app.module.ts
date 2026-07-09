@@ -11,6 +11,7 @@ import { validateEnv } from './common/config/env.schema.js';
 import { DefaultEmptyBodyMiddleware } from './common/http/default-empty-body.middleware.js';
 import { FavoritesModule } from './favorites/interface/favorites.module.js';
 import { HealthModule } from './health/health.module.js';
+import { ImportModule } from './import/interface/import.module.js';
 import { ListsModule } from './lists/interface/lists.module.js';
 import { RatingsModule } from './ratings/interface/ratings.module.js';
 import { TrackingModule } from './tracking/interface/tracking.module.js';
@@ -44,6 +45,7 @@ import { TrackingModule } from './tracking/interface/tracking.module.js';
     FavoritesModule,
     ListsModule,
     RatingsModule,
+    ImportModule,
   ],
   providers: [
     // Plain JwtService instance (no JwtModule registration), mirroring

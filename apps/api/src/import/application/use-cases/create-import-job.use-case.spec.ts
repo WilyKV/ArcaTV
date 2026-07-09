@@ -40,10 +40,23 @@ import { CreateImportJobUseCase } from './create-import-job.use-case.js';
  *     columns: Record<string, string>;
  *   }
  *   export interface ArchiveReaderPort {
- *     entryNames(): string[];
- *     readRelevantRows(): Promise<ArchiveRow[]>;
+ *     entryNames(zip: Buffer): string[];
+ *     readRelevantRows(zip: Buffer): Promise<ArchiveRow[]>;
  *   }
  *   export const ARCHIVE_READER = Symbol('ARCHIVE_READER');
+ *
+ *   // ---------------------------------------------------------------------
+ *   // T-b2 DESIGN DECISION (resolves the buffer wiring): `ArchiveReaderPort`
+ *   // is STATELESS — both methods take the archive's raw bytes as an
+ *   // explicit `zip: Buffer` argument instead of the reader holding a
+ *   // buffer as instance state. `CreateImportJobUseCase.execute` therefore
+ *   // calls `archiveReader.entryNames(input.fileBuffer)` and
+ *   // `archiveReader.readRelevantRows(input.fileBuffer)` — the SAME
+ *   // `fileBuffer` that was hashed by `fileHasher.sha256`, never a second
+ *   // copy/re-read of anything. This is what makes `ZipArchiveReader`
+ *   // (infrastructure/zip-archive.reader.ts, tranche T-b2) trivially
+ *   // stateless and reusable across requests.
+ *   // ---------------------------------------------------------------------
  *
  *   // apps/api/src/import/application/ports/import-job-repository.port.ts
  *   export interface ImportJobRecord {
@@ -102,13 +115,15 @@ import { CreateImportJobUseCase } from './create-import-job.use-case.js';
  *   - If a job already exists for (userId, checksum) — in ANY status
  *     (PENDING/PROCESSING mid-flight, or a terminal COMPLETED /
  *     COMPLETED_WITH_ERRORS / FAILED) — it is returned AS-IS. `create()`,
- *     `createManyRaw()`, `archiveReader.entryNames()` and
- *     `archiveReader.readRelevantRows()` are ALL skipped entirely: re-uploading
- *     the same file is a true no-op, never a partial re-read.
- *   - Otherwise: `sourceFormat = detectSourceFormat(archiveReader.entryNames())`,
- *     `rows = await archiveReader.readRelevantRows()`, a new `ImportJob` is
- *     created with `status: 'PENDING'`, `totalRecords: rows.length`, then
- *     every row is persisted via
+ *     `createManyRaw()`, `archiveReader.entryNames(fileBuffer)` and
+ *     `archiveReader.readRelevantRows(fileBuffer)` are ALL skipped entirely:
+ *     re-uploading the same file is a true no-op, never a partial re-read.
+ *   - Otherwise: `sourceFormat = detectSourceFormat(archiveReader.entryNames(fileBuffer))`,
+ *     `rows = await archiveReader.readRelevantRows(fileBuffer)` (both calls
+ *     given the EXACT SAME `fileBuffer` from `execute()`'s input — see the
+ *     T-b2 design-decision note above), a new `ImportJob` is created with
+ *     `status: 'PENDING'`, `totalRecords: rows.length`, then every row is
+ *     persisted via
  *     `recordRepository.createManyRaw(job.id, rows.map(r => ({ rowNumber: r.rowNumber, rawPayload: { fileTag: r.fileTag, columns: r.columns } })))`.
  *   - `userId` always comes from the `execute()` input parameter (set by the
  *     controller from `@CurrentUser()`), never from anything inside the
@@ -156,8 +171,15 @@ function createDeps(options: { entryNames?: string[]; rows?: ArchiveRow[] } = {}
     sha256: jest.fn<FileHasherPort['sha256']>((_data: Buffer) => CHECKSUM),
   };
   const archiveReader = {
-    entryNames: jest.fn<ArchiveReaderPort['entryNames']>(() => entryNames),
-    readRelevantRows: jest.fn<ArchiveReaderPort['readRelevantRows']>(() => Promise.resolve(rows)),
+    // T-b2: ArchiveReaderPort is stateless — both methods take the archive
+    // buffer explicitly (see the design-decision note at the top of this
+    // file). The mock implementations below intentionally ignore the
+    // argument's VALUE (fixtures are configured via `options` instead) but
+    // still declare the parameter so the mock's call history records
+    // exactly what buffer `CreateImportJobUseCase` passed in — asserted on
+    // by the "reads the archive using the exact same file buffer" test below.
+    entryNames: jest.fn<ArchiveReaderPort['entryNames']>((_zip: Buffer) => entryNames),
+    readRelevantRows: jest.fn<ArchiveReaderPort['readRelevantRows']>((_zip: Buffer) => Promise.resolve(rows)),
   };
   const jobRepository = {
     findByChecksum: jest.fn<ImportJobRepositoryPort['findByChecksum']>(
@@ -206,6 +228,18 @@ describe('CreateImportJobUseCase', () => {
 
       expect(deps.fileHasher.sha256).toHaveBeenCalledWith(FILE_BUFFER);
       expect(deps.fileHasher.sha256).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads the archive using the EXACT SAME file buffer supplied to execute() — ArchiveReaderPort is stateless (T-b2)', async () => {
+      const deps = createDeps();
+      const useCase = createUseCase(deps);
+
+      await useCase.execute({ userId: USER_ID, fileName: FILE_NAME, fileBuffer: FILE_BUFFER });
+
+      expect(deps.archiveReader.entryNames).toHaveBeenCalledWith(FILE_BUFFER);
+      expect(deps.archiveReader.entryNames).toHaveBeenCalledTimes(1);
+      expect(deps.archiveReader.readRelevantRows).toHaveBeenCalledWith(FILE_BUFFER);
+      expect(deps.archiveReader.readRelevantRows).toHaveBeenCalledTimes(1);
     });
 
     it('consults jobRepository.findByChecksum with (userId, checksum) before creating anything', async () => {

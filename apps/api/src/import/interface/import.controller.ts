@@ -1,0 +1,117 @@
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  HttpStatus,
+  Param,
+  Post,
+  Res,
+  UnsupportedMediaTypeException,
+  UseFilters,
+  UseGuards,
+  UseInterceptors,
+  UploadedFile,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { importJobResponseSchema, type ImportJobResponse } from '@bingelog/shared';
+import type { Response } from 'express';
+
+import { CurrentUser } from '../../common/auth/current-user.decorator.js';
+import type { ImportJobRecord } from '../application/ports/import-job-repository.port.js';
+import { CreateImportJobUseCase } from '../application/use-cases/create-import-job.use-case.js';
+import { GetImportJobUseCase } from '../application/use-cases/get-import-job.use-case.js';
+import { ListImportJobsUseCase } from '../application/use-cases/list-import-jobs.use-case.js';
+import { ImportJobIdParamDto } from './dto/import-job-id-param.dto.js';
+import { ImportErrorFilter } from './import-error.filter.js';
+import { MAX_IMPORT_FILE_SIZE_BYTES } from './import-limits.constants.js';
+
+const ZIP_EXTENSION_PATTERN = /\.zip$/i;
+
+/** Every OTHER named throttler bucket — must be skipped on `uploadImport`. */
+const SKIPPED_THROTTLER_BUCKETS = {
+  default: true,
+  'catalog-search': true,
+  'catalog-detail': true,
+  'tracking-mutation': true,
+  'favorites-mutation': true,
+  'lists-mutation': true,
+  'ratings-mutation': true,
+} as const;
+
+function mapToResponse(job: ImportJobRecord): ImportJobResponse {
+  return importJobResponseSchema.parse({
+    id: job.id,
+    status: job.status,
+    sourceFormat: job.sourceFormat,
+    fileName: job.fileName,
+    totalRecords: job.totalRecords,
+    processedRecords: job.processedRecords,
+    unresolvedRecords: job.unresolvedRecords,
+    startedAt: job.startedAt,
+    completedAt: job.completedAt,
+    createdAt: job.createdAt,
+  });
+}
+
+function assertValidUpload(file: Express.Multer.File | undefined): asserts file is Express.Multer.File {
+  if (file === undefined) {
+    throw new BadRequestException('No file was uploaded.');
+  }
+  if (!ZIP_EXTENSION_PATTERN.test(file.originalname)) {
+    throw new UnsupportedMediaTypeException('Only .zip files are accepted.');
+  }
+}
+
+/**
+ * Thin HTTP boundary over the `import` use-cases (mirrors TrackingController/
+ * CatalogController): error translation to `ImportErrorFilter`
+ * (`@UseFilters`). NOT `@Public()` — every route requires the global
+ * `JwtAuthGuard`'s bearer token, and `userId` is read exclusively from
+ * `@CurrentUser()`, never the body/query/path.
+ */
+@Controller('import')
+@UseFilters(ImportErrorFilter)
+export class ImportController {
+  constructor(
+    private readonly createImportJobUseCase: CreateImportJobUseCase,
+    private readonly getImportJobUseCase: GetImportJobUseCase,
+    private readonly listImportJobsUseCase: ListImportJobsUseCase,
+  ) {}
+
+  @Post()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'import-mutation': { limit: 20, ttl: 60_000 } })
+  @SkipThrottle(SKIPPED_THROTTLER_BUCKETS)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_IMPORT_FILE_SIZE_BYTES, files: 1 } }))
+  async uploadImport(
+    @CurrentUser() userId: string,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<ImportJobResponse> {
+    assertValidUpload(file);
+
+    const job = await this.createImportJobUseCase.execute({
+      userId,
+      fileName: file.originalname,
+      fileBuffer: file.buffer,
+    });
+    response.status(HttpStatus.ACCEPTED);
+    return mapToResponse(job);
+  }
+
+  @Get(':importJobId')
+  async getImportJob(
+    @CurrentUser() userId: string,
+    @Param() params: ImportJobIdParamDto,
+  ): Promise<ImportJobResponse> {
+    const job = await this.getImportJobUseCase.execute(params.importJobId, userId);
+    return mapToResponse(job);
+  }
+
+  @Get()
+  async listImportJobs(@CurrentUser() userId: string): Promise<ImportJobResponse[]> {
+    const jobs = await this.listImportJobsUseCase.execute(userId);
+    return jobs.map((job) => mapToResponse(job));
+  }
+}

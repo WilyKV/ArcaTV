@@ -77,6 +77,7 @@ export class CatalogController {
     'favorites-mutation': true,
     'lists-mutation': true,
     'ratings-mutation': true,
+    'import-mutation': true,
   })
   @ApiOkResponse({ type: SearchCatalogResultDto, description: 'Normalized, paginated search results.' })
   @ApiResponse({
@@ -107,6 +108,7 @@ export class CatalogController {
     'favorites-mutation': true,
     'lists-mutation': true,
     'ratings-mutation': true,
+    'import-mutation': true,
   })
   @ApiOkResponse({ type: ShowAggregateDto, description: 'The show, its seasons and their episodes.' })
   @ApiResponse({
@@ -154,6 +156,7 @@ export class CatalogController {
     'favorites-mutation': true,
     'lists-mutation': true,
     'ratings-mutation': true,
+    'import-mutation': true,
   })
   @ApiOkResponse({ type: MovieAggregateDto, description: 'The movie fiche.' })
   @ApiResponse({

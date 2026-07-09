@@ -38,8 +38,8 @@ export class CreateImportJobUseCase {
   }
 
   private async createFromArchive(input: CreateImportJobInput, checksum: string): Promise<ImportJobRecord> {
-    const sourceFormat = detectSourceFormat(this.deps.archiveReader.entryNames());
-    const rows = await this.deps.archiveReader.readRelevantRows();
+    const sourceFormat = detectSourceFormat(this.deps.archiveReader.entryNames(input.fileBuffer));
+    const rows = await this.deps.archiveReader.readRelevantRows(input.fileBuffer);
     const job = await this.deps.jobRepository.create({
       userId: input.userId,
       status: 'PENDING',
