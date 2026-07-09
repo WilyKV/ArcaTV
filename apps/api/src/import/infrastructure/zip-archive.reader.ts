@@ -4,7 +4,7 @@ import { unzipSync, type UnzipFileInfo, type Unzipped } from 'fflate';
 import { parseCsv } from '../domain/parsing/csv.reader.js';
 import type { ArchiveReaderPort, ArchiveRow } from '../application/ports/archive-reader.port.js';
 import { ImportArchiveTooLargeError, ImportArchiveUnreadableError } from '../domain/errors.js';
-import { MAX_DECOMPRESSED_BYTES } from './zip-archive.constants.js';
+import { MAX_DECOMPRESSED_BYTES, MAX_IMPORT_ROWS } from './zip-archive.constants.js';
 
 /**
  * Exact, flat filenames `readRelevantRows` will ever parse (docs/import-schema.md).
@@ -56,7 +56,10 @@ function isSafeEntryName(name: string): boolean {
  */
 @Injectable()
 export class ZipArchiveReader implements ArchiveReaderPort {
-  constructor(private readonly maxDecompressedBytes: number = MAX_DECOMPRESSED_BYTES) {}
+  constructor(
+    private readonly maxDecompressedBytes: number = MAX_DECOMPRESSED_BYTES,
+    private readonly maxRows: number = MAX_IMPORT_ROWS,
+  ) {}
 
   entryNames(zip: Buffer): string[] {
     const entries = this.unzipSafely(zip, isSafeEntryName);
@@ -74,6 +77,10 @@ export class ZipArchiveReader implements ArchiveReaderPort {
         parsed.rows.forEach((row) => {
           rows.push({ fileTag: name, rowNumber: row.rowNumber, columns: row.columns });
         });
+      }
+
+      if (rows.length > this.maxRows) {
+        throw new ImportArchiveTooLargeError();
       }
 
       return Promise.resolve(rows);

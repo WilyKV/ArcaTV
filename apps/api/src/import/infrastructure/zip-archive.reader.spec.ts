@@ -3,7 +3,7 @@ import { describe, expect, it } from '@jest/globals';
 import type { ArchiveReaderPort, ArchiveRow } from '../application/ports/archive-reader.port.js';
 import { buildEmptyZipBuffer, buildZipBuffer } from '../../../test/fixtures/import/build-test-zip.js';
 import { ImportArchiveTooLargeError, ImportArchiveUnreadableError } from '../domain/errors.js';
-import { MAX_DECOMPRESSED_BYTES } from './zip-archive.constants.js';
+import { MAX_DECOMPRESSED_BYTES, MAX_IMPORT_ROWS } from './zip-archive.constants.js';
 import { ZipArchiveReader } from './zip-archive.reader.js';
 
 /**
@@ -70,6 +70,15 @@ import { ZipArchiveReader } from './zip-archive.reader.js';
  *     `decompressed-size cap (zip-bomb protection)` block.
  *   - corrupted/unreadable archives never leaking a raw fflate `Error` —
  *     `corrupted / unreadable archive` block.
+ *
+ * ADDENDUM 2 (post-T-b2 merge, reliability tech-debt follow-up): a fourth
+ * describe block, `row-count cap (anti-DoS DB, MAX_IMPORT_ROWS)`, adds
+ * Red-phase coverage for an unbounded-row-count finding — a maliciously (or
+ * just enormously) crafted archive could otherwise drive `readRelevantRows`
+ * to return millions of rows, which `CreateImportJobUseCase` then hands, in
+ * one shot, to `ImportRecordRepositoryPort.createManyRaw` -> Prisma
+ * `createMany` — see that block's own NOTE comment for exact production
+ * signatures.
  * ============================================================================
  */
 
@@ -482,6 +491,138 @@ describe('ZipArchiveReader', () => {
 
       expect(caught).toBeInstanceOf(ImportArchiveUnreadableError);
       expect((caught as Error).name).toBe('ImportArchiveUnreadableError');
+    });
+  });
+
+  describe('row-count cap (anti-DoS DB, MAX_IMPORT_ROWS)', () => {
+    /**
+     * ==========================================================================
+     * NOTE FOR THE GREEN-PHASE DEVELOPER — row-count hardening (reliability
+     * tech-debt item 1, post-T-b2 merge)
+     * ==========================================================================
+     * `readRelevantRows` currently has NO upper bound on the number of
+     * `ArchiveRow`s it returns. `CreateImportJobUseCase.createFromArchive`
+     * hands the entire array, in one shot, to
+     * `ImportRecordRepositoryPort.createManyRaw` -> Prisma's `importRecord
+     * .createMany` (see prisma-import.repository.ts) — an archive with an
+     * enormous (or maliciously crafted) CSV row count is therefore an
+     * unbounded-size single DB write, i.e. a DoS vector against Postgres, not
+     * just an in-memory concern. The real GDPR export this module targets is
+     * documented (docs/import-schema.md) at ~7161 episodes + ~188 series +
+     * movies/notes/lists — a few thousand rows in practice — so a cap with a
+     * LARGE safety margin over that costs real users nothing.
+     *
+     * New production symbols this block requires:
+     *
+     *   // apps/api/src/import/infrastructure/zip-archive.constants.ts
+     *   // (already exists — add this SECOND export alongside
+     *   // MAX_DECOMPRESSED_BYTES, do not replace it)
+     *   export const MAX_IMPORT_ROWS = 200_000; // cumulative across every
+     *     whitelisted CSV file in the archive combined — generous headroom
+     *     (~27x) over a real TV Time export's total row count, while still
+     *     bounding the worst-case single `createMany` call. Exact number is a
+     *     judgment call for the Green-phase developer; the important part is
+     *     a single, named, exported constant this spec (and any future
+     *     caller) can reference.
+     *
+     *   // apps/api/src/import/infrastructure/zip-archive.reader.ts
+     *   export class ZipArchiveReader implements ArchiveReaderPort {
+     *     constructor(
+     *       maxDecompressedBytes: number = MAX_DECOMPRESSED_BYTES,
+     *       maxRows: number = MAX_IMPORT_ROWS,
+     *     );
+     *     ...
+     *   }
+     *
+     * Chosen location: the READER, not the use-case — `readRelevantRows` is
+     * already where the archive's CSV content is parsed into `ArchiveRow[]`
+     * and where the analogous `MAX_DECOMPRESSED_BYTES` cap already lives, so
+     * this keeps both "how big can this archive possibly make us allocate/
+     * write" caps colocated in the one component that actually reads the
+     * bytes. `CreateImportJobUseCase` stays a thin, cap-agnostic orchestrator
+     * (it just awaits `readRelevantRows` and lets a rejection propagate — no
+     * use-case code change is required for this item).
+     *
+     * `readRelevantRows` must reject with `ImportArchiveTooLargeError` (the
+     * SAME existing error already used for the decompressed-size cap —
+     * domain/errors.ts, already mapped to HTTP 413 by
+     * `ImportErrorFilter`/STATUS_BY_ERROR_CODE — no new error class needed)
+     * when the TOTAL number of rows across every whitelisted CSV file
+     * combined exceeds `maxRows`. Mirrors the byte cap's own boundary
+     * semantics: strictly GREATER THAN the cap throws; exactly AT the cap is
+     * accepted (see the "does NOT throw ... non-regression" test below).
+     *
+     * `entryNames` is unaffected — it never parses CSV content, so it has no
+     * row count to bound in the first place.
+     *
+     * The constructor's second parameter defaults to `MAX_IMPORT_ROWS`, which
+     * keeps every EXISTING call site in this file (`new ZipArchiveReader()`,
+     * `new ZipArchiveReader(TINY_CAP_BYTES)` in the decompressed-size block
+     * above) passing unmodified. This block injects both a small
+     * `maxDecompressedBytes` (generously above what its tiny fixtures need,
+     * via `MAX_DECOMPRESSED_BYTES` itself) and a small `maxRows`
+     * (`TINY_ROW_CAP`) explicitly, so the row-count logic is exercised in
+     * isolation from the byte-count logic.
+     * ==========================================================================
+     */
+
+    const TINY_ROW_CAP = 5;
+
+    /** A whitelisted-shape CSV with exactly `rowCount` data rows (1 header + N rows). */
+    function buildCsvWithRows(rowCount: number): string {
+      const lines = ['key'];
+      for (let index = 0; index < rowCount; index += 1) {
+        lines.push(`row-${index}`);
+      }
+      return lines.join('\n') + '\n';
+    }
+
+    it('sanity: MAX_IMPORT_ROWS is a reasonably large, positive cap (production default) with ample margin over a real TV Time export (~7161 episodes + ~188 series)', () => {
+      expect(MAX_IMPORT_ROWS).toBeGreaterThanOrEqual(100_000);
+    });
+
+    it('readRelevantRows rejects with ImportArchiveTooLargeError when a single whitelisted file alone exceeds the injected row cap', async () => {
+      const cappedReader = new ZipArchiveReader(MAX_DECOMPRESSED_BYTES, TINY_ROW_CAP);
+      const zip = buildZipBuffer([{ name: V2_CSV_NAME, content: buildCsvWithRows(TINY_ROW_CAP + 1) }]);
+
+      await expect(cappedReader.readRelevantRows(zip)).rejects.toThrow(ImportArchiveTooLargeError);
+    });
+
+    it('rejects with ImportArchiveTooLargeError when no SINGLE file exceeds the cap but the CUMULATIVE row count across files does', async () => {
+      const cappedReader = new ZipArchiveReader(MAX_DECOMPRESSED_BYTES, TINY_ROW_CAP);
+      const zip = buildZipBuffer([
+        { name: V2_CSV_NAME, content: buildCsvWithRows(3) },
+        { name: FOLLOWED_SHOW_CSV_NAME, content: buildCsvWithRows(3) },
+      ]);
+
+      await expect(cappedReader.readRelevantRows(zip)).rejects.toThrow(ImportArchiveTooLargeError);
+    });
+
+    it('does NOT throw for an archive whose total row count is exactly AT the injected cap (boundary, non-regression)', async () => {
+      const cappedReader = new ZipArchiveReader(MAX_DECOMPRESSED_BYTES, TINY_ROW_CAP);
+      const zip = buildZipBuffer([{ name: V2_CSV_NAME, content: buildCsvWithRows(TINY_ROW_CAP) }]);
+
+      await expect(cappedReader.readRelevantRows(zip)).resolves.toHaveLength(TINY_ROW_CAP);
+    });
+
+    it('does NOT throw for an archive whose total row count stays well under the injected cap (non-regression)', async () => {
+      const cappedReader = new ZipArchiveReader(MAX_DECOMPRESSED_BYTES, TINY_ROW_CAP);
+      const zip = buildZipBuffer([{ name: V2_CSV_NAME, content: buildCsvWithRows(2) }]);
+
+      await expect(cappedReader.readRelevantRows(zip)).resolves.toHaveLength(2);
+    });
+
+    it('entryNames is never affected by the row cap — it does not parse CSV content, so an oversized row count never throws from entryNames', () => {
+      const cappedReader = new ZipArchiveReader(MAX_DECOMPRESSED_BYTES, TINY_ROW_CAP);
+      const zip = buildZipBuffer([{ name: V2_CSV_NAME, content: buildCsvWithRows(TINY_ROW_CAP + 50) }]);
+
+      expect(() => cappedReader.entryNames(zip)).not.toThrow();
+    });
+
+    it('the default (unconfigured) reader keeps working for an ordinary, small fixture archive, well under the real MAX_IMPORT_ROWS cap (non-regression)', async () => {
+      const zip = buildZipBuffer([{ name: V2_CSV_NAME, content: buildCsvWithRows(3) }]);
+
+      await expect(reader().readRelevantRows(zip)).resolves.toHaveLength(3);
     });
   });
 

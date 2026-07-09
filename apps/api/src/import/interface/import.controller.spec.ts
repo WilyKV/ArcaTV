@@ -8,6 +8,7 @@ import type { CreateImportJobUseCase } from '../application/use-cases/create-imp
 import type { GetImportJobUseCase } from '../application/use-cases/get-import-job.use-case.js';
 import type { ListImportJobsUseCase } from '../application/use-cases/list-import-jobs.use-case.js';
 import { ImportJobNotFoundError } from '../domain/errors.js';
+import { MAX_IMPORT_FILE_NAME_LENGTH } from './import-limits.constants.js';
 import { ImportController } from './import.controller.js';
 
 /**
@@ -239,6 +240,143 @@ describe('ImportController', () => {
       expect(createImportJobUseCase.execute).toHaveBeenCalledWith(
         expect.objectContaining({ fileName: 'MY-EXPORT.ZIP' }),
       );
+    });
+  });
+
+  describe('fileName length bound (reliability tech-debt item 2, defense-in-depth)', () => {
+    /**
+     * ==========================================================================
+     * NOTE FOR THE GREEN-PHASE DEVELOPER — fileName length hardening
+     * (post-T-b2 merge, security review follow-up)
+     * ==========================================================================
+     * `file.originalname` is fully attacker/client-controlled (an HTTP
+     * multipart field the browser lets JS set to anything) and is currently
+     * stored/echoed VERBATIM as `fileName` — `uploadImport` passes it straight
+     * through to `createImportJobUseCase.execute({ fileName: file.originalname, ... })`
+     * with no upper bound, which then flows unmodified into
+     * `ImportJobRepositoryPort.create` -> Prisma `importJob.fileName` and back
+     * out through every `ImportJobResponse` (upload/get/list).
+     *
+     * DECISION: truncate, do NOT reject. A wrong/excessive fileName is not a
+     * validity signal about the ARCHIVE itself (unlike the `.zip` extension
+     * check, which does gate acceptance) — it's purely a display label, never
+     * used for a filesystem path or a lookup key, so failing the whole upload
+     * over an oversized string would only punish the user for something that
+     * doesn't affect import correctness. Truncating keeps the upload
+     * succeeding (consistent with this module's general tolerant-parsing
+     * philosophy — see domain/parsing/csv.reader.ts's own doc comment: "None
+     * of that may ever throw") while still bounding worst-case storage/
+     * response-payload size — pure defense-in-depth, not a functional gate.
+     *
+     * New production symbol required:
+     *
+     *   // apps/api/src/import/interface/import-limits.constants.ts
+     *   // (already exists — add this SECOND export alongside
+     *   // MAX_IMPORT_FILE_SIZE_BYTES, do not replace it)
+     *   export const MAX_IMPORT_FILE_NAME_LENGTH = 255; // a conventional
+     *     filesystem-safe filename length bound (ext4/NTFS/APFS component
+     *     limits all sit at or above this), generous for any real TV Time
+     *     export filename while bounding the worst case.
+     *
+     * `ImportController.uploadImport` (import.controller.ts) must truncate
+     * the fileName it hands to `createImportJobUseCase.execute` to at most
+     * `MAX_IMPORT_FILE_NAME_LENGTH` UTF-16 code units, e.g.:
+     *
+     *   const fileName = file.originalname.length > MAX_IMPORT_FILE_NAME_LENGTH
+     *     ? file.originalname.slice(0, MAX_IMPORT_FILE_NAME_LENGTH)
+     *     : file.originalname;
+     *
+     * ORDERING MATTERS: `assertValidUpload` (the existing `.zip` extension
+     * check) MUST keep running against the FULL, UNTRUNCATED
+     * `file.originalname` — truncating first could slice off a trailing
+     * `.zip` on an otherwise-valid long filename and wrongly 415 it. Only the
+     * value passed onward to `createImportJobUseCase.execute` (and therefore
+     * eventually persisted/returned) is truncated; the extension gate is
+     * unaffected by this change (see the existing "accepts a .ZIP (uppercase)
+     * extension" test above, which must keep passing unmodified).
+     *
+     * `importJobResponseSchema.fileName` (packages/shared/src/contracts/
+     * import.contract.ts) is currently a bare `z.string().nullable()` with NO
+     * length constraint, so a 255-char fileName already parses fine today —
+     * the test below is a forward-looking regression guard, not something
+     * requiring a shared-contract change to go green. IF the Green-phase
+     * developer also wants to tighten `fileName` to `z.string().max(255)
+     * .nullable()` for defense-in-depth at the contract boundary too, that is
+     * a reasonable follow-up — but do NOT do it as part of satisfying THIS
+     * spec (it isn't required to turn these tests green, and the existing
+     * shared-contract spec/fixtures were deliberately left untouched here to
+     * avoid an unrelated cross-package break).
+     * ==========================================================================
+     */
+
+    it('MAX_IMPORT_FILE_NAME_LENGTH is exactly 255 (a conventional filesystem-safe filename length bound)', () => {
+      expect(MAX_IMPORT_FILE_NAME_LENGTH).toBe(255);
+    });
+
+    it('truncates an originalname longer than MAX_IMPORT_FILE_NAME_LENGTH to exactly that length before calling the use-case', async () => {
+      const { controller, createImportJobUseCase } = createController();
+      const overlongName = `${'a'.repeat(300)}.zip`;
+      const file = buildUploadedFile({ originalname: overlongName });
+      const response = createFakeResponse();
+
+      await controller.uploadImport(USER_ID, asControllerFile(file), response as unknown as Response);
+
+      expect(createImportJobUseCase.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ fileName: overlongName.slice(0, MAX_IMPORT_FILE_NAME_LENGTH) }),
+      );
+      const calledFileName = createImportJobUseCase.execute.mock.calls[0]?.[0]?.fileName;
+      expect(calledFileName).toHaveLength(MAX_IMPORT_FILE_NAME_LENGTH);
+    });
+
+    it('still validates the .zip extension against the FULL, untruncated originalname (an overlong but validly-.zip-suffixed name is still accepted)', async () => {
+      const { controller, createImportJobUseCase } = createController();
+      const overlongValidZip = `${'a'.repeat(300)}.zip`;
+      const file = buildUploadedFile({ originalname: overlongValidZip });
+      const response = createFakeResponse();
+
+      await expect(
+        controller.uploadImport(USER_ID, asControllerFile(file), response as unknown as Response),
+      ).resolves.toBeDefined();
+      expect(createImportJobUseCase.execute).toHaveBeenCalledTimes(1);
+    });
+
+    it('does NOT modify an originalname at or under MAX_IMPORT_FILE_NAME_LENGTH (non-regression)', async () => {
+      const { controller, createImportJobUseCase } = createController();
+      const exactLengthName = `${'a'.repeat(MAX_IMPORT_FILE_NAME_LENGTH - 4)}.zip`;
+      expect(exactLengthName).toHaveLength(MAX_IMPORT_FILE_NAME_LENGTH);
+      const file = buildUploadedFile({ originalname: exactLengthName });
+      const response = createFakeResponse();
+
+      await controller.uploadImport(USER_ID, asControllerFile(file), response as unknown as Response);
+
+      expect(createImportJobUseCase.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ fileName: exactLengthName }),
+      );
+    });
+
+    it('leaves an ordinary short fileName like "tvtime-export.zip" completely untouched (non-regression)', async () => {
+      const { controller, createImportJobUseCase } = createController();
+      const file = buildUploadedFile({ originalname: 'tvtime-export.zip' });
+      const response = createFakeResponse();
+
+      await controller.uploadImport(USER_ID, asControllerFile(file), response as unknown as Response);
+
+      expect(createImportJobUseCase.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ fileName: 'tvtime-export.zip' }),
+      );
+    });
+
+    it('accepts a persisted job whose fileName is exactly MAX_IMPORT_FILE_NAME_LENGTH characters long — the mapped response still satisfies importJobResponseSchema', async () => {
+      const { controller, createImportJobUseCase } = createController();
+      const maxLengthFileName = 'a'.repeat(MAX_IMPORT_FILE_NAME_LENGTH);
+      createImportJobUseCase.execute.mockResolvedValue(buildJobRecord({ fileName: maxLengthFileName }));
+      const file = buildUploadedFile();
+      const response = createFakeResponse();
+
+      const result = await controller.uploadImport(USER_ID, asControllerFile(file), response as unknown as Response);
+
+      expect(() => importJobResponseSchema.parse(result)).not.toThrow();
+      expect(result.fileName).toBe(maxLengthFileName);
     });
   });
 

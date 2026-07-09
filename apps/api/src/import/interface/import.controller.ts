@@ -24,7 +24,7 @@ import { GetImportJobUseCase } from '../application/use-cases/get-import-job.use
 import { ListImportJobsUseCase } from '../application/use-cases/list-import-jobs.use-case.js';
 import { ImportJobIdParamDto } from './dto/import-job-id-param.dto.js';
 import { ImportErrorFilter } from './import-error.filter.js';
-import { MAX_IMPORT_FILE_SIZE_BYTES } from './import-limits.constants.js';
+import { MAX_IMPORT_FILE_NAME_LENGTH, MAX_IMPORT_FILE_SIZE_BYTES } from './import-limits.constants.js';
 
 const ZIP_EXTENSION_PATTERN = /\.zip$/i;
 
@@ -64,6 +64,18 @@ function assertValidUpload(file: Express.Multer.File | undefined): asserts file 
 }
 
 /**
+ * Truncates an attacker/client-controlled `originalname` to a bounded
+ * display-label length. Never rejects — a wrong/excessive fileName is not a
+ * validity signal about the archive itself, purely defense-in-depth against
+ * unbounded storage/response-payload size (reliability tech-debt item 2).
+ */
+function boundFileNameLength(originalName: string): string {
+  return originalName.length > MAX_IMPORT_FILE_NAME_LENGTH
+    ? originalName.slice(0, MAX_IMPORT_FILE_NAME_LENGTH)
+    : originalName;
+}
+
+/**
  * Thin HTTP boundary over the `import` use-cases (mirrors TrackingController/
  * CatalogController): error translation to `ImportErrorFilter`
  * (`@UseFilters`). NOT `@Public()` — every route requires the global
@@ -93,7 +105,7 @@ export class ImportController {
 
     const job = await this.createImportJobUseCase.execute({
       userId,
-      fileName: file.originalname,
+      fileName: boundFileNameLength(file.originalname),
       fileBuffer: file.buffer,
     });
     response.status(HttpStatus.ACCEPTED);
