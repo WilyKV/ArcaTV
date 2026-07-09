@@ -2,8 +2,10 @@ import { Module } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
 
 import { CATALOG_TARGET_LOCATOR, type CatalogTargetLocatorPort } from '../../catalog/application/ports/catalog-target-locator.port.js';
+import { GetMovieDetailsUseCase } from '../../catalog/application/use-cases/get-movie-details.use-case.js';
 import { GetOrSyncShowUseCase } from '../../catalog/application/use-cases/get-or-sync-show.use-case.js';
 import { ResolveMediaByExternalIdUseCase } from '../../catalog/application/use-cases/resolve-media-by-external-id.use-case.js';
+import { ResolveMediaByTitleUseCase } from '../../catalog/application/use-cases/resolve-media-by-title.use-case.js';
 import { CatalogModule } from '../../catalog/interface/catalog.module.js';
 import { PrismaModule } from '../../common/prisma/prisma.module.js';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
@@ -13,10 +15,13 @@ import { CreateImportJobUseCase } from '../application/use-cases/create-import-j
 import { GetImportJobUseCase } from '../application/use-cases/get-import-job.use-case.js';
 import { ListImportJobsUseCase } from '../application/use-cases/list-import-jobs.use-case.js';
 import { ProcessImportJobUseCase } from '../application/use-cases/process-import-job.use-case.js';
+import { ResolveMovieUseCase } from '../application/use-cases/resolve-movie.use-case.js';
 import { ResolveSeriesUseCase } from '../application/use-cases/resolve-series.use-case.js';
+import type { MovieResolverPort } from '../application/ports/movie-resolver.port.js';
 import type { SeriesResolverPort } from '../application/ports/series-resolver.port.js';
 import { CatalogEpisodeLocatorAdapter } from '../infrastructure/catalog-episode-locator.adapter.js';
 import { PrismaImportRepository } from '../infrastructure/prisma-import.repository.js';
+import { PrismaImportFavoriteWriterRepository } from '../infrastructure/prisma-import-favorite-writer.repository.js';
 import { PrismaImportWatchWriterRepository } from '../infrastructure/prisma-import-watch-writer.repository.js';
 import { Sha256FileHasher } from '../infrastructure/sha256-file-hasher.js';
 import { SystemClock } from '../infrastructure/system-clock.js';
@@ -79,6 +84,12 @@ import { ImportController } from './import.controller.js';
       useFactory: (prisma: PrismaService): PrismaImportWatchWriterRepository =>
         new PrismaImportWatchWriterRepository(prisma),
     },
+    {
+      provide: PrismaImportFavoriteWriterRepository,
+      inject: [PrismaService],
+      useFactory: (prisma: PrismaService): PrismaImportFavoriteWriterRepository =>
+        new PrismaImportFavoriteWriterRepository(prisma),
+    },
     { provide: CLOCK, useFactory: (): SystemClock => new SystemClock() },
     {
       provide: CatalogEpisodeLocatorAdapter,
@@ -92,16 +103,22 @@ import { ImportController } from './import.controller.js';
         PrismaImportRepository,
         ResolveMediaByExternalIdUseCase,
         GetOrSyncShowUseCase,
+        ResolveMediaByTitleUseCase,
+        GetMovieDetailsUseCase,
         CatalogEpisodeLocatorAdapter,
         PrismaImportWatchWriterRepository,
+        PrismaImportFavoriteWriterRepository,
         CLOCK,
       ],
       useFactory: (
         repository: PrismaImportRepository,
         resolveMediaByExternalId: ResolveMediaByExternalIdUseCase,
         getOrSyncShow: GetOrSyncShowUseCase,
+        resolveMediaByTitle: ResolveMediaByTitleUseCase,
+        getMovieDetails: GetMovieDetailsUseCase,
         episodeLocator: CatalogEpisodeLocatorAdapter,
         watchWriter: PrismaImportWatchWriterRepository,
+        favoriteWriter: PrismaImportFavoriteWriterRepository,
         clock: SystemClock,
       ): ProcessImportJobUseCase =>
         new ProcessImportJobUseCase({
@@ -112,8 +129,14 @@ import { ImportController } from './import.controller.js';
           // reused across runs — see ProcessImportJobDeps.seriesResolverFactory.
           seriesResolverFactory: (): SeriesResolverPort =>
             new ResolveSeriesUseCase({ resolveMediaByExternalId, getOrSyncShow }),
+          // T-d4: mirrors seriesResolverFactory's per-run scoping (FIX 4) for
+          // movie resolution — a fresh ResolveMovieUseCase (and its
+          // per-instance memoization cache) is built once per execute() call.
+          movieResolverFactory: (): MovieResolverPort =>
+            new ResolveMovieUseCase({ resolveMediaByTitle, getMovieDetails }),
           episodeLocator,
           watchWriter,
+          favoriteWriter,
           clock,
         }),
     },

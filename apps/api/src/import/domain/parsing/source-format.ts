@@ -19,7 +19,21 @@ export type SourceFormat = 'v2-consolidated' | 'legacy' | 'unknown';
  * whitelist for the other copy this project still tolerates.
  */
 export const V2_CONSOLIDATED_FILE_NAME = 'tracking-prod-records-v2.csv';
-const LEGACY_FILE_NAME = 'tracking-prod-records.csv';
+/**
+ * Exported for the same reason as `V2_CONSOLIDATED_FILE_NAME`: T-d4's
+ * `ProcessImportJobUseCase` dispatches on this exact literal to route
+ * `tracking-prod-records.csv` rows to `parseMovieRow` instead of
+ * re-declaring the string a fourth time.
+ */
+export const LEGACY_FILE_NAME = 'tracking-prod-records.csv';
+/**
+ * Exported alongside `V2_CONSOLIDATED_FILE_NAME`/`LEGACY_FILE_NAME` so
+ * `ProcessImportJobUseCase` (T-d4) can dispatch `user_tv_show_data.csv` rows
+ * to `parseUserTvShowDataRow` without re-declaring the literal a fourth time
+ * (it already appears in this file and in `zip-archive.reader.ts`'s
+ * whitelist).
+ */
+export const USER_TV_SHOW_DATA_FILE_NAME = 'user_tv_show_data.csv';
 
 /** Detects which TV Time GDPR export schema generation a file set matches. */
 export function detectSourceFormat(fileNames: string[]): SourceFormat {

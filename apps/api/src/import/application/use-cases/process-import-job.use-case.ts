@@ -1,17 +1,29 @@
+import { assertNever } from '../../domain/assert-never.js';
 import { ImportJobNotFoundError } from '../../domain/errors.js';
-import { V2_CONSOLIDATED_FILE_NAME } from '../../domain/parsing/source-format.js';
+import {
+  LEGACY_FILE_NAME,
+  USER_TV_SHOW_DATA_FILE_NAME,
+  V2_CONSOLIDATED_FILE_NAME,
+} from '../../domain/parsing/source-format.js';
+import { parseMovieRow } from '../../domain/parsing/movie.parser.js';
 import { parseTrackingV2Row } from '../../domain/parsing/tracking-v2.parser.js';
+import { parseUserTvShowDataRow } from '../../domain/parsing/user-tv-show-data.parser.js';
 import type { ImportItem } from '../../domain/model/import-item.js';
+import { mapTvTimeMovieToTrackStatus } from '../../domain/tvtime-movie-to-track-status.js';
 import { mapTvTimeStatusToTrackStatus } from '../../domain/tvtime-status-to-track-status.js';
 import type { ClockPort } from '../ports/clock.port.js';
 import type { EpisodeLocatorPort } from '../ports/episode-locator.port.js';
+import type { ImportFavoriteWriterPort } from '../ports/import-favorite-writer.port.js';
 import type { ImportJobRecord, ImportJobRepositoryPort } from '../ports/import-job-repository.port.js';
 import type { ImportRecordRepositoryPort, ImportRecordRow } from '../ports/import-record-repository.port.js';
 import type { ImportWatchWriterPort } from '../ports/import-watch-writer.port.js';
+import type { MovieResolverPort } from '../ports/movie-resolver.port.js';
 import type { SeriesResolverPort } from '../ports/series-resolver.port.js';
 
 type FollowedSeriesItem = Extract<ImportItem, { kind: 'followed-series' }>;
 type WatchedEpisodeItem = Extract<ImportItem, { kind: 'watched-episode' }>;
+type WatchedMovieItem = Extract<ImportItem, { kind: 'watched-movie' }>;
+type FavoritedSeriesItem = Extract<ImportItem, { kind: 'favorited-series' }>;
 
 /**
  * FIX 3: only a job in one of these statuses may still legitimately be
@@ -24,8 +36,10 @@ export interface ProcessImportJobDeps {
   jobRepository: Pick<ImportJobRepositoryPort, 'findById' | 'markProcessing' | 'finalize'>;
   recordRepository: Pick<ImportRecordRepositoryPort, 'findByJobAndStatus' | 'updateStatus'>;
   seriesResolverFactory: () => SeriesResolverPort;
+  movieResolverFactory: () => MovieResolverPort;
   episodeLocator: EpisodeLocatorPort;
-  watchWriter: Pick<ImportWatchWriterPort, 'markManyWatched' | 'upsertTrackedShow'>;
+  watchWriter: Pick<ImportWatchWriterPort, 'markManyWatched' | 'upsertTrackedShow' | 'upsertTrackedMovie'>;
+  favoriteWriter: ImportFavoriteWriterPort;
   clock: ClockPort;
 }
 
@@ -78,6 +92,7 @@ export class ProcessImportJobUseCase {
     await this.deps.jobRepository.markProcessing(jobId, startedAt.toISOString());
 
     const seriesResolver = this.deps.seriesResolverFactory();
+    const movieResolver = this.deps.movieResolverFactory();
     const records = await this.deps.recordRepository.findByJobAndStatus(jobId, 'PENDING');
     const state: PassState = {
       processedRecords: 0,
@@ -87,7 +102,7 @@ export class ProcessImportJobUseCase {
     };
 
     for (const record of records) {
-      await this.processRecord(record, userId, seriesResolver, state);
+      await this.processRecord(record, userId, seriesResolver, movieResolver, state);
     }
 
     await this.flushWatches(userId, state);
@@ -98,16 +113,34 @@ export class ProcessImportJobUseCase {
     record: ImportRecordRow,
     userId: string,
     seriesResolver: SeriesResolverPort,
+    movieResolver: MovieResolverPort,
     state: PassState,
   ): Promise<void> {
     const payload = record.rawPayload;
-    if (!isTrackingV2Payload(payload) || payload.fileTag !== V2_CONSOLIDATED_FILE_NAME) {
+    if (!isTrackingV2Payload(payload)) {
       state.pendingRemaining += 1;
       return;
     }
 
-    const item = parseTrackingV2Row({ rowNumber: record.rowNumber ?? 0, columns: payload.columns });
-    await this.dispatchItem(item, record, userId, seriesResolver, state);
+    const item = this.parseRecord(record, payload, state);
+    if (item === null) {
+      return;
+    }
+    await this.dispatchItem(item, record, userId, seriesResolver, movieResolver, state);
+  }
+
+  private parseRecord(record: ImportRecordRow, payload: TrackingV2Payload, state: PassState): ImportItem | null {
+    switch (payload.fileTag) {
+      case V2_CONSOLIDATED_FILE_NAME:
+        return parseTrackingV2Row({ rowNumber: record.rowNumber ?? 0, columns: payload.columns });
+      case LEGACY_FILE_NAME:
+        return parseMovieRow({ rowNumber: record.rowNumber ?? 0, columns: payload.columns });
+      case USER_TV_SHOW_DATA_FILE_NAME:
+        return parseUserTvShowDataRow({ rowNumber: record.rowNumber ?? 0, columns: payload.columns });
+      default:
+        state.pendingRemaining += 1;
+        return null;
+    }
   }
 
   private async dispatchItem(
@@ -115,6 +148,7 @@ export class ProcessImportJobUseCase {
     record: ImportRecordRow,
     userId: string,
     seriesResolver: SeriesResolverPort,
+    movieResolver: MovieResolverPort,
     state: PassState,
   ): Promise<void> {
     switch (item.kind) {
@@ -137,7 +171,63 @@ export class ProcessImportJobUseCase {
       case 'watched-episode':
         await this.processWatchedEpisode(item, record, seriesResolver, state);
         return;
+      case 'watched-movie':
+        await this.processWatchedMovie(item, record, movieResolver, userId, state);
+        return;
+      case 'favorited-series':
+        await this.processFavoritedSeries(item, record, userId, seriesResolver, state);
+        return;
+      default:
+        return assertNever(item);
     }
+  }
+
+  private async processWatchedMovie(
+    item: WatchedMovieItem,
+    record: ImportRecordRow,
+    movieResolver: MovieResolverPort,
+    userId: string,
+    state: PassState,
+  ): Promise<void> {
+    const resolution = await movieResolver.resolveByTitle(item.movieName, item.releaseYear);
+    if (resolution.outcome === 'transient') {
+      state.pendingRemaining += 1;
+      return;
+    }
+    if (resolution.outcome === 'unresolved') {
+      await this.markUnresolved(record.id, resolution.reason, state);
+      return;
+    }
+
+    await this.deps.watchWriter.upsertTrackedMovie(
+      userId,
+      resolution.movieId,
+      mapTvTimeMovieToTrackStatus(item.watchCount),
+    );
+    await this.deps.recordRepository.updateStatus(record.id, 'RESOLVED', null);
+    state.processedRecords += 1;
+  }
+
+  private async processFavoritedSeries(
+    item: FavoritedSeriesItem,
+    record: ImportRecordRow,
+    userId: string,
+    seriesResolver: SeriesResolverPort,
+    state: PassState,
+  ): Promise<void> {
+    const resolution = await seriesResolver.resolveByTvdbId(item.showTvdbId);
+    if (resolution.outcome === 'transient') {
+      state.pendingRemaining += 1;
+      return;
+    }
+    if (resolution.outcome === 'unresolved') {
+      await this.markUnresolved(record.id, resolution.reason, state);
+      return;
+    }
+
+    await this.deps.favoriteWriter.upsertFavoriteShow(userId, resolution.showId);
+    await this.deps.recordRepository.updateStatus(record.id, 'RESOLVED', null);
+    state.processedRecords += 1;
   }
 
   private async processFollowedSeries(

@@ -1,9 +1,11 @@
 import { describe, expect, it, jest } from '@jest/globals';
 
 import { ImportJobNotFoundError } from '../../domain/errors.js';
+import { mapTvTimeMovieToTrackStatus } from '../../domain/tvtime-movie-to-track-status.js';
 import { mapTvTimeStatusToTrackStatus } from '../../domain/tvtime-status-to-track-status.js';
 import { CLOCK, type ClockPort } from '../ports/clock.port.js';
 import { EPISODE_LOCATOR, type EpisodeLocatorPort } from '../ports/episode-locator.port.js';
+import { IMPORT_FAVORITE_WRITER, type ImportFavoriteWriterPort } from '../ports/import-favorite-writer.port.js';
 import {
   IMPORT_JOB_REPOSITORY,
   type ImportJobRecord,
@@ -15,6 +17,7 @@ import {
   type ImportRecordRow,
 } from '../ports/import-record-repository.port.js';
 import { IMPORT_WATCH_WRITER, type ImportWatchWriterPort } from '../ports/import-watch-writer.port.js';
+import { MOVIE_RESOLVER, type MovieResolution, type MovieResolverPort } from '../ports/movie-resolver.port.js';
 import { SERIES_RESOLVER, type SeriesResolution, type SeriesResolverPort } from '../ports/series-resolver.port.js';
 import { ProcessImportJobUseCase } from './process-import-job.use-case.js';
 
@@ -442,10 +445,224 @@ import { ProcessImportJobUseCase } from './process-import-job.use-case.js';
  * ============================================================================
  */
 
+/**
+ * ============================================================================
+ * NOTE FOR THE GREEN-PHASE DEVELOPER — T-d4 "Orchestrateur : brancher films
+ * + favoris" (integration point of tranches T-d1/T-d2/T-d3 into T-c4's loop)
+ * ============================================================================
+ * Everything above this block (the two earlier NOTE/ADDENDUM comments) is the
+ * ALREADY-GREEN T-c4 contract. This block documents ONLY the delta this
+ * tranche adds. Every test below this point is RED right now: it will not
+ * even type-check until `ProcessImportJobDeps`, `dispatchItem` and the two
+ * new `process*` methods described here exist. Do NOT touch any assertion
+ * above this block except the two explicitly called out in "ADAPTED EXISTING
+ * TESTS" below — those adaptations are required because the SCOPE of
+ * `user_tv_show_data.csv` genuinely changes (it moves from "out of scope for
+ * T-c" to "in scope, dispatched as `favorited-series`, T-d").
+ *
+ * ----------------------------------------------------------------------------
+ * 1. FINAL SHAPE OF `ProcessImportJobDeps`
+ * ----------------------------------------------------------------------------
+ *   export interface ProcessImportJobDeps {
+ *     jobRepository: Pick<ImportJobRepositoryPort, 'findById' | 'markProcessing' | 'finalize'>;
+ *     recordRepository: Pick<ImportRecordRepositoryPort, 'findByJobAndStatus' | 'updateStatus'>;
+ *     seriesResolverFactory: () => SeriesResolverPort;
+ *     movieResolverFactory: () => MovieResolverPort;               // NEW
+ *     episodeLocator: EpisodeLocatorPort;
+ *     watchWriter: Pick<ImportWatchWriterPort, 'markManyWatched' | 'upsertTrackedShow' | 'upsertTrackedMovie'>; // widened
+ *     favoriteWriter: ImportFavoriteWriterPort;                    // NEW
+ *     clock: ClockPort;
+ *   }
+ * `movieResolverFactory` mirrors `seriesResolverFactory` EXACTLY (FIX 4's
+ * "cache per run" reasoning applies identically to `ResolveMovieUseCase`'s
+ * own per-instance memoization — see resolve-movie.use-case.spec.ts §4): call
+ * it EXACTLY ONCE per `execute()` invocation, right alongside the existing
+ * `seriesResolverFactory()` call, before the record loop. `ImportWatchWriterPort`
+ * ALREADY HAS `upsertTrackedMovie(userId, movieId, status)` on its full
+ * interface (confirmed in import-watch-writer.port.ts, T-d3) — only the
+ * `Pick<...>` in `ProcessImportJobDeps` needed widening to expose it here.
+ * `ImportFavoriteWriterPort` (`upsertFavoriteShow(userId, showId)`,
+ * import-favorite-writer.port.ts, T-d3) is taken WHOLE (single method, no
+ * `Pick` needed).
+ *
+ * ----------------------------------------------------------------------------
+ * 2. NEW DISPATCH — `processRecord`'s fileTag gate widens from a single
+ *    `=== V2_CONSOLIDATED_FILE_NAME` check to a three-way dispatch:
+ * ----------------------------------------------------------------------------
+ *   - `fileTag === V2_CONSOLIDATED_FILE_NAME` ('tracking-prod-records-v2.csv')
+ *     → `parseTrackingV2Row(...)` (UNCHANGED — this is the T-c behavior, do
+ *     not touch it).
+ *   - `fileTag === <legacy movie file name>` ('tracking-prod-records.csv' —
+ *     currently the PRIVATE, unexported `LEGACY_FILE_NAME` const in
+ *     `domain/parsing/source-format.ts`; export it, or export a fresh
+ *     dedicated constant, your call, but stop re-declaring the literal a
+ *     fourth time — it already appears in `source-format.ts`,
+ *     `zip-archive.reader.ts`, and now here in the test fixtures)
+ *     → `parseMovieRow({ rowNumber: record.rowNumber ?? 0, columns: payload.columns })`
+ *     (pure domain function, T-d1, NOT mocked — same pattern as
+ *     `parseTrackingV2Row`).
+ *   - `fileTag === <user_tv_show_data file name>` ('user_tv_show_data.csv' —
+ *     currently only an inline literal, appears in `zip-archive.reader.ts`'s
+ *     whitelist; consider exporting a `USER_TV_SHOW_DATA_FILE_NAME` const
+ *     from `source-format.ts` alongside `V2_CONSOLIDATED_FILE_NAME` for the
+ *     same "don't re-declare a fourth time" reason)
+ *     → `parseUserTvShowDataRow({ rowNumber: record.rowNumber ?? 0, columns: payload.columns })`
+ *     (pure domain function, T-d1, NOT mocked).
+ *   - Any OTHER fileTag (ratings, lists, notes — still genuinely out of scope
+ *     for T-d, reserved for T-e/T-f) → UNCHANGED R5 behavior: leave the
+ *     record untouched, `pendingRemaining += 1`, no `updateStatus` call. The
+ *     spec below uses a placeholder tag `STILL_OUT_OF_SCOPE_TAG` for this —
+ *     it is NOT a confirmed real TV Time export filename (no ratings/lists
+ *     CSV name has been pinned down against a real export yet), it only
+ *     needs to differ from the three now-handled tags.
+ *
+ * `dispatchItem`'s `switch (item.kind)` gains two new cases, `'watched-movie'`
+ * and `'favorited-series'`, alongside the five existing ones
+ * (`invalid`/`ignored`/`unknown`/`followed-series`/`watched-episode`) — see
+ * §3/§4 below for their bodies. The `switch` is exhaustive over `ImportItem`
+ * (7 variants total after T-d1 added `watched-movie`/`favorited-series` to
+ * the union) — TypeScript enforces this at compile time with NO `default`
+ * case needed for exhaustiveness checking. Add one anyway:
+ *   `default: return assertNever(item);`
+ * — a defensive-only runtime guard (see `domain/assert-never.ts`, T-d1,
+ * currently unused in production code anywhere in this module). Rationale:
+ * `record.rawPayload` is stored as JSON (Prisma `Json` column) and read back
+ * as `unknown`, narrowed only by the structural `isTrackingV2Payload` check —
+ * a future schema drift, a manually-edited DB row, or a payload written by a
+ * FUTURE parser version this code doesn't know about yet could in principle
+ * produce an `item.kind` value outside the 7 known literals despite the
+ * type-checker's confidence. `assertNever` turns that into a loud, immediate
+ * `throw` instead of a silent fallthrough (InitialPrompt.md §5
+ * "robustesse" — never silently swallow an unrecognized shape). THIS IS NOT
+ * SEPARATELY UNIT-TESTED HERE: forging an `ImportItem` with an invalid `kind`
+ * requires an `as` cast that defeats the exhaustiveness check this note just
+ * described, and `dispatchItem` is a private method not exported for direct
+ * invocation — there is no type-safe way to reach the `default` branch from
+ * this spec's public surface (`execute()`), since every code path that
+ * produces an `ImportItem` goes through the four exhaustive, well-tested
+ * parsers (`parseTrackingV2Row`/`parseMovieRow`/`parseUserTvShowDataRow`).
+ * Green-phase developer: implement the `assertNever` call anyway — it is
+ * cheap, correct defensive coding, and its OWN unit behavior (throws with a
+ * message containing the offending value) is already fully pinned down by
+ * `domain/assert-never.spec.ts`; this file only requires the switch to
+ * dispatch to it in the `default` position.
+ *
+ * ----------------------------------------------------------------------------
+ * 3. `processWatchedMovie` — mirrors `processFollowedSeries` structurally
+ * ----------------------------------------------------------------------------
+ *   `resolution = await this.deps.movieResolverFactory-obtained-resolver
+ *     .resolveByTitle(item.movieName, item.releaseYear)`
+ *   (the resolver instance is obtained ONCE in `execute()`, same object used
+ *   for every `watched-movie` item in the pass — exactly like
+ *   `seriesResolver`).
+ *   - `'transient'` → no `updateStatus` call, `pendingRemaining += 1`. NOT
+ *     batched/buffered — there is no movie equivalent of `bufferWatch`.
+ *   - `'unresolved'` → `updateStatus(record.id, 'UNRESOLVED', resolution.reason)`;
+ *     `unresolvedRecords += 1`. `upsertTrackedMovie` NOT called.
+ *   - `'resolved'` → `await watchWriter.upsertTrackedMovie(userId,
+ *     resolution.movieId, mapTvTimeMovieToTrackStatus(item.watchCount))`;
+ *     `updateStatus(record.id, 'RESOLVED', null)`; `processedRecords += 1`.
+ *     THIS PATH IS **NOT BATCHED** (ADR-0010 batching only applies to the
+ *     `EpisodeWatch` bulk-insert path — `upsertTrackedMovie` is already an
+ *     idempotent per-row UPSERT at the repository level, T-d3, so per-record
+ *     synchronous writes carry no data-loss risk analogous to FIX 1's
+ *     `EpisodeWatch` bug: a partial failure mid-pass simply leaves the
+ *     un-upserted records `PENDING` for a safe retry, and every
+ *     ALREADY-upserted movie is genuinely already correct in the DB — see
+ *     the dedicated "flush-before-mark still holds with movies in the mix"
+ *     test below, which pins down this exact "movies stay RESOLVED even when
+ *     a LATER watched-episode flush in the same pass rejects" behavior,
+ *     deliberately asymmetric with `followed-series`'s pre-existing identical
+ *     behavior from FIX 1).
+ *
+ * ----------------------------------------------------------------------------
+ * 4. `processFavoritedSeries` — reuses the SAME `seriesResolver` as
+ *    `processFollowedSeries`/`processWatchedEpisode` (decision, not a new
+ *    resolver/factory)
+ * ----------------------------------------------------------------------------
+ *   `resolution = await seriesResolver.resolveByTvdbId(item.showTvdbId)`
+ *   (the exact same `seriesResolver` parameter already threaded through
+ *   `dispatchItem` → `processFollowedSeries`/`processWatchedEpisode` — thread
+ *   it into `processFavoritedSeries` too; do NOT call `seriesResolverFactory()`
+ *   a second time for favorited-series items. This is what makes the
+ *   "cross-kind memoization" test below meaningful: a `favorited-series` item
+ *   and a `followed-series`/`watched-episode` item referencing the SAME
+ *   `showTvdbId` in the SAME pass must hit the SAME resolver instance, so
+ *   that instance's own internal memoization — a property of the REAL
+ *   `ResolveSeriesUseCase`, simulated in this spec's dedicated test via a
+ *   hand-rolled memoizing mock, since the ordinary `seriesResolver` mock used
+ *   everywhere else in this file has no memoization of its own — only
+ *   attempts the underlying resolution once).
+ *   - `'transient'` → no `updateStatus` call, `pendingRemaining += 1`.
+ *   - `'unresolved'` → `updateStatus(record.id, 'UNRESOLVED', resolution.reason)`;
+ *     `unresolvedRecords += 1`. `upsertFavoriteShow` NOT called.
+ *   - `'resolved'` → `await favoriteWriter.upsertFavoriteShow(userId,
+ *     resolution.showId)`; `updateStatus(record.id, 'RESOLVED', null)`;
+ *     `processedRecords += 1`. Also NOT batched — a single-method port, per-
+ *     record upsert, no analogous FIX-1-style hazard.
+ *
+ * ----------------------------------------------------------------------------
+ * 5. ADAPTED EXISTING TESTS (both required by the widened scope, not new bugs)
+ * ----------------------------------------------------------------------------
+ *   - The module-level `OUT_OF_SCOPE_TAG` constant (previously
+ *     `'user_tv_show_data.csv'`) is RENAMED to `STILL_OUT_OF_SCOPE_TAG` and
+ *     repointed to a placeholder ratings/lists tag, because
+ *     `user_tv_show_data.csv` is no longer out of scope as of this tranche —
+ *     it is now actively dispatched as `favorited-series`. The
+ *     "never finalizes when a non-tracking-v2 record remains PENDING" test
+ *     (§ finalization & counters) is updated in place to use the new
+ *     constant; its assertions are otherwise unchanged (R5's rule that ANY
+ *     leftover PENDING record withholds `finalize` still holds — it just
+ *     now takes a genuinely-still-unhandled fileTag to demonstrate it).
+ *   - `createDeps()`/`createUseCase()` are extended, not replaced: every
+ *     PRE-EXISTING test in this file that never touches movies/favorites
+ *     continues to pass unmodified, because the new `movieResolverFactory`/
+ *     `favoriteWriter` mocks default to harmless, unexercised stand-ins (no
+ *     PENDING record in those tests ever has a movie/favorite fileTag, so
+ *     the new collaborators are simply never called).
+ *
+ * ----------------------------------------------------------------------------
+ * 6. DI WIRING (import.module.ts — NOT part of this spec file, but required
+ *    for the fix to be real; noted here per T-d4's own scope)
+ * ----------------------------------------------------------------------------
+ *   - `movieResolverFactory: () => MovieResolverPort` — mirrors the
+ *     `seriesResolverFactory` factory-provider shape already used for
+ *     `SERIES_RESOLVER`/`ResolveSeriesUseCase` (FIX 4): inject
+ *     `ResolveMediaByTitleUseCase` + `GetMovieDetailsUseCase` (both already
+ *     exported by `CatalogModule`, confirmed in resolve-movie.use-case.spec.ts)
+ *     directly into the `ProcessImportJobUseCase` provider factory and build
+ *     `() => new ResolveMovieUseCase({ resolveMediaByTitle, getMovieDetails })`
+ *     inside the closure — NOT a long-lived singleton `ResolveMovieUseCase`
+ *     instance (same per-run memoization-leak reasoning as FIX 4).
+ *   - `favoriteWriter: ImportFavoriteWriterPort` — register/reuse
+ *     `PrismaImportFavoriteWriterRepository` (T-d3, `IMPORT_FAVORITE_WRITER`
+ *     token) as an ordinary singleton provider (unlike the resolvers, it has
+ *     no per-run memoization state, so singleton scope is fine — same as the
+ *     existing `watchWriter`/`IMPORT_WATCH_WRITER` wiring) and inject it into
+ *     the `ProcessImportJobUseCase` provider factory.
+ *   - `watchWriter` — no new provider needed, `PrismaImportWatchWriterRepository`
+ *     already implements the widened `ImportWatchWriterPort` (T-d3 already
+ *     added `upsertTrackedMovie` there); only the `Pick<...>` type in
+ *     `ProcessImportJobDeps` needed widening.
+ * ============================================================================
+ */
+
 const JOB_ID = 'import-job-1';
 const USER_ID = 'user-1';
 const TRACKING_V2_TAG = 'tracking-prod-records-v2.csv';
-const OUT_OF_SCOPE_TAG = 'user_tv_show_data.csv';
+const MOVIE_TAG = 'tracking-prod-records.csv';
+const FAVORITE_TAG = 'user_tv_show_data.csv';
+/**
+ * Placeholder for a fileTag T-d still does NOT dispatch (ratings/lists,
+ * reserved for T-e/T-f) — NOT a confirmed real TV Time export filename, it
+ * only needs to differ from `TRACKING_V2_TAG`/`MOVIE_TAG`/`FAVORITE_TAG` to
+ * exercise the R5 "leave unhandled fileTags PENDING" rule against a smaller,
+ * post-T-d out-of-scope set. Replaces the pre-T-d4 `OUT_OF_SCOPE_TAG`
+ * constant, which used to point at `'user_tv_show_data.csv'` — that file is
+ * now IN scope (dispatched as `favorited-series`), so it can no longer serve
+ * as an "out of scope" fixture.
+ */
+const STILL_OUT_OF_SCOPE_TAG = 'user_show_ratings.csv';
 
 const NOW_ISO = '2026-07-09T10:00:00.000Z';
 
@@ -453,6 +670,10 @@ const DEFAULT_SHOW_TVDB_ID = 111;
 const DEFAULT_SHOW_ID = 'catalog-show-1';
 const DEFAULT_SHOW_TMDB_ID = 222;
 const DEFAULT_EPISODE_ID = 'catalog-episode-1';
+const DEFAULT_MOVIE_TITLE = 'Dune';
+const DEFAULT_MOVIE_YEAR = 2021;
+const DEFAULT_MOVIE_ID = 'catalog-movie-1';
+const DEFAULT_MOVIE_TMDB_ID = 438631;
 
 function episodeKey(showTmdbId: number, seasonNumber: number, episodeNumber: number): string {
   return `${showTmdbId}:${seasonNumber}:${episodeNumber}`;
@@ -481,6 +702,39 @@ function followedSeriesColumns(overrides: Partial<Record<string, string>> = {}):
     followed_at: '2020-01-01 10:00:00',
     ...overrides,
   };
+}
+
+function movieColumns(overrides: Partial<Record<string, string>> = {}): Record<string, string> {
+  return {
+    movie_name: DEFAULT_MOVIE_TITLE,
+    uuid: 'movie-uuid-dune-2021',
+    watch_count: '1',
+    rewatch_count: '0',
+    type: 'follow',
+    runtime: '155',
+    release_date: `${DEFAULT_MOVIE_YEAR}-01-15`,
+    country: 'US',
+    created_at: '2020-01-01 10:00:00',
+    updated_at: '2020-01-01 10:00:00',
+    ...overrides,
+  };
+}
+
+function favoriteColumns(overrides: Partial<Record<string, string>> = {}): Record<string, string> {
+  return {
+    user_id: '99999999',
+    tv_show_id: String(DEFAULT_SHOW_TVDB_ID),
+    tv_show_name: 'Breaking Bad',
+    is_followed: '0',
+    is_favorited: '1',
+    nb_episodes_seen: '0',
+    ...overrides,
+  };
+}
+
+/** Mirrors `resolve-movie.use-case.spec.ts`'s recommended cache key shape (title + an explicit null token for year). */
+function movieResolutionKey(title: string, year: number | null): string {
+  return `${title}::${year === null ? 'null' : String(year)}`;
 }
 
 function buildRecordRow(overrides: Partial<ImportRecordRow> = {}): ImportRecordRow {
@@ -570,6 +824,29 @@ function createDeps() {
   // uses) a fresh resolver on every `execute()`.
   const seriesResolverFactory = jest.fn<() => SeriesResolverPort>(() => seriesResolver);
 
+  const movieResolutions = new Map<string, MovieResolution>();
+  movieResolutions.set(movieResolutionKey(DEFAULT_MOVIE_TITLE, DEFAULT_MOVIE_YEAR), {
+    outcome: 'resolved',
+    movieId: DEFAULT_MOVIE_ID,
+    movieTmdbId: DEFAULT_MOVIE_TMDB_ID,
+  });
+
+  const movieResolver = {
+    resolveByTitle: jest.fn<MovieResolverPort['resolveByTitle']>((title: string, year: number | null) =>
+      Promise.resolve(
+        movieResolutions.get(movieResolutionKey(title, year)) ?? {
+          outcome: 'unresolved',
+          reason: `No configured resolution for movie "${title}" (${year ?? 'no year'}) in this test.`,
+        },
+      ),
+    ),
+  };
+
+  // T-d4 mirror of FIX 4's seriesResolverFactory: per-run factory, defaults
+  // to always returning the SAME movieResolver mock so pre-existing
+  // (T-c-era) tests that never touch movies stay unaffected.
+  const movieResolverFactory = jest.fn<() => MovieResolverPort>(() => movieResolver);
+
   const episodeLocator = {
     findEpisodeId: jest.fn<EpisodeLocatorPort['findEpisodeId']>(
       (showTmdbId: number, seasonNumber: number, episodeNumber: number) => {
@@ -585,6 +862,17 @@ function createDeps() {
     upsertTrackedShow: jest.fn<ImportWatchWriterPort['upsertTrackedShow']>((_userId, _showId, _status) =>
       Promise.resolve(),
     ),
+    // T-d4: widened Pick<ImportWatchWriterPort, ...> gains upsertTrackedMovie.
+    upsertTrackedMovie: jest.fn<ImportWatchWriterPort['upsertTrackedMovie']>((_userId, _movieId, _status) =>
+      Promise.resolve(),
+    ),
+  };
+
+  // T-d4: new ProcessImportJobDeps member, single-method port.
+  const favoriteWriter = {
+    upsertFavoriteShow: jest.fn<ImportFavoriteWriterPort['upsertFavoriteShow']>((_userId, _showId) =>
+      Promise.resolve(),
+    ),
   };
 
   const clock = {
@@ -596,11 +884,15 @@ function createDeps() {
     recordRepository,
     seriesResolver,
     seriesResolverFactory,
+    movieResolver,
+    movieResolverFactory,
     episodeLocator,
     watchWriter,
+    favoriteWriter,
     clock,
     seriesResolutions,
     episodeIds,
+    movieResolutions,
   };
 }
 
@@ -609,8 +901,10 @@ function createUseCase(deps: ReturnType<typeof createDeps>): ProcessImportJobUse
     jobRepository: deps.jobRepository,
     recordRepository: deps.recordRepository,
     seriesResolverFactory: deps.seriesResolverFactory,
+    movieResolverFactory: deps.movieResolverFactory,
     episodeLocator: deps.episodeLocator,
     watchWriter: deps.watchWriter,
+    favoriteWriter: deps.favoriteWriter,
     clock: deps.clock,
   });
 }
@@ -1035,13 +1329,13 @@ describe('ProcessImportJobUseCase', () => {
       });
     });
 
-    it('never finalizes when a non-tracking-v2 record remains PENDING (R5: films/favorites/notes/lists are out of scope for T-c)', async () => {
+    it('never finalizes when a still-unhandled-fileTag record remains PENDING (R5: ratings/notes/lists are out of scope for T-d — films/favorites moved IN scope this tranche)', async () => {
       const deps = createDeps();
       const trackingRow = buildRecordRow({ id: 'record-in-scope', rowNumber: 1 });
       const outOfScopeRow = buildRecordRow({
         id: 'record-out-of-scope',
         rowNumber: 2,
-        rawPayload: { fileTag: OUT_OF_SCOPE_TAG, columns: { some: 'movie-or-favorite-data' } },
+        rawPayload: { fileTag: STILL_OUT_OF_SCOPE_TAG, columns: { some: 'rating-or-list-data' } },
       });
       deps.recordRepository.findByJobAndStatus.mockResolvedValue([trackingRow, outOfScopeRow]);
       const useCase = createUseCase(deps);
@@ -1082,6 +1376,24 @@ describe('ProcessImportJobUseCase', () => {
         expect(typeof token).toBe('symbol');
       });
       expect(new Set(tokens).size).toBe(tokens.length);
+    });
+
+    it('T-d4: also exposes distinct, defined Symbol tokens for MOVIE_RESOLVER and IMPORT_FAVORITE_WRITER', () => {
+      const allTokens = [
+        SERIES_RESOLVER,
+        EPISODE_LOCATOR,
+        IMPORT_WATCH_WRITER,
+        IMPORT_RECORD_REPOSITORY,
+        IMPORT_JOB_REPOSITORY,
+        CLOCK,
+        MOVIE_RESOLVER,
+        IMPORT_FAVORITE_WRITER,
+      ];
+
+      allTokens.forEach((token) => {
+        expect(typeof token).toBe('symbol');
+      });
+      expect(new Set(allTokens).size).toBe(allTokens.length);
     });
   });
 
@@ -1357,6 +1669,531 @@ describe('ProcessImportJobUseCase', () => {
       expect(deps.seriesResolverFactory).toHaveBeenCalledTimes(2);
       expect(firstRunResolver.resolveByTvdbId).toHaveBeenCalledTimes(1);
       expect(secondRunResolver.resolveByTvdbId).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('T-d4 — dispatch: watched-movie items (tracking-prod-records.csv)', () => {
+    it('resolves the movie by title+releaseYear, upserts a tracked movie with the mapped TrackStatus, then marks the record RESOLVED', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-movie',
+        rawPayload: { fileTag: MOVIE_TAG, columns: movieColumns() },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.movieResolver.resolveByTitle).toHaveBeenCalledWith(DEFAULT_MOVIE_TITLE, DEFAULT_MOVIE_YEAR);
+      expect(deps.watchWriter.upsertTrackedMovie).toHaveBeenCalledWith(
+        USER_ID,
+        DEFAULT_MOVIE_ID,
+        mapTvTimeMovieToTrackStatus(1),
+      );
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-movie', 'RESOLVED', null);
+    });
+
+    it('maps watchCount >= 1 to COMPLETED via mapTvTimeMovieToTrackStatus', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-movie-watched',
+        rawPayload: { fileTag: MOVIE_TAG, columns: movieColumns({ watch_count: '3' }) },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.watchWriter.upsertTrackedMovie).toHaveBeenCalledWith(USER_ID, DEFAULT_MOVIE_ID, 'COMPLETED');
+    });
+
+    it('maps watchCount 0 to PLANNED via mapTvTimeMovieToTrackStatus', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-movie-planned',
+        rawPayload: { fileTag: MOVIE_TAG, columns: movieColumns({ watch_count: '0' }) },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.watchWriter.upsertTrackedMovie).toHaveBeenCalledWith(USER_ID, DEFAULT_MOVIE_ID, 'PLANNED');
+    });
+
+    it('marks the record UNRESOLVED with the resolver reason, and never upserts, when the movie resolver reports unresolved', async () => {
+      const deps = createDeps();
+      deps.movieResolutions.set(movieResolutionKey(DEFAULT_MOVIE_TITLE, DEFAULT_MOVIE_YEAR), {
+        outcome: 'unresolved',
+        reason: 'No TMDB match found for title "Dune".',
+      });
+      const row = buildRecordRow({
+        id: 'record-movie-unresolved',
+        rawPayload: { fileTag: MOVIE_TAG, columns: movieColumns() },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-movie-unresolved',
+        'UNRESOLVED',
+        'No TMDB match found for title "Dune".',
+      );
+      expect(deps.watchWriter.upsertTrackedMovie).not.toHaveBeenCalled();
+    });
+
+    it('leaves a watched-movie record PENDING (no updateStatus call) when the movie resolver reports transient, and withholds finalize', async () => {
+      const deps = createDeps();
+      deps.movieResolutions.set(movieResolutionKey(DEFAULT_MOVIE_TITLE, DEFAULT_MOVIE_YEAR), {
+        outcome: 'transient',
+        reason: 'TMDB provider error during match.',
+      });
+      const row = buildRecordRow({
+        id: 'record-movie-transient',
+        rawPayload: { fileTag: MOVIE_TAG, columns: movieColumns() },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.updateStatus).not.toHaveBeenCalled();
+      expect(deps.watchWriter.upsertTrackedMovie).not.toHaveBeenCalled();
+      expect(deps.jobRepository.finalize).not.toHaveBeenCalled();
+    });
+
+    it('marks the aggregate/total movie row (empty movie_name) IGNORED via the real parseMovieRow, never touching the movie resolver', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-movie-aggregate',
+        rawPayload: { fileTag: MOVIE_TAG, columns: movieColumns({ movie_name: '', watch_count: '345' }) },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-movie-aggregate',
+        'IGNORED',
+        expect.any(String),
+      );
+      expect(deps.movieResolver.resolveByTitle).not.toHaveBeenCalled();
+    });
+
+    it('marks a type=list movie row IGNORED via the real parseMovieRow (handled by a later lists tranche)', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-movie-list',
+        rawPayload: { fileTag: MOVIE_TAG, columns: movieColumns({ type: 'list' }) },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-movie-list', 'IGNORED', expect.any(String));
+      expect(deps.movieResolver.resolveByTitle).not.toHaveBeenCalled();
+    });
+
+    it('does not batch movies — upserts one-by-one (per-record, synchronous), unlike the watched-episode batching path', async () => {
+      const deps = createDeps();
+      deps.movieResolutions.set(movieResolutionKey('Film A', 2001), {
+        outcome: 'resolved',
+        movieId: 'movie-a',
+        movieTmdbId: 1,
+      });
+      deps.movieResolutions.set(movieResolutionKey('Film B', 2002), {
+        outcome: 'resolved',
+        movieId: 'movie-b',
+        movieTmdbId: 2,
+      });
+      const rowA = buildRecordRow({
+        id: 'record-movie-a',
+        rowNumber: 1,
+        rawPayload: {
+          fileTag: MOVIE_TAG,
+          columns: movieColumns({ movie_name: 'Film A', release_date: '2001-01-01' }),
+        },
+      });
+      const rowB = buildRecordRow({
+        id: 'record-movie-b',
+        rowNumber: 2,
+        rawPayload: {
+          fileTag: MOVIE_TAG,
+          columns: movieColumns({ movie_name: 'Film B', release_date: '2002-01-01' }),
+        },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([rowA, rowB]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.watchWriter.upsertTrackedMovie).toHaveBeenCalledTimes(2);
+      expect(deps.watchWriter.upsertTrackedMovie).toHaveBeenNthCalledWith(1, USER_ID, 'movie-a', expect.any(String));
+      expect(deps.watchWriter.upsertTrackedMovie).toHaveBeenNthCalledWith(2, USER_ID, 'movie-b', expect.any(String));
+    });
+  });
+
+  describe('T-d4 — dispatch: favorited-series items (user_tv_show_data.csv)', () => {
+    it('resolves the series via the shared seriesResolver, upserts a favorite show, then marks the record RESOLVED', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-favorite',
+        rawPayload: { fileTag: FAVORITE_TAG, columns: favoriteColumns() },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.seriesResolver.resolveByTvdbId).toHaveBeenCalledWith(DEFAULT_SHOW_TVDB_ID);
+      expect(deps.favoriteWriter.upsertFavoriteShow).toHaveBeenCalledWith(USER_ID, DEFAULT_SHOW_ID);
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-favorite', 'RESOLVED', null);
+    });
+
+    it('marks the record UNRESOLVED and never upserts a favorite when the series resolver reports unresolved', async () => {
+      const deps = createDeps();
+      deps.seriesResolutions.set(DEFAULT_SHOW_TVDB_ID, { outcome: 'unresolved', reason: 'No TMDB match found.' });
+      const row = buildRecordRow({
+        id: 'record-favorite-unresolved',
+        rawPayload: { fileTag: FAVORITE_TAG, columns: favoriteColumns() },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-favorite-unresolved',
+        'UNRESOLVED',
+        'No TMDB match found.',
+      );
+      expect(deps.favoriteWriter.upsertFavoriteShow).not.toHaveBeenCalled();
+    });
+
+    it('leaves a favorited-series record PENDING (no updateStatus call) when the series resolver reports transient, and withholds finalize', async () => {
+      const deps = createDeps();
+      deps.seriesResolutions.set(DEFAULT_SHOW_TVDB_ID, {
+        outcome: 'transient',
+        reason: 'TMDB provider error during match.',
+      });
+      const row = buildRecordRow({
+        id: 'record-favorite-transient',
+        rawPayload: { fileTag: FAVORITE_TAG, columns: favoriteColumns() },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.updateStatus).not.toHaveBeenCalled();
+      expect(deps.favoriteWriter.upsertFavoriteShow).not.toHaveBeenCalled();
+      expect(deps.jobRepository.finalize).not.toHaveBeenCalled();
+    });
+
+    it('marks a non-favorited row (is_favorited != "1") IGNORED via the real parseUserTvShowDataRow, never touching the series resolver', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-not-favorite',
+        rawPayload: { fileTag: FAVORITE_TAG, columns: favoriteColumns({ is_favorited: '0' }) },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-not-favorite',
+        'IGNORED',
+        expect.any(String),
+      );
+      expect(deps.seriesResolver.resolveByTvdbId).not.toHaveBeenCalled();
+    });
+
+    it('marks a favorited row with a non-numeric tv_show_id UNRESOLVED via the real parseUserTvShowDataRow (parser kind "invalid"), never touching the resolver', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-favorite-invalid',
+        rawPayload: { fileTag: FAVORITE_TAG, columns: favoriteColumns({ tv_show_id: 'not-a-number' }) },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.seriesResolver.resolveByTvdbId).not.toHaveBeenCalled();
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-favorite-invalid',
+        'UNRESOLVED',
+        'user_tv_show_data row is missing a numeric tv_show_id',
+      );
+    });
+
+    it('cross-kind memoization: a favorited-series item and a followed-series item for the SAME showTvdbId in one pass share the SAME resolver instance (only one real resolution attempt)', async () => {
+      const deps = createDeps();
+      const cache = new Map<number, SeriesResolution>();
+      const resolutionAttempt = jest.fn();
+      const memoizingResolver = {
+        resolveByTvdbId: jest.fn<SeriesResolverPort['resolveByTvdbId']>((tvdbId: number) => {
+          const cached = cache.get(tvdbId);
+          if (cached !== undefined) {
+            return Promise.resolve(cached);
+          }
+          resolutionAttempt();
+          const result: SeriesResolution = {
+            outcome: 'resolved',
+            showId: DEFAULT_SHOW_ID,
+            showTmdbId: DEFAULT_SHOW_TMDB_ID,
+          };
+          cache.set(tvdbId, result);
+          return Promise.resolve(result);
+        }),
+      };
+      deps.seriesResolverFactory.mockReturnValue(memoizingResolver);
+
+      const favoriteRow = buildRecordRow({
+        id: 'record-favorite-shared',
+        rowNumber: 1,
+        rawPayload: { fileTag: FAVORITE_TAG, columns: favoriteColumns() },
+      });
+      const followedRow = buildRecordRow({
+        id: 'record-followed-shared',
+        rowNumber: 2,
+        rawPayload: { fileTag: TRACKING_V2_TAG, columns: followedSeriesColumns() },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([favoriteRow, followedRow]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      // Only ONE seriesResolverFactory() call for the whole pass (FIX 4) —
+      // both the favorited-series AND the followed-series item must have
+      // used the SAME resolver instance returned by that single call.
+      expect(deps.seriesResolverFactory).toHaveBeenCalledTimes(1);
+      expect(memoizingResolver.resolveByTvdbId).toHaveBeenCalledTimes(2);
+      expect(resolutionAttempt).toHaveBeenCalledTimes(1);
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-favorite-shared', 'RESOLVED', null);
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-followed-shared', 'RESOLVED', null);
+    });
+  });
+
+  describe('T-d4 — multi-fileTag dispatch (non-regression on T-c tracking-v2 dispatch)', () => {
+    it('dispatches a tracking-prod-records.csv row through parseMovieRow, not parseTrackingV2Row', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-movie-dispatch',
+        rawPayload: { fileTag: MOVIE_TAG, columns: movieColumns() },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.movieResolver.resolveByTitle).toHaveBeenCalledWith(DEFAULT_MOVIE_TITLE, DEFAULT_MOVIE_YEAR);
+      expect(deps.seriesResolver.resolveByTvdbId).not.toHaveBeenCalled();
+    });
+
+    it('dispatches a user_tv_show_data.csv row through parseUserTvShowDataRow, not parseTrackingV2Row', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-favorite-dispatch',
+        rawPayload: { fileTag: FAVORITE_TAG, columns: favoriteColumns() },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.seriesResolver.resolveByTvdbId).toHaveBeenCalledWith(DEFAULT_SHOW_TVDB_ID);
+      expect(deps.favoriteWriter.upsertFavoriteShow).toHaveBeenCalledWith(USER_ID, DEFAULT_SHOW_ID);
+      expect(deps.movieResolver.resolveByTitle).not.toHaveBeenCalled();
+    });
+
+    it('leaves a row whose fileTag is still unhandled (e.g. ratings/lists) PENDING, no updateStatus call — R5 out-of-scope rule now applies to a smaller set', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-still-out-of-scope',
+        rawPayload: { fileTag: STILL_OUT_OF_SCOPE_TAG, columns: { some: 'rating-or-list-data' } },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.updateStatus).not.toHaveBeenCalled();
+      expect(deps.jobRepository.finalize).not.toHaveBeenCalled();
+    });
+
+    it('still processes a tracking-v2 watched-episode row exactly as before (T-c non-regression) in a pass that also contains a movie and a favorite, and finalizes COMPLETED once every source is terminal', async () => {
+      const deps = createDeps();
+      const watchedRow = buildRecordRow({ id: 'record-watched-mixed', rowNumber: 1 });
+      const movieRow = buildRecordRow({
+        id: 'record-movie-mixed',
+        rowNumber: 2,
+        rawPayload: { fileTag: MOVIE_TAG, columns: movieColumns() },
+      });
+      const favoriteRow = buildRecordRow({
+        id: 'record-favorite-mixed',
+        rowNumber: 3,
+        rawPayload: { fileTag: FAVORITE_TAG, columns: favoriteColumns() },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([watchedRow, movieRow, favoriteRow]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.watchWriter.markManyWatched).toHaveBeenCalledTimes(1);
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-watched-mixed', 'RESOLVED', null);
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-movie-mixed', 'RESOLVED', null);
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-favorite-mixed', 'RESOLVED', null);
+      expect(deps.jobRepository.finalize).toHaveBeenCalledWith(JOB_ID, {
+        status: 'COMPLETED',
+        processedRecords: 3,
+        unresolvedRecords: 0,
+        completedAt: NOW_ISO,
+      });
+    });
+  });
+
+  describe('T-d4 — per-run movie resolver scope (mirrors FIX 4 for movies)', () => {
+    it('calls movieResolverFactory exactly once per execute() call', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-movie-factory',
+        rawPayload: { fileTag: MOVIE_TAG, columns: movieColumns() },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.movieResolverFactory).toHaveBeenCalledTimes(1);
+    });
+
+    it('does NOT leak a resolver result cached in a previous run — a movie "unresolved" in run 1 can be "resolved" in run 2 because each run gets a freshly-obtained movieResolver instance', async () => {
+      const deps = createDeps();
+      const firstRunResolver = {
+        resolveByTitle: jest.fn<MovieResolverPort['resolveByTitle']>(() =>
+          Promise.resolve({ outcome: 'unresolved', reason: 'No TMDB match found (run 1).' }),
+        ),
+      };
+      const secondRunResolver = {
+        resolveByTitle: jest.fn<MovieResolverPort['resolveByTitle']>(() =>
+          Promise.resolve({ outcome: 'resolved', movieId: DEFAULT_MOVIE_ID, movieTmdbId: DEFAULT_MOVIE_TMDB_ID }),
+        ),
+      };
+      deps.movieResolverFactory.mockReturnValueOnce(firstRunResolver).mockReturnValueOnce(secondRunResolver);
+
+      const rowRunOne = buildRecordRow({
+        id: 'record-movie-run1',
+        rawPayload: { fileTag: MOVIE_TAG, columns: movieColumns() },
+      });
+      const rowRunTwo = buildRecordRow({
+        id: 'record-movie-run2',
+        rawPayload: { fileTag: MOVIE_TAG, columns: movieColumns() },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValueOnce([rowRunOne]).mockResolvedValueOnce([rowRunTwo]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-movie-run1',
+        'UNRESOLVED',
+        'No TMDB match found (run 1).',
+      );
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-movie-run2', 'RESOLVED', null);
+      expect(deps.movieResolverFactory).toHaveBeenCalledTimes(2);
+      expect(firstRunResolver.resolveByTitle).toHaveBeenCalledTimes(1);
+      expect(secondRunResolver.resolveByTitle).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('T-d4 — flush-before-mark still holds with movies in the mix (FIX 1 non-regression)', () => {
+    it('rejects markManyWatched, propagates the error, leaves the watched-episode record PENDING, but the movie (unbatched upsert path) is already RESOLVED — acceptable because upsertTrackedMovie is idempotent', async () => {
+      const deps = createDeps();
+      deps.watchWriter.markManyWatched.mockRejectedValue(new Error('simulated flush failure'));
+      const movieRow = buildRecordRow({
+        id: 'record-movie-before-failure',
+        rowNumber: 1,
+        rawPayload: { fileTag: MOVIE_TAG, columns: movieColumns() },
+      });
+      const watchedRow = buildRecordRow({ id: 'record-watched-after-movie', rowNumber: 2 });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([movieRow, watchedRow]);
+      const useCase = createUseCase(deps);
+
+      await expect(useCase.execute(JOB_ID, USER_ID)).rejects.toThrow();
+
+      expect(deps.watchWriter.upsertTrackedMovie).toHaveBeenCalledWith(
+        USER_ID,
+        DEFAULT_MOVIE_ID,
+        mapTvTimeMovieToTrackStatus(1),
+      );
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-movie-before-failure', 'RESOLVED', null);
+      expect(deps.recordRepository.updateStatus).not.toHaveBeenCalledWith(
+        'record-watched-after-movie',
+        'RESOLVED',
+        null,
+      );
+      expect(deps.jobRepository.finalize).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('T-d4 — isolation: userId passed to execute() is used verbatim for movie/favorite writes', () => {
+    it('scopes upsertTrackedMovie and upsertFavoriteShow to the exact userId given to execute(), never something derived from the record/job', async () => {
+      const deps = createDeps();
+      const movieRow = buildRecordRow({
+        id: 'record-movie-isolation',
+        rowNumber: 1,
+        rawPayload: { fileTag: MOVIE_TAG, columns: movieColumns() },
+      });
+      const favoriteRow = buildRecordRow({
+        id: 'record-favorite-isolation',
+        rowNumber: 2,
+        rawPayload: { fileTag: FAVORITE_TAG, columns: favoriteColumns() },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([movieRow, favoriteRow]);
+      const useCase = createUseCase(deps);
+
+      const DISTINCT_USER_ID = 'user-distinct-99';
+      await useCase.execute(JOB_ID, DISTINCT_USER_ID);
+
+      expect(deps.watchWriter.upsertTrackedMovie).toHaveBeenCalledWith(
+        DISTINCT_USER_ID,
+        DEFAULT_MOVIE_ID,
+        expect.any(String),
+      );
+      expect(deps.favoriteWriter.upsertFavoriteShow).toHaveBeenCalledWith(DISTINCT_USER_ID, DEFAULT_SHOW_ID);
+    });
+  });
+
+  describe('T-d4 — FIX 2/FIX 3 guards still apply unchanged with movie/favorite dispatch present', () => {
+    it('throws ImportJobNotFoundError and never touches movieResolverFactory/movieResolver/favoriteWriter when findById returns null', async () => {
+      const deps = createDeps();
+      deps.jobRepository.findById.mockResolvedValue(null);
+      const useCase = createUseCase(deps);
+
+      await expect(useCase.execute(JOB_ID, USER_ID)).rejects.toThrow(ImportJobNotFoundError);
+
+      expect(deps.movieResolverFactory).not.toHaveBeenCalled();
+      expect(deps.movieResolver.resolveByTitle).not.toHaveBeenCalled();
+      expect(deps.favoriteWriter.upsertFavoriteShow).not.toHaveBeenCalled();
+    });
+
+    it('is a complete no-op (no movie/favorite dispatch either) when the job is already terminal (COMPLETED)', async () => {
+      const deps = createDeps();
+      deps.jobRepository.findById.mockResolvedValue(buildJobRecord({ status: 'COMPLETED' }));
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.findByJobAndStatus).not.toHaveBeenCalled();
+      expect(deps.movieResolverFactory).not.toHaveBeenCalled();
+      expect(deps.favoriteWriter.upsertFavoriteShow).not.toHaveBeenCalled();
     });
   });
 });
