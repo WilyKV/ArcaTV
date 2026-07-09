@@ -14,6 +14,7 @@ import { GetImportJobUseCase } from '../application/use-cases/get-import-job.use
 import { ListImportJobsUseCase } from '../application/use-cases/list-import-jobs.use-case.js';
 import { ProcessImportJobUseCase } from '../application/use-cases/process-import-job.use-case.js';
 import { ResolveSeriesUseCase } from '../application/use-cases/resolve-series.use-case.js';
+import type { SeriesResolverPort } from '../application/ports/series-resolver.port.js';
 import { CatalogEpisodeLocatorAdapter } from '../infrastructure/catalog-episode-locator.adapter.js';
 import { PrismaImportRepository } from '../infrastructure/prisma-import.repository.js';
 import { PrismaImportWatchWriterRepository } from '../infrastructure/prisma-import-watch-writer.repository.js';
@@ -80,14 +81,6 @@ import { ImportController } from './import.controller.js';
     },
     { provide: CLOCK, useFactory: (): SystemClock => new SystemClock() },
     {
-      provide: ResolveSeriesUseCase,
-      inject: [ResolveMediaByExternalIdUseCase, GetOrSyncShowUseCase],
-      useFactory: (
-        resolveMediaByExternalId: ResolveMediaByExternalIdUseCase,
-        getOrSyncShow: GetOrSyncShowUseCase,
-      ): ResolveSeriesUseCase => new ResolveSeriesUseCase({ resolveMediaByExternalId, getOrSyncShow }),
-    },
-    {
       provide: CatalogEpisodeLocatorAdapter,
       inject: [CATALOG_TARGET_LOCATOR],
       useFactory: (catalogTargetLocator: CatalogTargetLocatorPort): CatalogEpisodeLocatorAdapter =>
@@ -95,10 +88,18 @@ import { ImportController } from './import.controller.js';
     },
     {
       provide: ProcessImportJobUseCase,
-      inject: [PrismaImportRepository, ResolveSeriesUseCase, CatalogEpisodeLocatorAdapter, PrismaImportWatchWriterRepository, CLOCK],
+      inject: [
+        PrismaImportRepository,
+        ResolveMediaByExternalIdUseCase,
+        GetOrSyncShowUseCase,
+        CatalogEpisodeLocatorAdapter,
+        PrismaImportWatchWriterRepository,
+        CLOCK,
+      ],
       useFactory: (
         repository: PrismaImportRepository,
-        seriesResolver: ResolveSeriesUseCase,
+        resolveMediaByExternalId: ResolveMediaByExternalIdUseCase,
+        getOrSyncShow: GetOrSyncShowUseCase,
         episodeLocator: CatalogEpisodeLocatorAdapter,
         watchWriter: PrismaImportWatchWriterRepository,
         clock: SystemClock,
@@ -106,7 +107,11 @@ import { ImportController } from './import.controller.js';
         new ProcessImportJobUseCase({
           jobRepository: repository,
           recordRepository: repository,
-          seriesResolver,
+          // FIX 4: a fresh `ResolveSeriesUseCase` (and its per-instance
+          // memoization cache) is built once per `execute()` call, never
+          // reused across runs — see ProcessImportJobDeps.seriesResolverFactory.
+          seriesResolverFactory: (): SeriesResolverPort =>
+            new ResolveSeriesUseCase({ resolveMediaByExternalId, getOrSyncShow }),
           episodeLocator,
           watchWriter,
           clock,

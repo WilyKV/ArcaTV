@@ -1,9 +1,14 @@
 import { describe, expect, it, jest } from '@jest/globals';
 
+import { ImportJobNotFoundError } from '../../domain/errors.js';
 import { mapTvTimeStatusToTrackStatus } from '../../domain/tvtime-status-to-track-status.js';
 import { CLOCK, type ClockPort } from '../ports/clock.port.js';
 import { EPISODE_LOCATOR, type EpisodeLocatorPort } from '../ports/episode-locator.port.js';
-import { IMPORT_JOB_REPOSITORY, type ImportJobRepositoryPort } from '../ports/import-job-repository.port.js';
+import {
+  IMPORT_JOB_REPOSITORY,
+  type ImportJobRecord,
+  type ImportJobRepositoryPort,
+} from '../ports/import-job-repository.port.js';
 import {
   IMPORT_RECORD_REPOSITORY,
   type ImportRecordRepositoryPort,
@@ -227,6 +232,216 @@ import { ProcessImportJobUseCase } from './process-import-job.use-case.js';
  * ============================================================================
  */
 
+/**
+ * ============================================================================
+ * ADDENDUM — POST-REVIEW FIXES (T-c4 code review verdict: "GO merge / NO-GO
+ * before T-d exposure" — 4 majors, fixed here before any HTTP trigger exists)
+ * ============================================================================
+ * `ProcessImportJobUseCase` and its spec ALREADY EXIST (see the NOTE block
+ * above — that tranche is green). This addendum documents FOUR breaking
+ * contract changes the review requires before T-d can safely call
+ * `execute()` from a controller. All four are RED right now: the current
+ * `process-import-job.use-case.ts` does not implement any of them, so the
+ * new/changed assertions below fail until the green-phase developer adapts
+ * it. Existing tests above this addendum are adapted in-place (mock
+ * `createDeps()`/`buildRecordRow()` fixtures below) to keep passing under
+ * the new contract — read this addendum FIRST if any of those look
+ * unfamiliar (`jobRepository.findById`, `seriesResolverFactory`).
+ *
+ * ----------------------------------------------------------------------------
+ * FIX 1 — flush-before-mark ordering (anti data-loss, MAJOR — fiabilité #1)
+ * ----------------------------------------------------------------------------
+ * TODAY'S BUG: `processWatchedEpisode` (process-import-job.use-case.ts
+ * lines ~140-169) calls `updateStatus(record.id, 'RESOLVED', null)`
+ * SYNCHRONOUSLY INSIDE the per-record loop, right after `bufferWatch`, while
+ * the actual `EpisodeWatch` rows are only written ONCE, OUTSIDE the loop, by
+ * `flushWatches` (lines ~199-205) — with NO transaction tying the two
+ * together. If `markManyWatched` throws (DB error, connection drop,
+ * constraint violation), every contributing `ImportRecord` has ALREADY been
+ * flipped to `RESOLVED`, but not a single `EpisodeWatch` row exists. A retry
+ * of `execute()` only re-reads `PENDING` records (`findByJobAndStatus(jobId,
+ * 'PENDING')`) — these records are no longer `PENDING`, so they are silently
+ * skipped forever. Data loss, no error surfaced to the user beyond the one
+ * failed request.
+ *
+ * REQUIRED FIX: reorder so the WRITE happens before the BOOKKEEPING.
+ *   - `WatchBucket` (currently `{ episodeId: string; watchedAt: Date }`)
+ *     gains a third field: `recordIds: string[]` — every `ImportRecord.id`
+ *     that contributed a row to this bucket (there can be more than one:
+ *     see the existing dedup test, two records for the same
+ *     show/season/episode collapse into one bucket).
+ *   - `bufferWatch` (currently lines ~177-184) pushes the contributing
+ *     `record.id` onto the bucket's `recordIds` array instead of the
+ *     orchestrator eagerly calling `updateStatus`/incrementing
+ *     `processedRecords` for that record right there.
+ *   - `processWatchedEpisode` (lines ~140-169) must NO LONGER call
+ *     `updateStatus(record.id, 'RESOLVED', null)` or increment
+ *     `state.processedRecords` itself for the `episodeId !== null` branch —
+ *     that bookkeeping moves into the (new) post-flush step below. The
+ *     `episodeId === null` (`markUnresolved`) branch is untouched — it never
+ *     buffers a watch, so there is nothing to defer.
+ *   - `flushWatches` (lines ~199-205), AFTER a successful (awaited, not
+ *     swallowed) `markManyWatched` call, iterates every bucket and, for each
+ *     `recordId` in `bucket.recordIds`, calls
+ *     `recordRepository.updateStatus(recordId, 'RESOLVED', null)` and
+ *     increments `state.processedRecords` by 1 per recordId (NOT per
+ *     bucket — a deduped bucket with 2 contributing records still yields 2
+ *     `processedRecords` and 2 `updateStatus` calls, matching the existing
+ *     "deduplicates two records..." test's expectation that BOTH
+ *     `record-later` and `record-earlier` end up `RESOLVED`).
+ *   - If `markManyWatched` REJECTS, do NOT catch it here — let it propagate
+ *     out of `flushWatches`, out of `execute()`. No `updateStatus` call for
+ *     any contributing record ever happens (they stay whatever they were —
+ *     `PENDING`, since `processWatchedEpisode` no longer touches them
+ *     eagerly), and `finalizeIfComplete` is never reached (it is the very
+ *     next line after `await this.flushWatches(...)` in `execute()`), so the
+ *     job stays `PROCESSING` — safe to retry via a later `execute()` call
+ *     (T-e/T-f/T-g will wire the actual retry trigger; this tranche only
+ *     needs the invariant to hold).
+ *   - `followed-series` records (`processFollowedSeries`, lines ~119-138)
+ *     are NOT touched by this fix — they already `upsertTrackedShow` then
+ *     `updateStatus` synchronously per record, with no batching, so there is
+ *     no ordering hazard there. A mixed pass (one followed-series record +
+ *     one watched-episode record) must still mark the followed-series
+ *     record `RESOLVED` even when the SAME pass's `markManyWatched` later
+ *     rejects — see the dedicated test below.
+ *
+ * ----------------------------------------------------------------------------
+ * FIX 2 — job ownership check (IDOR/BOLA, ADR-0009, MAJOR — sécurité #2)
+ * ----------------------------------------------------------------------------
+ * TODAY'S BUG: `execute(jobId, userId)` (lines ~59-77) never verifies the
+ * job identified by `jobId` actually belongs to `userId` — it calls
+ * `markProcessing(jobId, ...)` and reads/writes records for ANY `jobId`
+ * string a caller supplies, regardless of ownership. Once T-d wires a
+ * controller route around this use-case, any authenticated user could drive
+ * another user's import job to completion (or churn its counters) just by
+ * guessing/enumerating job ids — textbook BOLA (OWASP API1).
+ *
+ * REQUIRED FIX (mirrors `GetImportJobUseCase`, this module's own precedent —
+ * see get-import-job.use-case.ts — and `assertOwnedTrackedItem` in
+ * `tracking/application/assert-owned-tracked-item.ts`):
+ *   - `ProcessImportJobDeps['jobRepository']` widens from
+ *     `Pick<ImportJobRepositoryPort, 'markProcessing' | 'finalize'>` to
+ *     `Pick<ImportJobRepositoryPort, 'findById' | 'markProcessing' | 'finalize'>`.
+ *   - `execute()`'s FIRST statement (before `clock.now()`, before
+ *     `markProcessing`, before `findByJobAndStatus`) becomes
+ *     `const job = await this.deps.jobRepository.findById(jobId, userId);`.
+ *     `findById`'s existing contract (import-job-repository.port.ts line 47,
+ *     already used verbatim by `GetImportJobUseCase`) scopes the query by
+ *     BOTH `jobId` AND `userId` and returns `null` for "doesn't exist" and
+ *     "belongs to someone else" alike — this use-case does not need to
+ *     re-check `job.userId` itself, just the `null` branch.
+ *   - `if (job === null) { throw new ImportJobNotFoundError(); }` — same
+ *     anti-enumeration error already defined in `domain/errors.ts`, byte-for
+ *     -byte identical regardless of WHY the job wasn't found. Thrown BEFORE
+ *     any other repository call — see the "no side effects" test below.
+ *
+ * ----------------------------------------------------------------------------
+ * FIX 3 — idempotent/safe re-run guard (ADR-0010, MAJOR — fiabilité #1)
+ * ----------------------------------------------------------------------------
+ * TODAY'S BUG: nothing stops `execute()` from being called again on a job
+ * that already reached a terminal state. Replaying it calls `markProcessing`
+ * (harmless-ish) then, because `findByJobAndStatus(jobId, 'PENDING')` now
+ * legitimately returns `[]` (every record was already resolved in the prior
+ * run), `pendingRemaining` stays `0` and `finalizeIfComplete` unconditionally
+ * calls `jobRepository.finalize(jobId, { processedRecords: 0,
+ * unresolvedRecords: 0, ... })` — OVERWRITING the job's real, already-correct
+ * totals with zero. A second accidental/racing trigger (double-click, retry
+ * button, at-least-once queue redelivery) silently corrupts a completed
+ * job's stats.
+ *
+ * REQUIRED FIX — GUARD CHOSEN (documented decision, not the only valid one):
+ * an ALLOW-LIST on `job.status` (the SAME `job` fetched for FIX 2 — one
+ * `findById` call serves both checks), not a block-list. Only `'PENDING'`
+ * and `'PROCESSING'` are treated as "this job may still legitimately be
+ * advanced by a call to execute()"; every other status in
+ * `ImportJobRecord['status']` (`'COMPLETED' | 'COMPLETED_WITH_ERRORS' |
+ * 'FAILED'` — see import-job-repository.port.ts lines 10, 38) short-circuits
+ * `execute()` as a complete no-op: NO `markProcessing`, NO
+ * `findByJobAndStatus`, NO `flushWatches`/`finalize` — nothing. This is
+ * deliberately an allow-list rather than `status !== 'COMPLETED' &&
+ * status !== 'COMPLETED_WITH_ERRORS'`: it also protects `FAILED` jobs (not
+ * explicitly called out by the review, but the same "never silently
+ * overwrite/advance a terminal job" reasoning applies — a `FAILED` job needs
+ * an explicit, deliberate retry/reset pathway from a LATER tranche, not an
+ * accidental `execute()` replay) without needing a fifth status to be added
+ * to the block-list by hand later. Green-phase developer: place this check
+ * immediately after the FIX 2 ownership check (same `job` value, no second
+ * `findById` round-trip) and before `clock.now()`/`markProcessing`.
+ *
+ * A legitimately empty PENDING batch on a `PENDING`/`PROCESSING` job (e.g. a
+ * fresh job whose file happened to contain zero parseable rows) is NOT
+ * guarded against and SHOULD still call `finalize` with
+ * `processedRecords: 0, unresolvedRecords: 0` — there are no prior counters
+ * to protect in that case (the job was never finalized before, so `0` is the
+ * truthful total). See the dedicated test below distinguishing this from
+ * the COMPLETED-re-run case. NOTE (flagged, out of scope for this tranche,
+ * same spirit as open-question §6 above): this use-case's `PassState`
+ * counters are LOCAL to one `execute()` call and are never merged with a
+ * job's previously-persisted `processedRecords`/`unresolvedRecords` — a job
+ * resumed across TWO separate non-empty passes (pass 1 processes some
+ * records but leaves others `PENDING` via a transient resolver error, pass 2
+ * picks up only the still-`PENDING` remainder) would currently have pass
+ * 2's `finalize` call report ONLY pass 2's counts, not the cumulative total
+ * across both passes. That cross-pass accumulation gap is real but is a
+ * separate, deeper concern than the 4 majors this addendum fixes — it is
+ * flagged here, not silently ignored, and left for a later tranche.
+ *
+ * ----------------------------------------------------------------------------
+ * FIX 4 — per-run series resolver scope (memoization leak, fiabilité/ressources)
+ * ----------------------------------------------------------------------------
+ * TODAY'S BUG: `import.module.ts` currently registers `ResolveSeriesUseCase`
+ * as an ordinary Nest provider (default singleton scope) and injects THAT
+ * SAME long-lived instance into `ProcessImportJobUseCase`'s `seriesResolver`
+ * dependency (see import.module.ts lines ~83-89 and ~97-114). But
+ * `ResolveSeriesUseCase`'s own `cache` field (resolve-series.use-case.ts
+ * line 36, `private readonly cache = new Map<number, SeriesResolution>()`)
+ * is an INSTANCE field, deliberately un-bounded, documented as "run-scoped"
+ * in that class's own spec (see resolve-series.use-case.spec.ts's
+ * "memoization within a single run" describe block) — but with a singleton
+ * provider, "the run" is actually the ENTIRE NestJS process lifetime, not
+ * one `execute()` call. Two consequences: (a) unbounded memory growth, one
+ * entry per distinct `tvdbId` ever imported by ANY user for as long as the
+ * process stays up; (b) STALE `unresolved` results survive forever — a show
+ * that failed to resolve during user A's import in January (e.g. TMDB was
+ * briefly down and the error was miscategorized, or the show simply wasn't
+ * in TMDB's catalog yet) stays cached as `unresolved` for user B's import of
+ * the exact same show in July, even though a fresh resolution would now
+ * succeed.
+ *
+ * REQUIRED FIX — OPTION CHOSEN (documented decision): "cache per run", NOT
+ * "stop memoizing at the singleton level". `ResolveSeriesUseCase` itself is
+ * UNCHANGED (its per-instance memoization is correct and already fully
+ * pinned down by its own spec) — the fix is entirely in how
+ * `ProcessImportJobUseCase` OBTAINS an instance:
+ *   - `ProcessImportJobDeps['seriesResolver']: SeriesResolverPort` is
+ *     REPLACED (not added to) by
+ *     `seriesResolverFactory: () => SeriesResolverPort`.
+ *   - `execute()` calls `this.deps.seriesResolverFactory()` EXACTLY ONCE per
+ *     invocation (e.g. right after the FIX 2/3 ownership+status guard,
+ *     before the record loop) and uses the returned resolver for every
+ *     `resolveByTvdbId` call made during that one pass. A resolver obtained
+ *     by one `execute()` call is never reused by another.
+ *   - WIRING IMPACT (import.module.ts — not part of this spec file, but
+ *     required for the fix to be real): the `ProcessImportJobUseCase`
+ *     factory provider must stop injecting the singleton
+ *     `ResolveSeriesUseCase` instance and instead inject
+ *     `ResolveMediaByExternalIdUseCase`/`GetOrSyncShowUseCase` directly
+ *     (exactly what the CURRENT `ResolveSeriesUseCase` provider already
+ *     injects, lines ~83-89) so it can build the closure:
+ *     `seriesResolverFactory: () => new ResolveSeriesUseCase({
+ *     resolveMediaByExternalId, getOrSyncShow })`. Whether the now-possibly-
+ *     unused standalone `ResolveSeriesUseCase` Nest provider (lines ~82-89)
+ *     is deleted or left registered for potential reuse elsewhere is the
+ *     green-phase developer's call — grep the module for other injectors of
+ *     `ResolveSeriesUseCase` first.
+ *   - This is deliberately unit-testable WITHOUT booting Nest DI: the tests
+ *     below mock `seriesResolverFactory` directly and assert the INVARIANT
+ *     ("no resolution result survives from one `execute()` call to the
+ *     next"), not any particular Nest `Scope` decorator.
+ * ============================================================================
+ */
+
 const JOB_ID = 'import-job-1';
 const USER_ID = 'user-1';
 const TRACKING_V2_TAG = 'tracking-prod-records-v2.csv';
@@ -278,6 +493,30 @@ function buildRecordRow(overrides: Partial<ImportRecordRow> = {}): ImportRecordR
   };
 }
 
+/**
+ * Default status is `'PENDING'` — the retryable/legitimate state assumed by
+ * every pre-existing test in this file (FIX 2/FIX 3's `findById` guard must
+ * let a `PENDING` job owned by `USER_ID` through unchanged). Individual FIX
+ * 2/FIX 3 tests override `status`/`userId`/counters as needed.
+ */
+function buildJobRecord(overrides: Partial<ImportJobRecord> = {}): ImportJobRecord {
+  return {
+    id: JOB_ID,
+    userId: USER_ID,
+    status: 'PENDING',
+    sourceFormat: 'v2-consolidated',
+    fileName: 'tvtime-export.zip',
+    fileChecksum: 'sha256-checksum-abc123',
+    totalRecords: 1,
+    processedRecords: 0,
+    unresolvedRecords: 0,
+    startedAt: null,
+    completedAt: null,
+    createdAt: NOW_ISO,
+    ...overrides,
+  };
+}
+
 function createDeps() {
   const seriesResolutions = new Map<number, SeriesResolution>();
   seriesResolutions.set(DEFAULT_SHOW_TVDB_ID, {
@@ -290,6 +529,12 @@ function createDeps() {
   episodeIds.set(episodeKey(DEFAULT_SHOW_TMDB_ID, 2, 5), DEFAULT_EPISODE_ID);
 
   const jobRepository = {
+    // FIX 2/FIX 3: defaults to a job OWNED by USER_ID in the retryable
+    // 'PENDING' status, so every pre-existing test below (which never
+    // overrides findById) keeps exercising the normal processing flow.
+    findById: jest.fn<ImportJobRepositoryPort['findById']>((_jobId: string, _userId: string) =>
+      Promise.resolve(buildJobRecord()),
+    ),
     markProcessing: jest.fn<ImportJobRepositoryPort['markProcessing']>((_jobId: string, _startedAt: string) =>
       Promise.resolve(),
     ),
@@ -316,6 +561,15 @@ function createDeps() {
     ),
   };
 
+  // FIX 4: `seriesResolverFactory` is what ProcessImportJobUseCaseDeps now
+  // requires (see the ADDENDUM note). By default it always returns the SAME
+  // `seriesResolver` mock object, so every pre-existing assertion against
+  // `deps.seriesResolver.resolveByTvdbId` keeps working unchanged. Only the
+  // dedicated "per-run series resolver scope" tests below override this
+  // mock's return value per call to prove the orchestrator asks for (and
+  // uses) a fresh resolver on every `execute()`.
+  const seriesResolverFactory = jest.fn<() => SeriesResolverPort>(() => seriesResolver);
+
   const episodeLocator = {
     findEpisodeId: jest.fn<EpisodeLocatorPort['findEpisodeId']>(
       (showTmdbId: number, seasonNumber: number, episodeNumber: number) => {
@@ -337,11 +591,28 @@ function createDeps() {
     now: jest.fn<ClockPort['now']>(() => new Date(NOW_ISO)),
   };
 
-  return { jobRepository, recordRepository, seriesResolver, episodeLocator, watchWriter, clock, seriesResolutions, episodeIds };
+  return {
+    jobRepository,
+    recordRepository,
+    seriesResolver,
+    seriesResolverFactory,
+    episodeLocator,
+    watchWriter,
+    clock,
+    seriesResolutions,
+    episodeIds,
+  };
 }
 
 function createUseCase(deps: ReturnType<typeof createDeps>): ProcessImportJobUseCase {
-  return new ProcessImportJobUseCase(deps);
+  return new ProcessImportJobUseCase({
+    jobRepository: deps.jobRepository,
+    recordRepository: deps.recordRepository,
+    seriesResolverFactory: deps.seriesResolverFactory,
+    episodeLocator: deps.episodeLocator,
+    watchWriter: deps.watchWriter,
+    clock: deps.clock,
+  });
 }
 
 describe('ProcessImportJobUseCase', () => {
@@ -811,6 +1082,281 @@ describe('ProcessImportJobUseCase', () => {
         expect(typeof token).toBe('symbol');
       });
       expect(new Set(tokens).size).toBe(tokens.length);
+    });
+  });
+
+  describe('FIX 2 — job ownership guard (IDOR/BOLA, ADR-0009)', () => {
+    it('calls jobRepository.findById(jobId, userId) as the very FIRST call, before markProcessing', async () => {
+      const deps = createDeps();
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.jobRepository.findById).toHaveBeenCalledWith(JOB_ID, USER_ID);
+      expect(deps.jobRepository.findById).toHaveBeenCalledTimes(1);
+      const findByIdOrder = deps.jobRepository.findById.mock.invocationCallOrder[0]!;
+      const markProcessingOrder = deps.jobRepository.markProcessing.mock.invocationCallOrder[0]!;
+      expect(findByIdOrder).toBeLessThan(markProcessingOrder);
+    });
+
+    it('throws ImportJobNotFoundError and performs NO other repository/writer call when findById returns null (job missing or owned by someone else)', async () => {
+      const deps = createDeps();
+      deps.jobRepository.findById.mockResolvedValue(null);
+      const useCase = createUseCase(deps);
+
+      await expect(useCase.execute(JOB_ID, USER_ID)).rejects.toThrow(ImportJobNotFoundError);
+
+      expect(deps.jobRepository.markProcessing).not.toHaveBeenCalled();
+      expect(deps.recordRepository.findByJobAndStatus).not.toHaveBeenCalled();
+      expect(deps.watchWriter.upsertTrackedShow).not.toHaveBeenCalled();
+      expect(deps.watchWriter.markManyWatched).not.toHaveBeenCalled();
+      expect(deps.jobRepository.finalize).not.toHaveBeenCalled();
+    });
+
+    it('proceeds with the normal flow when findById returns a job owned by the exact userId given to execute()', async () => {
+      const deps = createDeps();
+      deps.jobRepository.findById.mockResolvedValue(buildJobRecord({ userId: USER_ID, status: 'PENDING' }));
+      const row = buildRecordRow({ id: 'record-owned' });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.jobRepository.markProcessing).toHaveBeenCalledTimes(1);
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-owned', 'RESOLVED', null);
+      expect(deps.jobRepository.finalize).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('FIX 3 — idempotent re-run guard (ADR-0010: never overwrite a terminal job\'s counters)', () => {
+    it.each(['COMPLETED', 'COMPLETED_WITH_ERRORS', 'FAILED'] as const)(
+      'is a complete no-op when the job status is already %s — no markProcessing, no record read, no finalize call',
+      async (status) => {
+        const deps = createDeps();
+        deps.jobRepository.findById.mockResolvedValue(
+          buildJobRecord({ status, processedRecords: 7, unresolvedRecords: 2 }),
+        );
+        const useCase = createUseCase(deps);
+
+        await useCase.execute(JOB_ID, USER_ID);
+
+        expect(deps.jobRepository.markProcessing).not.toHaveBeenCalled();
+        expect(deps.recordRepository.findByJobAndStatus).not.toHaveBeenCalled();
+        expect(deps.jobRepository.finalize).not.toHaveBeenCalled();
+      },
+    );
+
+    it('re-running execute() on an already-COMPLETED job never calls finalize with zero counters, leaving the job\'s true totals untouched', async () => {
+      const deps = createDeps();
+      deps.jobRepository.findById.mockResolvedValue(
+        buildJobRecord({ status: 'COMPLETED', processedRecords: 42, unresolvedRecords: 3 }),
+      );
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.jobRepository.finalize).not.toHaveBeenCalled();
+    });
+
+    it('still runs the normal flow (markProcessing + finalize) when the job status is PROCESSING (a resumed job being re-driven)', async () => {
+      const deps = createDeps();
+      deps.jobRepository.findById.mockResolvedValue(buildJobRecord({ status: 'PROCESSING' }));
+      const row = buildRecordRow({ id: 'record-resume' });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.jobRepository.markProcessing).toHaveBeenCalledTimes(1);
+      expect(deps.jobRepository.finalize).toHaveBeenCalledTimes(1);
+    });
+
+    it('still finalizes with zero counters on a legitimately empty PENDING batch — there are no prior counters to protect for a job that was never finalized before', async () => {
+      const deps = createDeps();
+      deps.jobRepository.findById.mockResolvedValue(
+        buildJobRecord({ status: 'PENDING', processedRecords: 0, unresolvedRecords: 0 }),
+      );
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.jobRepository.finalize).toHaveBeenCalledWith(JOB_ID, {
+        status: 'COMPLETED',
+        processedRecords: 0,
+        unresolvedRecords: 0,
+        completedAt: NOW_ISO,
+      });
+    });
+  });
+
+  describe('FIX 1 — flush-before-mark ordering for watched-episode batches (anti data-loss)', () => {
+    it('calls markManyWatched BEFORE marking any contributing watched-episode record RESOLVED', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({ id: 'record-watched' });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      const flushOrder = deps.watchWriter.markManyWatched.mock.invocationCallOrder[0]!;
+      const updateStatusOrders = deps.recordRepository.updateStatus.mock.invocationCallOrder;
+      expect(updateStatusOrders.length).toBeGreaterThan(0);
+      expect(updateStatusOrders.every((order) => order > flushOrder)).toBe(true);
+    });
+
+    it('does NOT mark the contributing watched-episode record RESOLVED when markManyWatched rejects, and propagates the error out of execute()', async () => {
+      const deps = createDeps();
+      const flushError = new Error('simulated DB write failure during markManyWatched');
+      deps.watchWriter.markManyWatched.mockRejectedValue(flushError);
+      const row = buildRecordRow({ id: 'record-watched' });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await expect(useCase.execute(JOB_ID, USER_ID)).rejects.toThrow(flushError);
+
+      expect(deps.recordRepository.updateStatus).not.toHaveBeenCalled();
+      expect(deps.jobRepository.finalize).not.toHaveBeenCalled();
+    });
+
+    it('does NOT mark ANY contributing record RESOLVED across multiple watch buckets when the single batched markManyWatched flush rejects', async () => {
+      const deps = createDeps();
+      deps.episodeIds.set(episodeKey(DEFAULT_SHOW_TMDB_ID, 1, 1), 'episode-a');
+      deps.episodeIds.set(episodeKey(DEFAULT_SHOW_TMDB_ID, 1, 2), 'episode-b');
+      deps.watchWriter.markManyWatched.mockRejectedValue(new Error('simulated flush failure'));
+      const rowA = buildRecordRow({
+        id: 'record-a',
+        rowNumber: 1,
+        rawPayload: {
+          fileTag: TRACKING_V2_TAG,
+          columns: watchEpisodeColumns({ season_number: '1', episode_number: '1' }),
+        },
+      });
+      const rowB = buildRecordRow({
+        id: 'record-b',
+        rowNumber: 2,
+        rawPayload: {
+          fileTag: TRACKING_V2_TAG,
+          columns: watchEpisodeColumns({ season_number: '1', episode_number: '2' }),
+        },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([rowA, rowB]);
+      const useCase = createUseCase(deps);
+
+      await expect(useCase.execute(JOB_ID, USER_ID)).rejects.toThrow();
+
+      expect(deps.recordRepository.updateStatus).not.toHaveBeenCalledWith('record-a', 'RESOLVED', null);
+      expect(deps.recordRepository.updateStatus).not.toHaveBeenCalledWith('record-b', 'RESOLVED', null);
+    });
+
+    it('marks BOTH contributing records RESOLVED, after the flush, when two records dedup into the SAME watch bucket and the flush succeeds', async () => {
+      const deps = createDeps();
+      deps.episodeIds.set(episodeKey(DEFAULT_SHOW_TMDB_ID, 3, 7), 'episode-dedup');
+      const laterRow = buildRecordRow({
+        id: 'record-later',
+        rowNumber: 1,
+        rawPayload: {
+          fileTag: TRACKING_V2_TAG,
+          columns: watchEpisodeColumns({ season_number: '3', episode_number: '7', created_at: '2020-06-01 10:00:00' }),
+        },
+      });
+      const earlierRow = buildRecordRow({
+        id: 'record-earlier',
+        rowNumber: 2,
+        rawPayload: {
+          fileTag: TRACKING_V2_TAG,
+          columns: watchEpisodeColumns({ season_number: '3', episode_number: '7', created_at: '2019-01-01 10:00:00' }),
+        },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([laterRow, earlierRow]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      const flushOrder = deps.watchWriter.markManyWatched.mock.invocationCallOrder[0]!;
+      const laterCallOrder = deps.recordRepository.updateStatus.mock.calls.findIndex(
+        (call) => call[0] === 'record-later',
+      );
+      const earlierCallOrder = deps.recordRepository.updateStatus.mock.calls.findIndex(
+        (call) => call[0] === 'record-earlier',
+      );
+      expect(laterCallOrder).toBeGreaterThanOrEqual(0);
+      expect(earlierCallOrder).toBeGreaterThanOrEqual(0);
+      expect(deps.recordRepository.updateStatus.mock.invocationCallOrder[laterCallOrder]!).toBeGreaterThan(flushOrder);
+      expect(deps.recordRepository.updateStatus.mock.invocationCallOrder[earlierCallOrder]!).toBeGreaterThan(flushOrder);
+    });
+
+    it('still marks a followed-series record RESOLVED (unbatched upsert path) even when the SAME pass\'s markManyWatched flush later rejects', async () => {
+      const deps = createDeps();
+      deps.watchWriter.markManyWatched.mockRejectedValue(new Error('simulated flush failure'));
+      const followedRow = buildRecordRow({
+        id: 'record-followed',
+        rowNumber: 1,
+        rawPayload: { fileTag: TRACKING_V2_TAG, columns: followedSeriesColumns() },
+      });
+      const watchedRow = buildRecordRow({ id: 'record-watched', rowNumber: 2 });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([followedRow, watchedRow]);
+      const useCase = createUseCase(deps);
+
+      await expect(useCase.execute(JOB_ID, USER_ID)).rejects.toThrow();
+
+      expect(deps.watchWriter.upsertTrackedShow).toHaveBeenCalledWith(USER_ID, DEFAULT_SHOW_ID, 'WATCHING');
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-followed', 'RESOLVED', null);
+      expect(deps.recordRepository.updateStatus).not.toHaveBeenCalledWith('record-watched', 'RESOLVED', null);
+    });
+  });
+
+  describe('FIX 4 — per-run series resolver scope (no memoization leak across execute() calls)', () => {
+    it('calls seriesResolverFactory exactly once per execute() call', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({ id: 'record-watched' });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.seriesResolverFactory).toHaveBeenCalledTimes(1);
+    });
+
+    it('does NOT reuse a resolver result cached in a previous execute() pass — a tvdbId "unresolved" in run 1 can be "resolved" in run 2 because each run gets a freshly-obtained resolver instance', async () => {
+      const deps = createDeps();
+      const firstRunResolver = {
+        resolveByTvdbId: jest.fn<SeriesResolverPort['resolveByTvdbId']>(() =>
+          Promise.resolve({ outcome: 'unresolved', reason: 'No TMDB match found (run 1).' }),
+        ),
+      };
+      const secondRunResolver = {
+        resolveByTvdbId: jest.fn<SeriesResolverPort['resolveByTvdbId']>(() =>
+          Promise.resolve({ outcome: 'resolved', showId: DEFAULT_SHOW_ID, showTmdbId: DEFAULT_SHOW_TMDB_ID }),
+        ),
+      };
+      deps.seriesResolverFactory.mockReturnValueOnce(firstRunResolver).mockReturnValueOnce(secondRunResolver);
+
+      const rowRunOne = buildRecordRow({
+        id: 'record-run1',
+        rawPayload: { fileTag: TRACKING_V2_TAG, columns: followedSeriesColumns() },
+      });
+      const rowRunTwo = buildRecordRow({
+        id: 'record-run2',
+        rawPayload: { fileTag: TRACKING_V2_TAG, columns: followedSeriesColumns() },
+      });
+      deps.recordRepository.findByJobAndStatus
+        .mockResolvedValueOnce([rowRunOne])
+        .mockResolvedValueOnce([rowRunTwo]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-run1',
+        'UNRESOLVED',
+        'No TMDB match found (run 1).',
+      );
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-run2', 'RESOLVED', null);
+      expect(deps.seriesResolverFactory).toHaveBeenCalledTimes(2);
+      expect(firstRunResolver.resolveByTvdbId).toHaveBeenCalledTimes(1);
+      expect(secondRunResolver.resolveByTvdbId).toHaveBeenCalledTimes(1);
     });
   });
 });

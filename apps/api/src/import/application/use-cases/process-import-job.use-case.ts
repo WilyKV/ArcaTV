@@ -1,10 +1,11 @@
+import { ImportJobNotFoundError } from '../../domain/errors.js';
 import { V2_CONSOLIDATED_FILE_NAME } from '../../domain/parsing/source-format.js';
 import { parseTrackingV2Row } from '../../domain/parsing/tracking-v2.parser.js';
 import type { ImportItem } from '../../domain/model/import-item.js';
 import { mapTvTimeStatusToTrackStatus } from '../../domain/tvtime-status-to-track-status.js';
 import type { ClockPort } from '../ports/clock.port.js';
 import type { EpisodeLocatorPort } from '../ports/episode-locator.port.js';
-import type { ImportJobRepositoryPort } from '../ports/import-job-repository.port.js';
+import type { ImportJobRecord, ImportJobRepositoryPort } from '../ports/import-job-repository.port.js';
 import type { ImportRecordRepositoryPort, ImportRecordRow } from '../ports/import-record-repository.port.js';
 import type { ImportWatchWriterPort } from '../ports/import-watch-writer.port.js';
 import type { SeriesResolverPort } from '../ports/series-resolver.port.js';
@@ -12,10 +13,17 @@ import type { SeriesResolverPort } from '../ports/series-resolver.port.js';
 type FollowedSeriesItem = Extract<ImportItem, { kind: 'followed-series' }>;
 type WatchedEpisodeItem = Extract<ImportItem, { kind: 'watched-episode' }>;
 
+/**
+ * FIX 3: only a job in one of these statuses may still legitimately be
+ * advanced by a call to `execute()`. Every other status short-circuits as a
+ * complete no-op (see the ADDENDUM in this use-case's spec).
+ */
+const RUNNABLE_JOB_STATUSES: ReadonlySet<ImportJobRecord['status']> = new Set(['PENDING', 'PROCESSING']);
+
 export interface ProcessImportJobDeps {
-  jobRepository: Pick<ImportJobRepositoryPort, 'markProcessing' | 'finalize'>;
+  jobRepository: Pick<ImportJobRepositoryPort, 'findById' | 'markProcessing' | 'finalize'>;
   recordRepository: Pick<ImportRecordRepositoryPort, 'findByJobAndStatus' | 'updateStatus'>;
-  seriesResolver: SeriesResolverPort;
+  seriesResolverFactory: () => SeriesResolverPort;
   episodeLocator: EpisodeLocatorPort;
   watchWriter: ImportWatchWriterPort;
   clock: ClockPort;
@@ -29,6 +37,7 @@ interface TrackingV2Payload {
 interface WatchBucket {
   episodeId: string;
   watchedAt: Date;
+  recordIds: string[];
 }
 
 /** Running totals/side-buffers for one `execute()` pass — never persisted itself. */
@@ -57,9 +66,18 @@ export class ProcessImportJobUseCase {
   constructor(private readonly deps: ProcessImportJobDeps) {}
 
   async execute(jobId: string, userId: string): Promise<void> {
+    const job = await this.deps.jobRepository.findById(jobId, userId);
+    if (job === null) {
+      throw new ImportJobNotFoundError();
+    }
+    if (!RUNNABLE_JOB_STATUSES.has(job.status)) {
+      return;
+    }
+
     const startedAt = this.deps.clock.now();
     await this.deps.jobRepository.markProcessing(jobId, startedAt.toISOString());
 
+    const seriesResolver = this.deps.seriesResolverFactory();
     const records = await this.deps.recordRepository.findByJobAndStatus(jobId, 'PENDING');
     const state: PassState = {
       processedRecords: 0,
@@ -69,14 +87,19 @@ export class ProcessImportJobUseCase {
     };
 
     for (const record of records) {
-      await this.processRecord(record, userId, state);
+      await this.processRecord(record, userId, seriesResolver, state);
     }
 
     await this.flushWatches(userId, state);
     await this.finalizeIfComplete(jobId, state);
   }
 
-  private async processRecord(record: ImportRecordRow, userId: string, state: PassState): Promise<void> {
+  private async processRecord(
+    record: ImportRecordRow,
+    userId: string,
+    seriesResolver: SeriesResolverPort,
+    state: PassState,
+  ): Promise<void> {
     const payload = record.rawPayload;
     if (!isTrackingV2Payload(payload) || payload.fileTag !== V2_CONSOLIDATED_FILE_NAME) {
       state.pendingRemaining += 1;
@@ -84,13 +107,14 @@ export class ProcessImportJobUseCase {
     }
 
     const item = parseTrackingV2Row({ rowNumber: record.rowNumber ?? 0, columns: payload.columns });
-    await this.dispatchItem(item, record, userId, state);
+    await this.dispatchItem(item, record, userId, seriesResolver, state);
   }
 
   private async dispatchItem(
     item: ImportItem,
     record: ImportRecordRow,
     userId: string,
+    seriesResolver: SeriesResolverPort,
     state: PassState,
   ): Promise<void> {
     switch (item.kind) {
@@ -108,10 +132,10 @@ export class ProcessImportJobUseCase {
         );
         return;
       case 'followed-series':
-        await this.processFollowedSeries(item, record, userId, state);
+        await this.processFollowedSeries(item, record, userId, seriesResolver, state);
         return;
       case 'watched-episode':
-        await this.processWatchedEpisode(item, record, state);
+        await this.processWatchedEpisode(item, record, seriesResolver, state);
         return;
     }
   }
@@ -120,9 +144,10 @@ export class ProcessImportJobUseCase {
     item: FollowedSeriesItem,
     record: ImportRecordRow,
     userId: string,
+    seriesResolver: SeriesResolverPort,
     state: PassState,
   ): Promise<void> {
-    const resolution = await this.deps.seriesResolver.resolveByTvdbId(item.showTvdbId);
+    const resolution = await seriesResolver.resolveByTvdbId(item.showTvdbId);
     if (resolution.outcome === 'transient') {
       state.pendingRemaining += 1;
       return;
@@ -140,9 +165,10 @@ export class ProcessImportJobUseCase {
   private async processWatchedEpisode(
     item: WatchedEpisodeItem,
     record: ImportRecordRow,
+    seriesResolver: SeriesResolverPort,
     state: PassState,
   ): Promise<void> {
-    const resolution = await this.deps.seriesResolver.resolveByTvdbId(item.showTvdbId);
+    const resolution = await seriesResolver.resolveByTvdbId(item.showTvdbId);
     if (resolution.outcome === 'transient') {
       state.pendingRemaining += 1;
       return;
@@ -163,9 +189,9 @@ export class ProcessImportJobUseCase {
       return;
     }
 
+    // FIX 1: buffering only — bookkeeping (updateStatus/processedRecords)
+    // moves to flushWatches, AFTER markManyWatched succeeds.
     this.bufferWatch(item, record, episodeId, state);
-    await this.deps.recordRepository.updateStatus(record.id, 'RESOLVED', null);
-    state.processedRecords += 1;
   }
 
   private async markUnresolved(recordId: string, reason: string, state: PassState): Promise<void> {
@@ -178,8 +204,13 @@ export class ProcessImportJobUseCase {
     const watchedAt = this.resolveWatchedAt(item, record);
     const key = `${item.showTvdbId}:${item.seasonNumber}:${item.episodeNumber}`;
     const existing = state.watchBuckets.get(key);
-    if (existing === undefined || watchedAt.getTime() < existing.watchedAt.getTime()) {
-      state.watchBuckets.set(key, { episodeId, watchedAt });
+    if (existing === undefined) {
+      state.watchBuckets.set(key, { episodeId, watchedAt, recordIds: [record.id] });
+      return;
+    }
+    existing.recordIds.push(record.id);
+    if (watchedAt.getTime() < existing.watchedAt.getTime()) {
+      existing.watchedAt = watchedAt;
     }
   }
 
@@ -196,12 +227,27 @@ export class ProcessImportJobUseCase {
     );
   }
 
+  /**
+   * FIX 1: the write happens BEFORE the bookkeeping. `markManyWatched` is
+   * awaited first; only once it resolves do contributing records get marked
+   * `RESOLVED`. If it rejects, the error propagates uncaught — no
+   * `updateStatus` call happens for any contributing record, and they stay
+   * `PENDING` for a safe retry.
+   */
   private async flushWatches(userId: string, state: PassState): Promise<void> {
     if (state.watchBuckets.size === 0) {
       return;
     }
-    const watches = Array.from(state.watchBuckets.values());
+    const buckets = Array.from(state.watchBuckets.values());
+    const watches = buckets.map(({ episodeId, watchedAt }) => ({ episodeId, watchedAt }));
     await this.deps.watchWriter.markManyWatched(userId, watches);
+
+    for (const bucket of buckets) {
+      for (const recordId of bucket.recordIds) {
+        await this.deps.recordRepository.updateStatus(recordId, 'RESOLVED', null);
+        state.processedRecords += 1;
+      }
+    }
   }
 
   private async finalizeIfComplete(jobId: string, state: PassState): Promise<void> {
