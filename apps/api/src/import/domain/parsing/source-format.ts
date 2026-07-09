@@ -12,7 +12,13 @@
  */
 export type SourceFormat = 'v2-consolidated' | 'legacy' | 'unknown';
 
-const V2_CONSOLIDATED_FILE_NAME = 'tracking-prod-records-v2.csv';
+/**
+ * Exported so other production modules (e.g. `ProcessImportJobUseCase`,
+ * dispatching on an `ImportRecord.rawPayload.fileTag`) share this single
+ * literal instead of re-declaring it — see `zip-archive.reader.ts`'s own
+ * whitelist for the other copy this project still tolerates.
+ */
+export const V2_CONSOLIDATED_FILE_NAME = 'tracking-prod-records-v2.csv';
 const LEGACY_FILE_NAME = 'tracking-prod-records.csv';
 
 /** Detects which TV Time GDPR export schema generation a file set matches. */

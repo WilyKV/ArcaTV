@@ -1,0 +1,218 @@
+import { V2_CONSOLIDATED_FILE_NAME } from '../../domain/parsing/source-format.js';
+import { parseTrackingV2Row } from '../../domain/parsing/tracking-v2.parser.js';
+import type { ImportItem } from '../../domain/model/import-item.js';
+import { mapTvTimeStatusToTrackStatus } from '../../domain/tvtime-status-to-track-status.js';
+import type { ClockPort } from '../ports/clock.port.js';
+import type { EpisodeLocatorPort } from '../ports/episode-locator.port.js';
+import type { ImportJobRepositoryPort } from '../ports/import-job-repository.port.js';
+import type { ImportRecordRepositoryPort, ImportRecordRow } from '../ports/import-record-repository.port.js';
+import type { ImportWatchWriterPort } from '../ports/import-watch-writer.port.js';
+import type { SeriesResolverPort } from '../ports/series-resolver.port.js';
+
+type FollowedSeriesItem = Extract<ImportItem, { kind: 'followed-series' }>;
+type WatchedEpisodeItem = Extract<ImportItem, { kind: 'watched-episode' }>;
+
+export interface ProcessImportJobDeps {
+  jobRepository: Pick<ImportJobRepositoryPort, 'markProcessing' | 'finalize'>;
+  recordRepository: Pick<ImportRecordRepositoryPort, 'findByJobAndStatus' | 'updateStatus'>;
+  seriesResolver: SeriesResolverPort;
+  episodeLocator: EpisodeLocatorPort;
+  watchWriter: ImportWatchWriterPort;
+  clock: ClockPort;
+}
+
+interface TrackingV2Payload {
+  fileTag: string;
+  columns: Record<string, string>;
+}
+
+interface WatchBucket {
+  episodeId: string;
+  watchedAt: Date;
+}
+
+/** Running totals/side-buffers for one `execute()` pass — never persisted itself. */
+interface PassState {
+  processedRecords: number;
+  unresolvedRecords: number;
+  pendingRemaining: number;
+  watchBuckets: Map<string, WatchBucket>;
+}
+
+function isTrackingV2Payload(value: unknown): value is TrackingV2Payload {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const candidate = value as { fileTag?: unknown; columns?: unknown };
+  return typeof candidate.fileTag === 'string' && typeof candidate.columns === 'object' && candidate.columns !== null;
+}
+
+/**
+ * T-c4 orchestrator: assembles T-c1 (`SeriesResolverPort`), T-c2
+ * (`EpisodeLocatorPort`) and T-c3 (`ImportWatchWriterPort`) into a single
+ * pass over one job's `PENDING` `ImportRecord` rows. See this use-case's
+ * spec file for the full algorithm this implementation pins down.
+ */
+export class ProcessImportJobUseCase {
+  constructor(private readonly deps: ProcessImportJobDeps) {}
+
+  async execute(jobId: string, userId: string): Promise<void> {
+    const startedAt = this.deps.clock.now();
+    await this.deps.jobRepository.markProcessing(jobId, startedAt.toISOString());
+
+    const records = await this.deps.recordRepository.findByJobAndStatus(jobId, 'PENDING');
+    const state: PassState = {
+      processedRecords: 0,
+      unresolvedRecords: 0,
+      pendingRemaining: 0,
+      watchBuckets: new Map(),
+    };
+
+    for (const record of records) {
+      await this.processRecord(record, userId, state);
+    }
+
+    await this.flushWatches(userId, state);
+    await this.finalizeIfComplete(jobId, state);
+  }
+
+  private async processRecord(record: ImportRecordRow, userId: string, state: PassState): Promise<void> {
+    const payload = record.rawPayload;
+    if (!isTrackingV2Payload(payload) || payload.fileTag !== V2_CONSOLIDATED_FILE_NAME) {
+      state.pendingRemaining += 1;
+      return;
+    }
+
+    const item = parseTrackingV2Row({ rowNumber: record.rowNumber ?? 0, columns: payload.columns });
+    await this.dispatchItem(item, record, userId, state);
+  }
+
+  private async dispatchItem(
+    item: ImportItem,
+    record: ImportRecordRow,
+    userId: string,
+    state: PassState,
+  ): Promise<void> {
+    switch (item.kind) {
+      case 'invalid':
+        await this.markUnresolved(record.id, item.reason, state);
+        return;
+      case 'ignored':
+        await this.deps.recordRepository.updateStatus(record.id, 'IGNORED', item.reason);
+        return;
+      case 'unknown':
+        await this.deps.recordRepository.updateStatus(
+          record.id,
+          'IGNORED',
+          `Unrecognized tracking-v2 key prefix: ${item.keyPrefix}`,
+        );
+        return;
+      case 'followed-series':
+        await this.processFollowedSeries(item, record, userId, state);
+        return;
+      case 'watched-episode':
+        await this.processWatchedEpisode(item, record, state);
+        return;
+    }
+  }
+
+  private async processFollowedSeries(
+    item: FollowedSeriesItem,
+    record: ImportRecordRow,
+    userId: string,
+    state: PassState,
+  ): Promise<void> {
+    const resolution = await this.deps.seriesResolver.resolveByTvdbId(item.showTvdbId);
+    if (resolution.outcome === 'transient') {
+      state.pendingRemaining += 1;
+      return;
+    }
+    if (resolution.outcome === 'unresolved') {
+      await this.markUnresolved(record.id, resolution.reason, state);
+      return;
+    }
+
+    await this.deps.watchWriter.upsertTrackedShow(userId, resolution.showId, mapTvTimeStatusToTrackStatus(item.status));
+    await this.deps.recordRepository.updateStatus(record.id, 'RESOLVED', null);
+    state.processedRecords += 1;
+  }
+
+  private async processWatchedEpisode(
+    item: WatchedEpisodeItem,
+    record: ImportRecordRow,
+    state: PassState,
+  ): Promise<void> {
+    const resolution = await this.deps.seriesResolver.resolveByTvdbId(item.showTvdbId);
+    if (resolution.outcome === 'transient') {
+      state.pendingRemaining += 1;
+      return;
+    }
+    if (resolution.outcome === 'unresolved') {
+      await this.markUnresolved(record.id, resolution.reason, state);
+      return;
+    }
+
+    const episodeId = await this.deps.episodeLocator.findEpisodeId(
+      resolution.showTmdbId,
+      item.seasonNumber,
+      item.episodeNumber,
+    );
+    if (episodeId === null) {
+      const note = `No catalog episode found for TVDB show ${item.showTvdbId} S${item.seasonNumber}E${item.episodeNumber}.`;
+      await this.markUnresolved(record.id, note, state);
+      return;
+    }
+
+    this.bufferWatch(item, record, episodeId, state);
+    await this.deps.recordRepository.updateStatus(record.id, 'RESOLVED', null);
+    state.processedRecords += 1;
+  }
+
+  private async markUnresolved(recordId: string, reason: string, state: PassState): Promise<void> {
+    await this.deps.recordRepository.updateStatus(recordId, 'UNRESOLVED', reason);
+    state.unresolvedRecords += 1;
+  }
+
+  /** Dedup: keeps the OLDEST `watchedAt` for a given (show, season, episode) key. */
+  private bufferWatch(item: WatchedEpisodeItem, record: ImportRecordRow, episodeId: string, state: PassState): void {
+    const watchedAt = this.resolveWatchedAt(item, record);
+    const key = `${item.showTvdbId}:${item.seasonNumber}:${item.episodeNumber}`;
+    const existing = state.watchBuckets.get(key);
+    if (existing === undefined || watchedAt.getTime() < existing.watchedAt.getTime()) {
+      state.watchBuckets.set(key, { episodeId, watchedAt });
+    }
+  }
+
+  /** Falls back to the `ImportRecord` row's own `createdAt` when the CSV `created_at` is unparseable. */
+  private resolveWatchedAt(item: WatchedEpisodeItem, record: ImportRecordRow): Date {
+    if (item.watchedAt !== null) {
+      return new Date(item.watchedAt);
+    }
+    if (record.createdAt !== undefined) {
+      return new Date(record.createdAt);
+    }
+    throw new Error(
+      `Cannot determine watchedAt for import record ${record.id}: no CSV created_at value and no ImportRecord.createdAt fallback available.`,
+    );
+  }
+
+  private async flushWatches(userId: string, state: PassState): Promise<void> {
+    if (state.watchBuckets.size === 0) {
+      return;
+    }
+    const watches = Array.from(state.watchBuckets.values());
+    await this.deps.watchWriter.markManyWatched(userId, watches);
+  }
+
+  private async finalizeIfComplete(jobId: string, state: PassState): Promise<void> {
+    if (state.pendingRemaining > 0) {
+      return;
+    }
+    await this.deps.jobRepository.finalize(jobId, {
+      status: state.unresolvedRecords > 0 ? 'COMPLETED_WITH_ERRORS' : 'COMPLETED',
+      processedRecords: state.processedRecords,
+      unresolvedRecords: state.unresolvedRecords,
+      completedAt: this.deps.clock.now().toISOString(),
+    });
+  }
+}
