@@ -5,7 +5,6 @@ import {
   importStatusSchema,
   importSummarySchema,
   type ImportJobResponse,
-  type ImportStatus,
   type ImportSummary,
 } from '../src/contracts/import.contract.js';
 
@@ -147,7 +146,7 @@ describe('importSummarySchema', () => {
 describe('importJobResponseSchema', () => {
   const VALID_JOB: ImportJobResponse = {
     id: VALID_UUID,
-    status: 'COMPLETED' as ImportStatus,
+    status: 'COMPLETED',
     sourceFormat: 'v2-consolidated',
     fileName: 'tvtime-export.zip',
     totalRecords: 128,
@@ -186,7 +185,7 @@ describe('importJobResponseSchema', () => {
   it('accepts a freshly-created PENDING job — every nullable field genuinely null, no summary yet', () => {
     const freshJob = {
       id: VALID_UUID,
-      status: 'PENDING' as ImportStatus,
+      status: 'PENDING',
       sourceFormat: null,
       fileName: null,
       totalRecords: null,

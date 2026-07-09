@@ -14,6 +14,8 @@ export * from './account-export.contract.js';
 export {
   importSummarySchema,
   importJobResponseSchema,
+  importJobIdParamSchema,
   type ImportSummary,
   type ImportJobResponse,
+  type ImportJobIdParam,
 } from './import.contract.js';
