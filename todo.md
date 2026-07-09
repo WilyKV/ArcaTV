@@ -103,11 +103,11 @@
   - [ ] Domaine Show / Episode / Movie / Rating / UserTracking
   - [ ] Tests unitaires domaine
 
-- [x] **T-b (cœur) : ImportJob + idempotence checksum** — contrat shared, ports, use-case create-import-job idempotent, hasher SHA-256, repo Prisma (isolation + UNIQUE). Reste T-b2 (upload HTTP + ZIP + e2e).
-  - [ ] Endpoint POST `/import/upload` (multipart ZIP)
-  - [ ] Entity ImportJob (status, checksum, error report)
-  - [ ] Idempotence via checksum
-  - [ ] Tests intégration + e2e
+- [x] **T-b (cœur) : ImportJob + idempotence checksum + upload HTTP + e2e** ✅ **COMPLET** — contrat shared, ports, use-case create-import-job idempotent, hasher SHA-256, repo Prisma (isolation + UNIQUE). Endpoint POST `/import` (multipart ZIP validation), endpoint GET `/import/:id` + GET `/import` (list), isolation IDOR par userId, 404 uniforme. ZipArchiveReader durci (fflate, anti zip-slip POSIX/Windows, anti zip-bomb MAX_DECOMPRESSED_BYTES=500MiB), RFC 7807 ImportErrorFilter (404/413/422).
+  - [x] Endpoint POST `/import` (multipart ZIP)
+  - [x] Entity ImportJob (status, checksum, error report)
+  - [x] Idempotence via checksum
+  - [x] Tests intégration + e2e (15 tests : upload, IDOR, 413, 422, zip-slip)
 
 - [ ] **T-c : Résolution séries + épisodes vus** (cœur)
   - [ ] Call TMDB getShowByTheTVDBId (cache)
@@ -187,15 +187,26 @@
 
 | Élément | État | Notes |
 |---------|------|-------|
-| Tests partagés | ✅ 339 | Zod contracts |
+| Tests partagés | ✅ 386 | Zod contracts (importJobResponseSchema, importJobIdParamSchema) |
 | Tests web | ✅ 576 | React + TanStack |
-| Tests API (unit) | ✅ 604 | Jest + Prisma |
-| Tests API (intégration) | ✅ 333 | Testcontainers + TMDB mocké |
+| Tests API (unit) | ✅ 764 | Jest + Prisma (ZipArchiveReader, importJob ports/use-cases) |
+| Tests API (intégration) | ✅ 362 | Testcontainers + TMDB mocké (import-http.e2e-spec.ts : 15 tests) |
 | Typecheck (monorepo) | ✅ Propre | `pnpm -w typecheck` |
 | Lint (monorepo) | ✅ Propre | ESLint + Prettier |
 | Commits (feat/front-m2) | ~25 | Tous atomiques, vert |
 | Tech debt | Minimal | NestJS 11, Prisma up-to-date |
 | Sécurité | Pre-commit gitleaks | 0 secret exposé |
+
+---
+
+## 📝 Dettes techniques mineurs (T-b2 — volontairement différées)
+
+Identifiées en review sécurité/code, non bloquantes, impactées lors de T-c+ :
+
+- **Plafond CSV massif** : `createMany()` sans pagination préventive avant inflation mémoire (seuil décidé en T-c)
+- **Sanitization fileName** : longueur/charset du champ `importJob.fileName` (actuellement string brut)
+- **Tokens DI Symbol inutilisés** : `IMPORT_ARCHIVE_READER`, `IMPORT_JOB_REPOSITORY` redondants avec inférence type NestJS (cleanup optionnel)
+- **Throttler helper factorisation** : `skipAllExcept()` pour réduire duplication buckets `import-mutation` (amélioration cosmétique)
 
 ---
 
@@ -208,4 +219,4 @@
 
 ---
 
-**Dernière mise à jour** : Juillet 2026
+**Dernière mise à jour** : 9 juillet 2026 (T-b2 ✅ merge) | Prochaine tranche : T-c (Résolution séries + épisodes vus)
