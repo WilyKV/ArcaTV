@@ -69,9 +69,9 @@
 
 ### État des tests
 
-- [x] Shared : 339 tests ✅
+- [x] Shared : 386 tests ✅
 - [x] Web : 576 tests ✅
-- [x] API : 604 unit + 333 intégration ✅
+- [x] API : 844 unit + 387 intégration ✅
 
 ---
 
@@ -109,16 +109,24 @@
   - [x] Idempotence via checksum
   - [x] Tests intégration + e2e (15 tests : upload, IDOR, 413, 422, zip-slip)
 
-- [ ] **T-c : Résolution séries + épisodes vus** (cœur)
-  - [ ] Call TMDB getShowByTheTVDBId (cache)
-  - [ ] Résolution tous épisodes vus par numéro
-  - [ ] Gestion erreurs (non-trouvé → `UNRESOLVED`, log)
-  - [ ] Tests intégration TMDB + Postgres
+- [x] **T-c : Résolution séries + épisodes vus** ✅ **COMPLET** (cœur)
+  - [x] T-c1 : Migration Prisma — enum `ImportRecordStatus {PENDING,RESOLVED,UNRESOLVED,IGNORED}` + index `(importJobId,status)`, extensions repository
+  - [x] T-c2 : `ResolveSeriesUseCase` — ACL catalog, map showTvdbId → showId, mémoïsation par run
+  - [x] T-c3 : `mapTvTimeStatusToTrackStatus` + `EpisodeLocatorPort` + `ImportWatchWriterPort` (Prisma markManyWatched, upsertTrackedShow)
+  - [x] T-c4 : `ProcessImportJobUseCase` orchestrateur — statuts record, finalize gated, reprise via curseur
+  - [x] 📌 Durcissement post-review : flush-avant-marquage, ownership guard IDOR, idempotence re-run, cache résolveur par run (anti-fuite mémoire)
+  - [x] Tests intégration Postgres (ResolveSeriesUseCase + ProcessImportJob : ~100 tests)
 
-- [ ] **T-d : Films + favoris**
+- [ ] **T-d : Films + favoris** (prochaine tranche)
   - [ ] Résolution films par titre (TMDB)
   - [ ] Import favoris séries/films
   - [ ] Tests
+  - 🚧 **Blocages à lever lors du câblage async/HTTP de ProcessImportJobUseCase** :
+    - Compteurs `processedRecords`/`unresolvedRecords` non-cumulatifs en multi-passes (PassState) → correction attendue quand retry/reprise câblé
+    - Garde de concurrence (verrou/état conditionnel) pour éviter deux traitements simultanés du même job
+    - Chunking `markManyWatched`/`findByJobAndStatus` pour scale MAX_IMPORT_ROWS (200k) + test charge >30k watches vs limite paramètres Postgres
+    - Garde d'exhaustivité (`assertNever`) sur switch dispatch (point d'extension tranches suivantes)
+    - (Cosmétique) Tokens DI Symbol import définis mais non-câblés → assumer ou câbler
 
 - [ ] **T-e : Notes + listes**
   - [ ] Conversion échelle notes TV Time → 1-10
@@ -189,24 +197,33 @@
 |---------|------|-------|
 | Tests partagés | ✅ 386 | Zod contracts (importJobResponseSchema, importJobIdParamSchema) |
 | Tests web | ✅ 576 | React + TanStack |
-| Tests API (unit) | ✅ 764 | Jest + Prisma (ZipArchiveReader, importJob ports/use-cases) |
-| Tests API (intégration) | ✅ 362 | Testcontainers + TMDB mocké (import-http.e2e-spec.ts : 15 tests) |
+| Tests API (unit) | ✅ 844 | Jest + Prisma (ZipArchiveReader, importJob, ResolveSeriesUseCase, ProcessImportJob) |
+| Tests API (intégration) | ✅ 387 | Testcontainers + TMDB mocké (import-http.e2e-spec.ts, ProcessImportJob Postgres) |
 | Typecheck (monorepo) | ✅ Propre | `pnpm -w typecheck` |
 | Lint (monorepo) | ✅ Propre | ESLint + Prettier |
-| Commits (feat/front-m2) | ~25 | Tous atomiques, vert |
-| Tech debt | Minimal | NestJS 11, Prisma up-to-date |
-| Sécurité | Pre-commit gitleaks | 0 secret exposé |
+| Commits (feat/front-m2) | ~35 | Tous atomiques, vert |
+| Tech debt | Minimal + 4 T-c | NestJS 11, Prisma up-to-date ; compteurs/concurrence/chunking/dispatch gardés pour T-d+ |
+| Sécurité | Pre-commit gitleaks | 0 secret exposé ; ownership guard IDOR, idempotence checklist |
 
 ---
 
-## 📝 Dettes techniques mineurs (T-b2 — volontairement différées)
+## 📝 Dettes techniques mineurs
 
-Identifiées en review sécurité/code, non bloquantes, impactées lors de T-c+ :
+Identifiées en review (sécurité/code), non bloquantes :
+
+### T-b2 (volontairement différées)
 
 - **Plafond CSV massif** : `createMany()` sans pagination préventive avant inflation mémoire (seuil décidé en T-c)
 - **Sanitization fileName** : longueur/charset du champ `importJob.fileName` (actuellement string brut)
 - **Tokens DI Symbol inutilisés** : `IMPORT_ARCHIVE_READER`, `IMPORT_JOB_REPOSITORY` redondants avec inférence type NestJS (cleanup optionnel)
 - **Throttler helper factorisation** : `skipAllExcept()` pour réduire duplication buckets `import-mutation` (amélioration cosmétique)
+
+### T-c (post-review — à adresser avant async/HTTP en T-d+)
+
+- **Compteurs PassState non-cumulatifs** : `processedRecords`/`unresolvedRecords` reset à chaque passe (n'accumulent pas sur multi-passes) → correction logique quand reprise/retry câblée
+- **Absence garde concurrence** : aucun verrou/état conditionnel ne prévient deux `ProcessImportJobUseCase` parallèles du même job → risque d'écrasement/duplication si déclenchement async
+- **Chunking paramètres Postgres** : `markManyWatched` et `findByJobAndStatus` non-paginés sur 200k max → limite paramètres Postgres (max ~50k par requête), test charge >30k watches requis
+- **Pas de garde dispatch extension** : switch `kind` dans orchestrateur sans `assertNever` → silencieux si T-d+ oublie branche (cosmétique mais lisibilité)
 
 ---
 
@@ -219,4 +236,4 @@ Identifiées en review sécurité/code, non bloquantes, impactées lors de T-c+ 
 
 ---
 
-**Dernière mise à jour** : 9 juillet 2026 (T-b2 ✅ merge) | Prochaine tranche : T-c (Résolution séries + épisodes vus)
+**Dernière mise à jour** : 9 juillet 2026 (T-c ✅ merge + durci) | Prochaine tranche : T-d (Films + favoris)
