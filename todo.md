@@ -98,7 +98,7 @@
 
 ### Tranches TDD (Red → Green → Refactor)
 
-- [ ] **T-a : Parseurs domaine** (en cours)
+- [x] **T-a : Parseurs domaine** — CSV robuste, dates µs/ISO/float, Go-map, parseur v2 polymorphe, union ImportItem (72 tests)
   - [ ] Parser ZIP→fichiers JSON
   - [ ] Domaine Show / Episode / Movie / Rating / UserTracking
   - [ ] Tests unitaires domaine
