@@ -117,18 +117,15 @@
   - [x] 📌 Durcissement post-review : flush-avant-marquage, ownership guard IDOR, idempotence re-run, cache résolveur par run (anti-fuite mémoire)
   - [x] Tests intégration Postgres (ResolveSeriesUseCase + ProcessImportJob : ~100 tests)
 
-- [ ] **T-d : Films + favoris** (prochaine tranche)
-  - [ ] Résolution films par titre (TMDB)
-  - [ ] Import favoris séries/films
-  - [ ] Tests
-  - 🚧 **Blocages à lever lors du câblage async/HTTP de ProcessImportJobUseCase** :
-    - Compteurs `processedRecords`/`unresolvedRecords` non-cumulatifs en multi-passes (PassState) → correction attendue quand retry/reprise câblé
-    - Garde de concurrence (verrou/état conditionnel) pour éviter deux traitements simultanés du même job
-    - Chunking `markManyWatched`/`findByJobAndStatus` pour scale MAX_IMPORT_ROWS (200k) + test charge >30k watches vs limite paramètres Postgres
-    - Garde d'exhaustivité (`assertNever`) sur switch dispatch (point d'extension tranches suivantes)
-    - (Cosmétique) Tokens DI Symbol import définis mais non-câblés → assumer ou câbler
+- [x] **T-d : Films + favoris** ✅ **COMPLET**
+  - [x] T-d1 : Parseurs films (`tracking-prod-records.csv` → watched-movie) et favoris (`user_tv_show_data.csv` → favorited-series), mapping statut film (`mapTvTimeMovieToTrackStatus`), `assertNever`
+  - [x] T-d2 : `ResolveMovieUseCase` — ACL catalog, résolution par titre+année, mémoïsation par run
+  - [x] T-d3 : Writers idempotents — `upsertTrackedMovie` + `upsertFavoriteShow` (catch P2002)
+  - [x] T-d4 : Orchestrateur étendu — dispatch multi-fileTag, branches watched-movie/favorited-series, assertNever, wiring DI
+  - [x] 📌 Durcissement post-review : borne movie_name, défense-en-profondeur résolveur, cache non-ambigüe, borne parsePositiveIntegerColumn
+  - [x] Tests intégration Postgres (~85 tests supplémentaires, total API ~929)
 
-- [ ] **T-e : Notes + listes**
+- [ ] **T-e : Notes + listes** (prochaine tranche)
   - [ ] Conversion échelle notes TV Time → 1-10
   - [ ] Upsert ratings
   - [ ] Import listes + items
@@ -197,8 +194,8 @@
 |---------|------|-------|
 | Tests partagés | ✅ 386 | Zod contracts (importJobResponseSchema, importJobIdParamSchema) |
 | Tests web | ✅ 576 | React + TanStack |
-| Tests API (unit) | ✅ 844 | Jest + Prisma (ZipArchiveReader, importJob, ResolveSeriesUseCase, ProcessImportJob) |
-| Tests API (intégration) | ✅ 387 | Testcontainers + TMDB mocké (import-http.e2e-spec.ts, ProcessImportJob Postgres) |
+| Tests API (unit) | ✅ 929 | Jest + Prisma (ZipArchiveReader, importJob, ResolveSeriesUseCase, ResolveMovieUseCase, ProcessImportJob, +85 T-d) |
+| Tests API (intégration) | ✅ 397 | Testcontainers + TMDB mocké (import-http.e2e-spec.ts, ProcessImportJob Postgres, +10 T-d) |
 | Typecheck (monorepo) | ✅ Propre | `pnpm -w typecheck` |
 | Lint (monorepo) | ✅ Propre | ESLint + Prettier |
 | Commits (feat/front-m2) | ~35 | Tous atomiques, vert |
@@ -225,6 +222,24 @@ Identifiées en review (sécurité/code), non bloquantes :
 - **Chunking paramètres Postgres** : `markManyWatched` et `findByJobAndStatus` non-paginés sur 200k max → limite paramètres Postgres (max ~50k par requête), test charge >30k watches requis
 - **Pas de garde dispatch extension** : switch `kind` dans orchestrateur sans `assertNever` → silencieux si T-d+ oublie branche (cosmétique mais lisibilité)
 
+### T-d (post-review — à valider / à refactorer)
+
+- **Détection agrégat film non confirmée** : hypothèse que `movie_name` vide = ligne d'agrégat (`tracking-prod-records.csv`) → nécessite validation sur export réel (cas d'usage rare)
+- **Favoris films hors périmètre** : aucune source dans l'export GDPR → documenté dans parseur, pas de chemin mort
+- **Pattern resolve→write dupliqué** : logique itérative présente dans `processFollowedSeries`, `processWatchedMovie`, `processFavoritedSeries` → à extraire après T-e (extraction paramètrique de l'orchestrateur)
+- **Isolation d'erreur par-record absente** : un record malformé bloque toute la passe → à renforcer lors du câblage async (wrapper try-catch par record + accumulateur erreurs)
+- **Champ `movieTmdbId` non consommé** : retourné par `ResolveMovieUseCase` mais inutilisé dans `WriterPort.upsertTrackedMovie` → conserver pour symétrie ou nettoyer
+
+---
+
+## ⚙️ Config dev locale (problèmes détectés)
+
+Problèmes en debugging environnement local → à corriger pour robustesse :
+
+- **ConfigModule.forRoot() sans envFilePath** (`apps/api/src/app.module.ts`) : `.env` racine chargé QUE via `make` (source .env), pas via `pnpm dev`/`nest start` direct → API bind 3000 au lieu de 3080. **Remédier** : ajouter `envFilePath: ['.env', '../../.env']` pour charge hiérarchique.
+- **`.env.example` incohérent** : `API_PORT_INTERNAL=3000` (doc/VITE ciblent 3080 mode hôte), `POSTGRES_PORT=5532` (stack tourne sur 5533). **À aligner** : 3080 et 5533.
+- **Vite port hardcodé** (`apps/web/vite.config.ts`) : `port: 5180` non lié à `WEB_PORT` env → collision fréquente, fallback 5181 ; CORS doit inclure port réel. **Améliorer** : lier à env ou dynamiser détection collision.
+
 ---
 
 ## Références
@@ -236,4 +251,4 @@ Identifiées en review (sécurité/code), non bloquantes :
 
 ---
 
-**Dernière mise à jour** : 9 juillet 2026 (T-c ✅ merge + durci) | Prochaine tranche : T-d (Films + favoris)
+**Dernière mise à jour** : 10 juillet 2026 (T-d ✅ merge + durci + review sécurité) | Prochaine tranche : T-e (Notes + listes)
