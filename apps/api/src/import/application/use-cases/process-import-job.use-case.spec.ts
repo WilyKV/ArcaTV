@@ -273,19 +273,9 @@ function buildRecordRow(overrides: Partial<ImportRecordRow> = {}): ImportRecordR
     id: 'record-1',
     rowNumber: 1,
     rawPayload: { fileTag: TRACKING_V2_TAG, columns: watchEpisodeColumns() },
+    createdAt: NOW_ISO,
     ...overrides,
   };
-}
-
-/**
- * PROPOSED port extension (see NOTE §6) — `ImportRecordRow` does not yet
- * carry `createdAt` in production. Declared locally here purely to type the
- * one fixture that exercises the fallback, without touching
- * `application/ports/import-record-repository.port.ts` (a production file
- * this spec must never modify).
- */
-interface ImportRecordRowWithCreatedAt extends ImportRecordRow {
-  createdAt: string;
 }
 
 function createDeps() {
@@ -708,19 +698,17 @@ describe('ProcessImportJobUseCase', () => {
       expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-earlier', 'RESOLVED', null);
     });
 
-    it('falls back to the ImportRecord row\'s own createdAt timestamp when the CSV created_at column is missing/unparseable (PROPOSED port extension — see NOTE §6)', async () => {
+    it('falls back to the ImportRecord row\'s own createdAt timestamp when the CSV created_at column is missing/unparseable', async () => {
       const deps = createDeps();
       deps.episodeIds.set(episodeKey(DEFAULT_SHOW_TMDB_ID, 4, 9), 'episode-fallback');
-      const row: ImportRecordRowWithCreatedAt = {
-        ...buildRecordRow({
-          id: 'record-fallback',
-          rawPayload: {
-            fileTag: TRACKING_V2_TAG,
-            columns: watchEpisodeColumns({ created_at: '', season_number: '4', episode_number: '9' }),
-          },
-        }),
+      const row: ImportRecordRow = buildRecordRow({
+        id: 'record-fallback',
+        rawPayload: {
+          fileTag: TRACKING_V2_TAG,
+          columns: watchEpisodeColumns({ created_at: '', season_number: '4', episode_number: '9' }),
+        },
         createdAt: '2021-05-05T00:00:00.000Z',
-      };
+      });
       deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
       const useCase = createUseCase(deps);
 

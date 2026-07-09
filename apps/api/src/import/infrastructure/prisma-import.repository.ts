@@ -103,6 +103,7 @@ export class PrismaImportRepository implements ImportJobRepositoryPort, ImportRe
       id: row.id,
       rowNumber: row.rowNumber,
       rawPayload: row.rawPayload,
+      createdAt: row.createdAt.toISOString(),
     }));
   }
 

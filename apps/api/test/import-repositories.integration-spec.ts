@@ -149,6 +149,11 @@ const apiRootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
  *        rowNumber: number | null;
  *        rawPayload: unknown;
  *      }
+ *
+ *    SUPERSEDED by the T-c4 ADDENDUM further below: `createdAt` was added as
+ *    a REQUIRED field on `ImportRecordRow`. See that addendum, and the
+ *    "returns rows shaped as..." / "populates createdAt..." tests in the
+ *    `findByJobAndStatus` describe block, for the up-to-date contract.
  *      export interface ImportRecordRepositoryPort {
  *        createManyRaw(jobId: string, records: Array<{ rowNumber: number; rawPayload: unknown }>): Promise<void>;
  *        findByJobAndStatus(jobId: string, status: ImportRecordStatus): Promise<ImportRecordRow[]>;
@@ -540,6 +545,49 @@ describe('import repositories (integration)', () => {
   // T-c1 — "Fondation statut record + extensions repository"
   // ==========================================================================
 
+  /**
+   * ==========================================================================
+   * T-c4 ADDENDUM — "Fermer la réserve de fiabilité watchedAt fallback"
+   * ==========================================================================
+   * `ProcessImportJobUseCase.resolveWatchedAt` (see that use-case's source,
+   * around `bufferWatch`/`resolveWatchedAt`) falls back to the owning
+   * `ImportRecord`'s own `createdAt` audit timestamp when a watched-episode
+   * item's CSV `created_at` column was missing/unparseable
+   * (`item.watchedAt === null`). That fallback branch already checks
+   * `record.createdAt !== undefined` — but in production today,
+   * `PrismaImportRepository.findByJobAndStatus` NEVER populates `createdAt`
+   * (it is optional on `ImportRecordRow` and simply omitted from the
+   * returned rows). Concretely: today, any real row with an unparseable
+   * `created_at` throws (`resolveWatchedAt`'s final branch), it never
+   * actually reaches the intended fallback. That's the reliability gap this
+   * addendum closes.
+   *
+   * Confirmed: `ImportRecord` (schema.prisma) already has a `createdAt
+   * DateTime @default(now()) @map("created_at") @db.Timestamptz(3)` column —
+   * no migration needed, this is a pure read-path fix.
+   *
+   * NOTE FOR THE GREEN-PHASE DEVELOPER:
+   *   1. `ImportRecordRow` (application/ports/import-record-repository.port.ts)
+   *      — make `createdAt` REQUIRED, not optional: `createdAt: string;`
+   *      (drop the `?`). Update that interface's doc comment too: it
+   *      currently claims the field is "OPTIONAL and currently never
+   *      populated" and explicitly warns not to touch this spec file's
+   *      "returns rows shaped as..." test — both are now stale; this
+   *      addendum is the intentional, deliberate change that comment
+   *      predicted would eventually happen.
+   *   2. `PrismaImportRepository.findByJobAndStatus`
+   *      (src/import/infrastructure/prisma-import.repository.ts) — select
+   *      `createdAt` from Prisma and map it: `createdAt:
+   *      record.createdAt.toISOString()` on every returned row.
+   *   3. `ProcessImportJobUseCase.resolveWatchedAt` needs no behavior change
+   *      — it already reads `record.createdAt` correctly; it was only ever
+   *      starved of real data by the repository. Its own spec
+   *      (process-import-job.use-case.spec.ts) mocks the repository
+   *      directly and is unaffected by this repository-level change.
+   *   4. Do not widen `findByJobAndStatus`'s isolation contract — this
+   *      change is read-shape only, `jobId`-scoping is untouched.
+   * ==========================================================================
+   */
   describe('findByJobAndStatus — returns only the records of ONE job matching ONE status', () => {
     it('returns only the PENDING record when sibling records of the same job are RESOLVED/UNRESOLVED/IGNORED', async () => {
       const user = await createUser('import-status-mixed@bingelog.test');
@@ -604,7 +652,7 @@ describe('import repositories (integration)', () => {
       expect(found).toEqual([]);
     });
 
-    it('returns rows shaped as { id, rowNumber, rawPayload }, with rawPayload round-tripping exactly (ImportRecordRow)', async () => {
+    it('returns rows shaped as { id, rowNumber, rawPayload, createdAt }, with rawPayload round-tripping exactly (ImportRecordRow)', async () => {
       const user = await createUser('import-status-row-shape@bingelog.test');
       const job = await repository.create({
         userId: user.id,
@@ -619,7 +667,34 @@ describe('import repositories (integration)', () => {
 
       const [row] = await repository.findByJobAndStatus(job.id, 'PENDING');
 
-      expect(row).toEqual({ id: created.id, rowNumber: 7, rawPayload });
+      // `toMatchObject` (not a strict `toEqual`) so this assertion only pins
+      // down the fields that must round-trip exactly; `createdAt` — required
+      // per the T-c4 addendum above — is asserted separately below as it is
+      // a server-generated timestamp, not a value the fixture controls.
+      expect(row).toMatchObject({ id: created.id, rowNumber: 7, rawPayload });
+      expect(row?.createdAt).toEqual(expect.any(String));
+      expect(row?.createdAt).not.toBe('');
+      expect(Number.isNaN(Date.parse(row?.createdAt ?? ''))).toBe(false);
+    });
+
+    it("populates createdAt with the ImportRecord row's own DB-stamped creation timestamp (T-c4 — closes the watchedAt fallback reliability gap)", async () => {
+      const user = await createUser('import-status-created-at@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PROCESSING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'export.zip',
+        fileChecksum: 'checksum-status-created-at',
+        totalRecords: 1,
+      });
+      const created = await createRecordWithStatus(job.id, 'PENDING', { rowNumber: 1 });
+
+      const [row] = await repository.findByJobAndStatus(job.id, 'PENDING');
+
+      // Compare against the DB's own audit timestamp for this exact record
+      // (not `Date.now()`/a fixed literal — a real ImportRecord.createdAt is
+      // stamped by Postgres at insert time via the schema default).
+      expect(row?.createdAt).toBe(created.createdAt.toISOString());
     });
   });
 

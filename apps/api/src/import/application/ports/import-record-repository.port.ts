@@ -5,23 +5,18 @@ export type ImportRecordStatus = 'PENDING' | 'RESOLVED' | 'UNRESOLVED' | 'IGNORE
  * Internal (repository-return) shape of an `ImportRecord` row, scoped to the
  * fields `findByJobAndStatus` callers need to drive resolution.
  *
- * `createdAt` is OPTIONAL and currently never populated by
- * `PrismaImportRepository.findByJobAndStatus` — it exists purely so
- * `ProcessImportJobUseCase` can type its `watchedAt` fallback (see that
- * use-case's spec, NOTE §6) against a real DB audit timestamp when a caller
- * (production or test) does supply it. Wiring the Prisma repository to
- * actually populate it is intentionally left to a follow-up: doing so today
- * would change `findByJobAndStatus`'s returned row shape from exactly
- * `{ id, rowNumber, rawPayload }`, which
- * `apps/api/test/import-repositories.integration-spec.ts`'s
- * "returns rows shaped as { id, rowNumber, rawPayload }" test asserts with a
- * strict `toEqual` — a test file this change must never touch.
+ * `createdAt` is REQUIRED and populated by
+ * `PrismaImportRepository.findByJobAndStatus` from the `ImportRecord` row's
+ * own DB-stamped `createdAt` audit timestamp (ISO 8601 string). It backs
+ * `ProcessImportJobUseCase`'s `watchedAt` fallback: when a watched-episode
+ * item's CSV `created_at` column is missing/unparseable, the use-case falls
+ * back to this field instead of throwing.
  */
 export interface ImportRecordRow {
   id: string;
   rowNumber: number | null;
   rawPayload: unknown;
-  createdAt?: string;
+  createdAt: string;
 }
 
 /**
