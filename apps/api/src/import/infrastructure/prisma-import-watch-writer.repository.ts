@@ -1,0 +1,42 @@
+import { Injectable } from '@nestjs/common';
+import type { TrackStatus } from '@bingelog/shared';
+
+import type { PrismaService } from '../../common/prisma/prisma.service.js';
+import type { ImportWatchWriterPort } from '../application/ports/import-watch-writer.port.js';
+
+/**
+ * Prisma-backed `ImportWatchWriterPort`. `markManyWatched` is a dumb,
+ * idempotent batch insert (`skipDuplicates: true` — ON CONFLICT DO NOTHING,
+ * first row for a given (userId, episodeId) wins, never overwrites); it
+ * deliberately never compares `watchedAt` values. `upsertTrackedShow` is a
+ * real last-write-wins upsert, since `TrackedItem.status` represents the
+ * user's CURRENT follow status, not a historical log. See
+ * `apps/api/test/import-watch-writer.integration-spec.ts` for the full
+ * rationale.
+ */
+@Injectable()
+export class PrismaImportWatchWriterRepository implements ImportWatchWriterPort {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async markManyWatched(userId: string, watches: Array<{ episodeId: string; watchedAt: Date }>): Promise<void> {
+    if (watches.length === 0) {
+      return;
+    }
+    await this.prisma.episodeWatch.createMany({
+      data: watches.map((watch) => ({
+        userId,
+        episodeId: watch.episodeId,
+        watchedAt: watch.watchedAt,
+      })),
+      skipDuplicates: true,
+    });
+  }
+
+  async upsertTrackedShow(userId: string, showId: string, status: TrackStatus): Promise<void> {
+    await this.prisma.trackedItem.upsert({
+      where: { userId_showId: { userId, showId } },
+      create: { userId, showId, status },
+      update: { status },
+    });
+  }
+}

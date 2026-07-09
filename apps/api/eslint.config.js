@@ -29,4 +29,16 @@ export default [
       '@typescript-eslint/unbound-method': 'off',
     },
   },
+  {
+    // Same false positive, different shape: this spec passes a
+    // `jest.Mocked<CatalogTargetLocatorPort>` method (e.g.
+    // `catalogTargetLocator.findEpisodeByShowTmdbSeasonEpisode`) as a plain
+    // VALUE to `expect(...).toHaveBeenCalledWith`/`toHaveBeenCalled` — a
+    // jest mock function has no `this` semantics, but `unbound-method`
+    // cannot tell that apart from a real detached instance-method call.
+    files: ['src/import/infrastructure/catalog-episode-locator.adapter.spec.ts'],
+    rules: {
+      '@typescript-eslint/unbound-method': 'off',
+    },
+  },
 ];

@@ -1,0 +1,420 @@
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import { PrismaClient } from '@prisma/client';
+
+import { IMPORT_WATCH_WRITER } from '../src/import/application/ports/import-watch-writer.port.js';
+import { PrismaImportWatchWriterRepository } from '../src/import/infrastructure/prisma-import-watch-writer.repository.js';
+import type { PrismaService } from '../src/common/prisma/prisma.service.js';
+
+const apiRootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/**
+ * ============================================================================
+ * NOTE FOR THE GREEN-PHASE DEVELOPER — tranche T-c3 (import watch writer)
+ * ============================================================================
+ * Real Postgres, real repository, no mocks — same disposable-container
+ * pattern as `apps/api/test/import-repositories.integration-spec.ts`: one
+ * fresh container per file, `prisma migrate deploy` in `beforeAll`, every
+ * test seeds its own distinct fixture data (no shared truncation between
+ * tests).
+ *
+ * ----------------------------------------------------------------------------
+ * WHY THIS IS A SEPARATE PORT, NOT A REUSE OF `tracking`'s port (R2 decision,
+ * already validated by the user — restated here so the rationale travels with
+ * the code):
+ * ----------------------------------------------------------------------------
+ * `apps/api/src/tracking/infrastructure/prisma-tracking.repository.ts`
+ * already has a `markManyWatched(input: { userId, episodeIds: string[],
+ * watchedAt: Date })` — but it takes exactly ONE `watchedAt` shared by every
+ * episode in the batch (see that file's own doc comment: designed for
+ * "MarkSeasonWatchedUseCase, MarkUpToEpisodeUseCase" — a user marking a
+ * whole season watched RIGHT NOW, one timestamp for all of it). A TV Time
+ * import batch is the opposite shape: potentially thousands of episodes,
+ * each with ITS OWN historical `watchedAt` read from the export file. Forcing
+ * the import pipeline through tracking's port would mean either (a) calling
+ * it once per episode (defeats the whole point of a `createMany` batch —
+ * exactly the N-sequential-upserts inefficiency that port's own doc comment
+ * says it was changed to avoid), or (b) bulk-inserting via raw Prisma
+ * anyway and never actually using the tracking port. So the `import` module
+ * gets its own write port (`ImportWatchWriterPort`) with a per-item
+ * `watchedAt`, and does NOT depend on `tracking`'s module at all — same
+ * module-boundary discipline as `SeriesResolverPort` not depending on
+ * `catalog`'s concrete classes.
+ *
+ * Two files to create:
+ *
+ *   // apps/api/src/import/application/ports/import-watch-writer.port.ts
+ *   import type { TrackStatus } from '@bingelog/shared';
+ *
+ *   export interface ImportWatchWriterPort {
+ *     markManyWatched(userId: string, watches: Array<{ episodeId: string; watchedAt: Date }>): Promise<void>;
+ *     upsertTrackedShow(userId: string, showId: string, status: TrackStatus): Promise<void>;
+ *   }
+ *   export const IMPORT_WATCH_WRITER = Symbol('IMPORT_WATCH_WRITER');
+ *
+ *   // apps/api/src/import/infrastructure/prisma-import-watch-writer.repository.ts
+ *   export class PrismaImportWatchWriterRepository implements ImportWatchWriterPort {
+ *     constructor(prisma: PrismaService);
+ *
+ *     async markManyWatched(userId, watches): Promise<void> {
+ *       if (watches.length === 0) return;
+ *       await this.prisma.episodeWatch.createMany({
+ *         data: watches.map((w) => ({ userId, episodeId: w.episodeId, watchedAt: w.watchedAt })),
+ *         skipDuplicates: true,
+ *       });
+ *     }
+ *
+ *     async upsertTrackedShow(userId, showId, status): Promise<void> {
+ *       await this.prisma.trackedItem.upsert({
+ *         where: { userId_showId: { userId, showId } },
+ *         create: { userId, showId, status },
+ *         update: { status },
+ *       });
+ *     }
+ *   }
+ *
+ * UNIQUE constraints these behaviors rely on (verified directly against
+ * `apps/api/prisma/schema.prisma` — not assumed from memory):
+ *   - `EpisodeWatch`: `@@unique([userId, episodeId])` (schema.prisma line
+ *     ~220) — this is what makes `skipDuplicates: true` on `createMany`
+ *     actually dedupe per (user, episode), and what backs Postgres's
+ *     `ON CONFLICT DO NOTHING` Prisma compiles `skipDuplicates` down to.
+ *     ALREADY EXISTS. No migration needed.
+ *   - `TrackedItem`: `@@unique([userId, showId])` (schema.prisma line ~204)
+ *     — backs the `upsert`'s `where: { userId_showId: ... }` compound-key
+ *     lookup (same key name already used by
+ *     `PrismaTrackingRepository.findTrackedItemByUserAndShow`). ALREADY
+ *     EXISTS. No migration needed.
+ *   No missing UNIQUE constraint was found for this tranche's scope.
+ *
+ * ----------------------------------------------------------------------------
+ * RESPONSIBILITY SPLIT — "keep the oldest watchedAt" is NOT this writer's job
+ * ----------------------------------------------------------------------------
+ * The product intent ("if the same episode appears more than once across the
+ * import with different watchedAt values, keep the OLDEST one") is
+ * deliberately NOT implemented here. `markManyWatched` is a dumb, idempotent
+ * batch insert: `skipDuplicates: true` means whichever row wins the race to
+ * be inserted first for a given (userId, episodeId) — the FIRST one, since
+ * `ON CONFLICT DO NOTHING` never overwrites — sticks, and every later
+ * attempt for that same pair is silently skipped (already idempotent, not a
+ * bug). What that means concretely:
+ *   - On a FIRST call, if the `watches` array itself already contains two
+ *     entries for the same `episodeId` with different `watchedAt`, Postgres
+ *     evaluates the multi-row INSERT in order and the FIRST occurrence in
+ *     that array wins — later ones in the SAME call are skipped too (the
+ *     `ON CONFLICT DO NOTHING` target applies within a single statement, not
+ *     just against pre-existing rows).
+ *   - On a REPLAY (calling `markManyWatched` again later with a `watchedAt`
+ *     for a pair that's already persisted), the existing row is left
+ *     completely untouched — regardless of whether the new `watchedAt` is
+ *     older or newer.
+ *   THEREFORE: actually picking "the oldest watchedAt across duplicate CSV
+ *   rows" is the T-c4 ORCHESTRATOR's responsibility — it must aggregate/dedupe
+ *   the parsed `ImportItem`s (group by episode, keep `Math.min` of
+ *   `watchedAt`) BEFORE ever calling `markManyWatched`, so that by the time
+ *   this writer sees a batch, each `episodeId` appears at most once, already
+ *   holding the value that should win. This spec only pins down the writer's
+ *   half of the contract (idempotent skip-on-conflict); it deliberately does
+ *   NOT assert "the older date is kept" as writer behavior, because the
+ *   writer never compares the two dates at all — it only ever sees one or the
+ *   other, whichever the caller handed it, and keeps whichever hit the table
+ *   first.
+ *
+ * ----------------------------------------------------------------------------
+ * `upsertTrackedShow` semantics — a REAL upsert, deliberately NOT
+ * skip-on-conflict (contrast with `markManyWatched` above)
+ * ----------------------------------------------------------------------------
+ * `TrackedItem.status` represents the user's CURRENT follow status, not a
+ * historical log entry (unlike `EpisodeWatch`, which is an append-only watch
+ * history where the earliest real occurrence must never be silently
+ * overwritten by a later import run). So last-write-wins is the CORRECT
+ * semantics here: calling `upsertTrackedShow` a second time with a different
+ * `status` updates the existing row in place. This mirrors
+ * `PrismaTrackingRepository.updateTrackedItemStatus` (tracking module) doing
+ * a plain field overwrite, and is consistent with there being exactly ONE
+ * `TrackedItem` row per (userId, showId) — enforced by the same
+ * `@@unique([userId, showId])` constraint mark-many-watched's sibling method
+ * relies on for its own `where` clause.
+ * ============================================================================
+ */
+describe('import watch writer (integration)', () => {
+  let container: StartedPostgreSqlContainer;
+  let prisma: PrismaClient;
+  let writer: PrismaImportWatchWriterRepository;
+
+  beforeAll(async () => {
+    container = await new PostgreSqlContainer('postgres:16-alpine')
+      .withDatabase('bingelog_test')
+      .withUsername('bingelog')
+      .withPassword('bingelog')
+      .start();
+
+    const databaseUrl = container.getConnectionUri();
+
+    execFileSync('pnpm', ['exec', 'prisma', 'migrate', 'deploy'], {
+      cwd: apiRootDir,
+      env: { ...process.env, DATABASE_URL: databaseUrl },
+      stdio: 'inherit',
+    });
+
+    prisma = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
+    await prisma.$connect();
+
+    // `PrismaService` is just `PrismaClient` plus Nest lifecycle hooks this
+    // repository-only test never triggers — a plain `PrismaClient` connected
+    // to the test container is structurally compatible (same cast used by
+    // import-repositories.integration-spec.ts).
+    writer = new PrismaImportWatchWriterRepository(prisma as unknown as PrismaService);
+  }, 120_000);
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+    await container.stop();
+  });
+
+  async function createUser(email: string) {
+    return prisma.user.create({
+      data: { email, passwordHash: 'test-hash', displayName: 'Test User' },
+    });
+  }
+
+  /**
+   * Fixture helper: creates a Show + one Season + N Episodes directly via
+   * Prisma (bypassing the writer under test, and bypassing the `catalog`
+   * module entirely) so tests have real UUIDs satisfying `EpisodeWatch`'s
+   * `episodeId` FK (`onDelete: Cascade` to `episodes.id`, schema.prisma).
+   * `tmdbId` is deliberately unique per call (via `tmdbIdSeed`) to avoid
+   * colliding with `Show.tmdbId`'s own `@unique` constraint across tests in
+   * this file.
+   */
+  async function createShowWithEpisodes(tmdbIdSeed: number, episodeCount: number) {
+    const show = await prisma.show.create({
+      data: { tmdbId: tmdbIdSeed, title: `Fixture Show ${tmdbIdSeed}` },
+    });
+    const season = await prisma.season.create({
+      data: { showId: show.id, seasonNumber: 1 },
+    });
+    const episodes = [];
+    for (let episodeNumber = 1; episodeNumber <= episodeCount; episodeNumber += 1) {
+      episodes.push(
+        await prisma.episode.create({
+          data: { seasonId: season.id, episodeNumber },
+        }),
+      );
+    }
+    return { show, season, episodes };
+  }
+
+  describe('markManyWatched — persists each row with its OWN watchedAt', () => {
+    it('persists two episode watches with two DIFFERENT watchedAt values, per-row (not one shared timestamp)', async () => {
+      const user = await createUser('watch-writer-per-row@bingelog.test');
+      const { episodes } = await createShowWithEpisodes(900001, 2);
+      const [episodeA, episodeB] = episodes;
+      if (episodeA === undefined || episodeB === undefined) {
+        throw new Error('fixture invariant: expected exactly 2 episodes');
+      }
+      const watchedAtA = new Date('2018-03-01T10:00:00.000Z');
+      const watchedAtB = new Date('2021-11-20T22:15:00.000Z');
+
+      await writer.markManyWatched(user.id, [
+        { episodeId: episodeA.id, watchedAt: watchedAtA },
+        { episodeId: episodeB.id, watchedAt: watchedAtB },
+      ]);
+
+      const rows = await prisma.episodeWatch.findMany({
+        where: { userId: user.id },
+        orderBy: { episodeId: 'asc' },
+      });
+      expect(rows).toHaveLength(2);
+      const rowA = rows.find((row) => row.episodeId === episodeA.id);
+      const rowB = rows.find((row) => row.episodeId === episodeB.id);
+      expect(rowA?.watchedAt.toISOString()).toBe(watchedAtA.toISOString());
+      expect(rowB?.watchedAt.toISOString()).toBe(watchedAtB.toISOString());
+    });
+
+    it('supports being called with an empty array without error and without persisting anything', async () => {
+      const user = await createUser('watch-writer-empty@bingelog.test');
+
+      await expect(writer.markManyWatched(user.id, [])).resolves.toBeUndefined();
+
+      await expect(prisma.episodeWatch.count({ where: { userId: user.id } })).resolves.toBe(0);
+    });
+  });
+
+  describe('markManyWatched — idempotence (skipDuplicates, the writer never compares dates)', () => {
+    it('replaying the EXACT SAME batch a second time does not error and does not duplicate rows', async () => {
+      const user = await createUser('watch-writer-replay-same@bingelog.test');
+      const { episodes } = await createShowWithEpisodes(900002, 1);
+      const [episode] = episodes;
+      if (episode === undefined) {
+        throw new Error('fixture invariant: expected exactly 1 episode');
+      }
+      const watchedAt = new Date('2019-06-15T08:00:00.000Z');
+      const batch = [{ episodeId: episode.id, watchedAt }];
+
+      await writer.markManyWatched(user.id, batch);
+      await expect(writer.markManyWatched(user.id, batch)).resolves.toBeUndefined();
+
+      await expect(
+        prisma.episodeWatch.count({ where: { userId: user.id, episodeId: episode.id } }),
+      ).resolves.toBe(1);
+    });
+
+    it('replaying with a DIFFERENT (later) watchedAt for an already-persisted (userId, episodeId) leaves the ORIGINAL row untouched — the writer never overwrites on conflict', async () => {
+      const user = await createUser('watch-writer-replay-different-date@bingelog.test');
+      const { episodes } = await createShowWithEpisodes(900003, 1);
+      const [episode] = episodes;
+      if (episode === undefined) {
+        throw new Error('fixture invariant: expected exactly 1 episode');
+      }
+      const originalWatchedAt = new Date('2017-01-01T00:00:00.000Z');
+      const laterWatchedAt = new Date('2023-05-05T00:00:00.000Z');
+
+      await writer.markManyWatched(user.id, [{ episodeId: episode.id, watchedAt: originalWatchedAt }]);
+      await writer.markManyWatched(user.id, [{ episodeId: episode.id, watchedAt: laterWatchedAt }]);
+
+      const row = await prisma.episodeWatch.findUniqueOrThrow({
+        where: { userId_episodeId: { userId: user.id, episodeId: episode.id } },
+      });
+      expect(row.watchedAt.toISOString()).toBe(originalWatchedAt.toISOString());
+      // NOTE: this is NOT "keep the oldest" logic living in the writer — it
+      // is a side effect of skipDuplicates always keeping whichever row hit
+      // the table FIRST, regardless of which date is chronologically
+      // earlier. See this file's header NOTE ("RESPONSIBILITY SPLIT")
+      // — deliberately keeping the oldest watchedAt when the SOURCE DATA
+      // itself has duplicates with different dates is the T-c4
+      // orchestrator's job (dedupe before calling this writer), not this
+      // method's.
+    });
+
+    it('a single batch containing two entries for the SAME episodeId with different watchedAt values persists only ONE row (intra-batch ON CONFLICT DO NOTHING)', async () => {
+      const user = await createUser('watch-writer-intra-batch-dup@bingelog.test');
+      const { episodes } = await createShowWithEpisodes(900004, 1);
+      const [episode] = episodes;
+      if (episode === undefined) {
+        throw new Error('fixture invariant: expected exactly 1 episode');
+      }
+      const firstInArray = new Date('2016-02-02T00:00:00.000Z');
+      const secondInArray = new Date('2020-09-09T00:00:00.000Z');
+
+      await writer.markManyWatched(user.id, [
+        { episodeId: episode.id, watchedAt: firstInArray },
+        { episodeId: episode.id, watchedAt: secondInArray },
+      ]);
+
+      const rows = await prisma.episodeWatch.findMany({ where: { userId: user.id, episodeId: episode.id } });
+      expect(rows).toHaveLength(1);
+    });
+  });
+
+  describe('markManyWatched — isolation (scoped by userId)', () => {
+    it('marking episodes watched for user A never creates or affects any row for user B', async () => {
+      const userA = await createUser('watch-writer-isolation-a@bingelog.test');
+      const userB = await createUser('watch-writer-isolation-b@bingelog.test');
+      const { episodes } = await createShowWithEpisodes(900005, 1);
+      const [episode] = episodes;
+      if (episode === undefined) {
+        throw new Error('fixture invariant: expected exactly 1 episode');
+      }
+
+      await writer.markManyWatched(userA.id, [{ episodeId: episode.id, watchedAt: new Date('2020-01-01T00:00:00.000Z') }]);
+
+      await expect(
+        prisma.episodeWatch.count({ where: { userId: userB.id, episodeId: episode.id } }),
+      ).resolves.toBe(0);
+      await expect(
+        prisma.episodeWatch.count({ where: { userId: userA.id, episodeId: episode.id } }),
+      ).resolves.toBe(1);
+    });
+
+    it('the SAME episode can be independently marked watched by TWO DIFFERENT users, each with their own watchedAt', async () => {
+      const userA = await createUser('watch-writer-isolation-shared-episode-a@bingelog.test');
+      const userB = await createUser('watch-writer-isolation-shared-episode-b@bingelog.test');
+      const { episodes } = await createShowWithEpisodes(900006, 1);
+      const [episode] = episodes;
+      if (episode === undefined) {
+        throw new Error('fixture invariant: expected exactly 1 episode');
+      }
+      const watchedAtA = new Date('2015-04-04T00:00:00.000Z');
+      const watchedAtB = new Date('2022-08-08T00:00:00.000Z');
+
+      await writer.markManyWatched(userA.id, [{ episodeId: episode.id, watchedAt: watchedAtA }]);
+      await writer.markManyWatched(userB.id, [{ episodeId: episode.id, watchedAt: watchedAtB }]);
+
+      const rowA = await prisma.episodeWatch.findUniqueOrThrow({
+        where: { userId_episodeId: { userId: userA.id, episodeId: episode.id } },
+      });
+      const rowB = await prisma.episodeWatch.findUniqueOrThrow({
+        where: { userId_episodeId: { userId: userB.id, episodeId: episode.id } },
+      });
+      expect(rowA.watchedAt.toISOString()).toBe(watchedAtA.toISOString());
+      expect(rowB.watchedAt.toISOString()).toBe(watchedAtB.toISOString());
+    });
+  });
+
+  describe('upsertTrackedShow — idempotent create-or-update, one row per (userId, showId)', () => {
+    it('creates a new TrackedItem with the given status when none exists yet', async () => {
+      const user = await createUser('watch-writer-upsert-create@bingelog.test');
+      const { show } = await createShowWithEpisodes(900007, 0);
+
+      await writer.upsertTrackedShow(user.id, show.id, 'WATCHING');
+
+      const row = await prisma.trackedItem.findUniqueOrThrow({
+        where: { userId_showId: { userId: user.id, showId: show.id } },
+      });
+      expect(row.status).toBe('WATCHING');
+      expect(row.movieId).toBeNull();
+    });
+
+    it('re-upserting with the SAME status is idempotent — still exactly one row', async () => {
+      const user = await createUser('watch-writer-upsert-idempotent@bingelog.test');
+      const { show } = await createShowWithEpisodes(900008, 0);
+
+      await writer.upsertTrackedShow(user.id, show.id, 'PLANNED');
+      await writer.upsertTrackedShow(user.id, show.id, 'PLANNED');
+
+      const rows = await prisma.trackedItem.findMany({ where: { userId: user.id, showId: show.id } });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.status).toBe('PLANNED');
+    });
+
+    it('re-upserting with a DIFFERENT status updates the existing row in place (last-write-wins — current status, not a history log)', async () => {
+      const user = await createUser('watch-writer-upsert-status-change@bingelog.test');
+      const { show } = await createShowWithEpisodes(900009, 0);
+
+      await writer.upsertTrackedShow(user.id, show.id, 'WATCHING');
+      await writer.upsertTrackedShow(user.id, show.id, 'PAUSED');
+
+      const rows = await prisma.trackedItem.findMany({ where: { userId: user.id, showId: show.id } });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.status).toBe('PAUSED');
+    });
+
+    it('is scoped by userId — two different users tracking the SAME show each get their own TrackedItem row', async () => {
+      const userA = await createUser('watch-writer-upsert-isolation-a@bingelog.test');
+      const userB = await createUser('watch-writer-upsert-isolation-b@bingelog.test');
+      const { show } = await createShowWithEpisodes(900010, 0);
+
+      await writer.upsertTrackedShow(userA.id, show.id, 'WATCHING');
+      await writer.upsertTrackedShow(userB.id, show.id, 'PAUSED');
+
+      const rowA = await prisma.trackedItem.findUniqueOrThrow({
+        where: { userId_showId: { userId: userA.id, showId: show.id } },
+      });
+      const rowB = await prisma.trackedItem.findUniqueOrThrow({
+        where: { userId_showId: { userId: userB.id, showId: show.id } },
+      });
+      expect(rowA.status).toBe('WATCHING');
+      expect(rowB.status).toBe('PAUSED');
+    });
+  });
+
+  describe('DI token', () => {
+    it('IMPORT_WATCH_WRITER is a defined symbol', () => {
+      expect(typeof IMPORT_WATCH_WRITER).toBe('symbol');
+    });
+  });
+});

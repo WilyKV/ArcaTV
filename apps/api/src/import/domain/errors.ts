@@ -45,3 +45,19 @@ export class ImportArchiveUnreadableError extends Error {
     this.name = 'ImportArchiveUnreadableError';
   }
 }
+
+/**
+ * Raised by `mapTvTimeStatusToTrackStatus` when a TV Time follow-status
+ * string is not one of the three known values ('following' | 'archived' |
+ * 'for-later') — see domain/tvtime-status-to-track-status.ts. No
+ * caller-supplied input, same anti-enumeration shape as
+ * `ImportJobNotFoundError`.
+ */
+export class UnknownTvTimeFollowStatusError extends Error {
+  readonly code = 'UNKNOWN_TVTIME_FOLLOW_STATUS';
+
+  constructor() {
+    super('Unrecognized TV Time follow status.');
+    this.name = 'UnknownTvTimeFollowStatusError';
+  }
+}
