@@ -25,7 +25,7 @@ export interface ProcessImportJobDeps {
   recordRepository: Pick<ImportRecordRepositoryPort, 'findByJobAndStatus' | 'updateStatus'>;
   seriesResolverFactory: () => SeriesResolverPort;
   episodeLocator: EpisodeLocatorPort;
-  watchWriter: ImportWatchWriterPort;
+  watchWriter: Pick<ImportWatchWriterPort, 'markManyWatched' | 'upsertTrackedShow'>;
   clock: ClockPort;
 }
 

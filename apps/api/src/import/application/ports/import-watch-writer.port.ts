@@ -14,6 +14,7 @@ import type { TrackStatus } from '@bingelog/shared';
 export interface ImportWatchWriterPort {
   markManyWatched(userId: string, watches: Array<{ episodeId: string; watchedAt: Date }>): Promise<void>;
   upsertTrackedShow(userId: string, showId: string, status: TrackStatus): Promise<void>;
+  upsertTrackedMovie(userId: string, movieId: string, status: TrackStatus): Promise<void>;
 }
 
 /**

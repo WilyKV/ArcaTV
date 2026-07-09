@@ -139,6 +139,56 @@ const apiRootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
  * `@@unique([userId, showId])` constraint mark-many-watched's sibling method
  * relies on for its own `where` clause.
  * ============================================================================
+ *
+ * ============================================================================
+ * ADDENDUM — tranche T-d3 (import writers: tracked movie + favorite série)
+ * ============================================================================
+ * This tranche EXTENDS `ImportWatchWriterPort` with a THIRD method,
+ * `upsertTrackedMovie`, tested below in its own `describe` block
+ * (`upsertTrackedMovie — idempotent create-or-update, one row per (userId,
+ * movieId)`). `markManyWatched` and `upsertTrackedShow` are UNCHANGED — the
+ * new tests are purely additive.
+ *
+ * Extend `ImportWatchWriterPort`
+ * (apps/api/src/import/application/ports/import-watch-writer.port.ts) to:
+ *
+ *   export interface ImportWatchWriterPort {
+ *     markManyWatched(userId: string, watches: Array<{ episodeId: string; watchedAt: Date }>): Promise<void>;
+ *     upsertTrackedShow(userId: string, showId: string, status: TrackStatus): Promise<void>;
+ *     upsertTrackedMovie(userId: string, movieId: string, status: TrackStatus): Promise<void>;
+ *   }
+ *
+ * And `PrismaImportWatchWriterRepository`
+ * (apps/api/src/import/infrastructure/prisma-import-watch-writer.repository.ts):
+ *
+ *   async upsertTrackedMovie(userId: string, movieId: string, status: TrackStatus): Promise<void> {
+ *     await this.prisma.trackedItem.upsert({
+ *       where: { userId_movieId: { userId, movieId } },
+ *       create: { userId, movieId, status },
+ *       update: { status },
+ *     });
+ *   }
+ *
+ * Exact same shape and exact same rationale as `upsertTrackedShow` above —
+ * `TrackedItem.status` is the user's CURRENT follow status (not a history
+ * log) whether the tracked item is a show or a movie, so a real
+ * last-write-wins `upsert` (NOT `skipDuplicates`) is correct here too.
+ *
+ * UNIQUE constraint relied on (verified directly against
+ * `apps/api/prisma/schema.prisma`, `TrackedItem` model): `@@unique([userId,
+ * movieId])` — Prisma compiles this compound-key name to `userId_movieId`
+ * (same naming convention as `userId_showId` used by `upsertTrackedShow`).
+ * ALREADY EXISTS on the model (alongside `@@unique([userId, showId])`) — NO
+ * MIGRATION NEEDED for this tranche.
+ *
+ * Schema note (do not "fix" this, it is intentional): `TrackedItem.showId`
+ * and `TrackedItem.movieId` are both nullable, and the model's own doc
+ * comment states they are mutually exclusive — "exactly one set" — enforced
+ * by a hand-written CHECK constraint (not expressible in Prisma's schema
+ * language yet). The tests below therefore only ever set `movieId` (never
+ * both `showId` and `movieId`), producing a movie-only `TrackedItem`, mirroring
+ * how `upsertTrackedShow`'s own tests only ever set `showId`.
+ * ============================================================================
  */
 describe('import watch writer (integration)', () => {
   let container: StartedPostgreSqlContainer;
@@ -206,6 +256,21 @@ describe('import watch writer (integration)', () => {
       );
     }
     return { show, season, episodes };
+  }
+
+  /**
+   * Fixture helper for the T-d3 `upsertTrackedMovie` tests: creates a Movie
+   * directly via Prisma (bypassing the writer under test, and bypassing the
+   * `catalog` module entirely) so tests have a real UUID satisfying
+   * `TrackedItem.movieId`'s FK (`onDelete: Cascade` to `movies.id`,
+   * schema.prisma). `tmdbId` is deliberately unique per call (via
+   * `tmdbIdSeed`) to avoid colliding with `Movie.tmdbId`'s own `@unique`
+   * constraint across tests in this file.
+   */
+  async function createMovie(tmdbIdSeed: number) {
+    return prisma.movie.create({
+      data: { tmdbId: tmdbIdSeed, title: `Fixture Movie ${tmdbIdSeed}` },
+    });
   }
 
   describe('markManyWatched — persists each row with its OWN watchedAt', () => {
@@ -409,6 +474,82 @@ describe('import watch writer (integration)', () => {
       });
       expect(rowA.status).toBe('WATCHING');
       expect(rowB.status).toBe('PAUSED');
+    });
+  });
+
+  // T-d3 (RED): `upsertTrackedMovie` does not exist on `ImportWatchWriterPort`
+  // / `PrismaImportWatchWriterRepository` yet — see the "ADDENDUM — tranche
+  // T-d3" NOTE at the top of this file. Until the Green-phase developer adds
+  // it, this whole file fails to type-check (ts-jest surfaces that as every
+  // test in the file failing), which is the expected Red state.
+  describe('upsertTrackedMovie — idempotent create-or-update, one row per (userId, movieId)', () => {
+    it('creates a new TrackedItem with the given status when none exists yet', async () => {
+      const user = await createUser('watch-writer-upsert-movie-create@bingelog.test');
+      const movie = await createMovie(910001);
+
+      await writer.upsertTrackedMovie(user.id, movie.id, 'COMPLETED');
+
+      const row = await prisma.trackedItem.findUniqueOrThrow({
+        where: { userId_movieId: { userId: user.id, movieId: movie.id } },
+      });
+      expect(row.status).toBe('COMPLETED');
+      // show XOR movie (TrackedItem doc comment / hand-written CHECK
+      // constraint, schema.prisma): a movie-only tracked item must leave
+      // `showId` null.
+      expect(row.showId).toBeNull();
+    });
+
+    it('re-upserting with the SAME status is idempotent — still exactly one row', async () => {
+      const user = await createUser('watch-writer-upsert-movie-idempotent@bingelog.test');
+      const movie = await createMovie(910002);
+
+      await writer.upsertTrackedMovie(user.id, movie.id, 'PLANNED');
+      await writer.upsertTrackedMovie(user.id, movie.id, 'PLANNED');
+
+      const rows = await prisma.trackedItem.findMany({ where: { userId: user.id, movieId: movie.id } });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.status).toBe('PLANNED');
+    });
+
+    it('re-upserting with a DIFFERENT status updates the existing row in place (last-write-wins — current status, not a history log)', async () => {
+      const user = await createUser('watch-writer-upsert-movie-status-change@bingelog.test');
+      const movie = await createMovie(910003);
+
+      await writer.upsertTrackedMovie(user.id, movie.id, 'WATCHING');
+      await writer.upsertTrackedMovie(user.id, movie.id, 'COMPLETED');
+
+      const rows = await prisma.trackedItem.findMany({ where: { userId: user.id, movieId: movie.id } });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.status).toBe('COMPLETED');
+    });
+
+    it('is scoped by userId — two different users tracking the SAME movie each get their own TrackedItem row', async () => {
+      const userA = await createUser('watch-writer-upsert-movie-isolation-a@bingelog.test');
+      const userB = await createUser('watch-writer-upsert-movie-isolation-b@bingelog.test');
+      const movie = await createMovie(910004);
+
+      await writer.upsertTrackedMovie(userA.id, movie.id, 'WATCHING');
+      await writer.upsertTrackedMovie(userB.id, movie.id, 'DROPPED');
+
+      const rowA = await prisma.trackedItem.findUniqueOrThrow({
+        where: { userId_movieId: { userId: userA.id, movieId: movie.id } },
+      });
+      const rowB = await prisma.trackedItem.findUniqueOrThrow({
+        where: { userId_movieId: { userId: userB.id, movieId: movie.id } },
+      });
+      expect(rowA.status).toBe('WATCHING');
+      expect(rowB.status).toBe('DROPPED');
+
+      // Isolation must hold in both directions: user A tracking the movie
+      // must not have created (or leaked into) a row for user B, and vice
+      // versa — already implied by the two `findUniqueOrThrow` calls above
+      // succeeding independently, made explicit here for readability.
+      await expect(
+        prisma.trackedItem.count({ where: { userId: userA.id, movieId: movie.id } }),
+      ).resolves.toBe(1);
+      await expect(
+        prisma.trackedItem.count({ where: { userId: userB.id, movieId: movie.id } }),
+      ).resolves.toBe(1);
     });
   });
 

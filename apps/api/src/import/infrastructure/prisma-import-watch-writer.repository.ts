@@ -39,4 +39,12 @@ export class PrismaImportWatchWriterRepository implements ImportWatchWriterPort 
       update: { status },
     });
   }
+
+  async upsertTrackedMovie(userId: string, movieId: string, status: TrackStatus): Promise<void> {
+    await this.prisma.trackedItem.upsert({
+      where: { userId_movieId: { userId, movieId } },
+      create: { userId, movieId, status },
+      update: { status },
+    });
+  }
 }
