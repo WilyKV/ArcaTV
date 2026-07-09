@@ -35,6 +35,15 @@ enum ImportStatus {
   @@map("import_status")
 }
 
+enum ImportRecordStatus {
+  PENDING
+  RESOLVED
+  UNRESOLVED
+  IGNORED
+
+  @@map("import_record_status")
+}
+
 model User {
   id           String    @id @default(uuid(7)) @db.Uuid
   email        String    @unique
@@ -326,16 +335,17 @@ model ImportJob {
 /// One source row from an import, kept for audit/manual resolution. `rawPayload`
 /// is intentionally opaque (Json) until M1 fixes the real column mapping.
 model ImportRecord {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  importJobId    String   @map("import_job_id") @db.Uuid
-  rowNumber      Int?     @map("row_number")
-  rawPayload     Json     @map("raw_payload")
-  resolved       Boolean  @default(false)
-  resolutionNote String?  @map("resolution_note")
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id             String             @id @default(uuid(7)) @db.Uuid
+  importJobId    String             @map("import_job_id") @db.Uuid
+  rowNumber      Int?               @map("row_number")
+  rawPayload     Json               @map("raw_payload")
+  status         ImportRecordStatus @default(PENDING)
+  resolutionNote String?            @map("resolution_note")
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
 
   importJob ImportJob @relation(fields: [importJobId], references: [id], onDelete: Cascade)
 
   @@index([importJobId])
+  @@index([importJobId, status])
   @@map("import_records")
 }

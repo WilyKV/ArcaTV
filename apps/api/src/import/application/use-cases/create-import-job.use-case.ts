@@ -7,8 +7,8 @@ import type { ImportRecordRepositoryPort } from '../ports/import-record-reposito
 export interface CreateImportJobDeps {
   fileHasher: FileHasherPort;
   archiveReader: ArchiveReaderPort;
-  jobRepository: ImportJobRepositoryPort;
-  recordRepository: ImportRecordRepositoryPort;
+  jobRepository: Pick<ImportJobRepositoryPort, 'findByChecksum' | 'create'>;
+  recordRepository: Pick<ImportRecordRepositoryPort, 'createManyRaw'>;
 }
 
 export interface CreateImportJobInput {

@@ -34,11 +34,20 @@ export interface CreateImportJobInput {
  * `ImportRecordRepositoryPort` — one class for the whole `import` module,
  * mirroring `PrismaTrackingRepository`/`PrismaFavoritesRepository`.
  */
+export interface FinalizeImportJobInput {
+  status: 'COMPLETED' | 'COMPLETED_WITH_ERRORS';
+  processedRecords: number;
+  unresolvedRecords: number;
+  completedAt: string;
+}
+
 export interface ImportJobRepositoryPort {
   findByChecksum(userId: string, checksum: string): Promise<ImportJobRecord | null>;
   create(input: CreateImportJobInput): Promise<ImportJobRecord>;
   findById(jobId: string, userId: string): Promise<ImportJobRecord | null>;
   findAllByUser(userId: string): Promise<ImportJobRecord[]>;
+  markProcessing(jobId: string, startedAt: string): Promise<void>;
+  finalize(jobId: string, input: FinalizeImportJobInput): Promise<void>;
 }
 
 /** DI token for `ImportJobRepositoryPort` (an interface, erased at runtime). */

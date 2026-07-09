@@ -1,7 +1,7 @@
 import type { ImportJobRecord, ImportJobRepositoryPort } from '../ports/import-job-repository.port.js';
 
 export interface ListImportJobsDeps {
-  jobRepository: ImportJobRepositoryPort;
+  jobRepository: Pick<ImportJobRepositoryPort, 'findAllByUser'>;
 }
 
 /**

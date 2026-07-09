@@ -2,7 +2,7 @@ import { ImportJobNotFoundError } from '../../domain/errors.js';
 import type { ImportJobRecord, ImportJobRepositoryPort } from '../ports/import-job-repository.port.js';
 
 export interface GetImportJobDeps {
-  jobRepository: ImportJobRepositoryPort;
+  jobRepository: Pick<ImportJobRepositoryPort, 'findById'>;
 }
 
 /**

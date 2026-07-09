@@ -4,10 +4,15 @@ import type { ImportJob, Prisma } from '@prisma/client';
 import type { PrismaService } from '../../common/prisma/prisma.service.js';
 import type {
   CreateImportJobInput,
+  FinalizeImportJobInput,
   ImportJobRecord,
   ImportJobRepositoryPort,
 } from '../application/ports/import-job-repository.port.js';
-import type { ImportRecordRepositoryPort } from '../application/ports/import-record-repository.port.js';
+import type {
+  ImportRecordRepositoryPort,
+  ImportRecordRow,
+  ImportRecordStatus,
+} from '../application/ports/import-record-repository.port.js';
 
 function toImportJobRecord(row: ImportJob): ImportJobRecord {
   return {
@@ -87,6 +92,43 @@ export class PrismaImportRepository implements ImportJobRepositoryPort, ImportRe
         rowNumber: record.rowNumber,
         rawPayload: record.rawPayload as Prisma.InputJsonValue,
       })),
+    });
+  }
+
+  async findByJobAndStatus(jobId: string, status: ImportRecordStatus): Promise<ImportRecordRow[]> {
+    const rows = await this.prisma.importRecord.findMany({
+      where: { importJobId: jobId, status },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      rowNumber: row.rowNumber,
+      rawPayload: row.rawPayload,
+    }));
+  }
+
+  async updateStatus(recordId: string, status: ImportRecordStatus, resolutionNote: string | null): Promise<void> {
+    await this.prisma.importRecord.update({
+      where: { id: recordId },
+      data: { status, resolutionNote },
+    });
+  }
+
+  async markProcessing(jobId: string, startedAt: string): Promise<void> {
+    await this.prisma.importJob.update({
+      where: { id: jobId },
+      data: { status: 'PROCESSING', startedAt: new Date(startedAt) },
+    });
+  }
+
+  async finalize(jobId: string, input: FinalizeImportJobInput): Promise<void> {
+    await this.prisma.importJob.update({
+      where: { id: jobId },
+      data: {
+        status: input.status,
+        processedRecords: input.processedRecords,
+        unresolvedRecords: input.unresolvedRecords,
+        completedAt: new Date(input.completedAt),
+      },
     });
   }
 }

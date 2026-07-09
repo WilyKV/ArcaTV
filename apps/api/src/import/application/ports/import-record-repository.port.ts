@@ -1,3 +1,16 @@
+/** Mirrors the `ImportRecordStatus` enum (schema.prisma). */
+export type ImportRecordStatus = 'PENDING' | 'RESOLVED' | 'UNRESOLVED' | 'IGNORED';
+
+/**
+ * Internal (repository-return) shape of an `ImportRecord` row, scoped to the
+ * fields `findByJobAndStatus` callers need to drive resolution.
+ */
+export interface ImportRecordRow {
+  id: string;
+  rowNumber: number | null;
+  rawPayload: unknown;
+}
+
 /**
  * Write-side port for persisting raw, unparsed `ImportRecord` rows linked to
  * an `ImportJob` — kept for audit/manual resolution (see schema.prisma's
@@ -7,6 +20,13 @@
  */
 export interface ImportRecordRepositoryPort {
   createManyRaw(jobId: string, records: Array<{ rowNumber: number; rawPayload: unknown }>): Promise<void>;
+  /**
+   * Scoped ONLY by `jobId`, not `userId` — by the time this is called, the
+   * job has already been resolved for the current user via
+   * `ImportJobRepositoryPort.findById(jobId, userId)` one layer up.
+   */
+  findByJobAndStatus(jobId: string, status: ImportRecordStatus): Promise<ImportRecordRow[]>;
+  updateStatus(recordId: string, status: ImportRecordStatus, resolutionNote: string | null): Promise<void>;
 }
 
 /** DI token for `ImportRecordRepositoryPort` (an interface, erased at runtime). */

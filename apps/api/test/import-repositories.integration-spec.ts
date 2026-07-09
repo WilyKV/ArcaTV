@@ -7,6 +7,12 @@ import { PrismaClient } from '@prisma/client';
 
 import { PrismaImportRepository } from '../src/import/infrastructure/prisma-import.repository.js';
 import type { PrismaService } from '../src/common/prisma/prisma.service.js';
+// T-c1 (RED): this type does not exist in import-record-repository.port.ts yet
+// — see the NOTE block below. Importing it here is intentional: until the
+// Green-phase developer adds it, this whole spec file fails to type-check
+// (ts-jest surfaces that as every test in the file failing), which is the
+// expected Red state for a not-yet-written contract.
+import type { ImportRecordStatus } from '../src/import/application/ports/import-record-repository.port.js';
 
 const apiRootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -61,6 +67,121 @@ const apiRootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
  * fields that matter for idempotence/isolation (id, userId, status,
  * fileChecksum), not on their exact Date-vs-string representation, so it
  * stays agnostic to that choice.
+ *
+ * ----------------------------------------------------------------------------
+ * T-c1 ADDENDUM — "Fondation statut record + extensions repository"
+ * ----------------------------------------------------------------------------
+ * This tranche replaces `ImportRecord.resolved: Boolean` with a 4-state enum
+ * `status`, and adds the two job-lifecycle transition methods the resumable
+ * pipeline (later tranches) will drive off of. The record's `status` IS the
+ * crash-recovery cursor: after a crash mid-import, resumption re-processes
+ * exactly the records still in `PENDING` (via `findByJobAndStatus(jobId,
+ * 'PENDING')`) — it never re-derives "what's left to do" any other way.
+ *
+ * 1) PRISMA MIGRATION (new folder under apps/api/prisma/migrations/, name
+ *    pattern `YYYYMMDDHHMMSS_add_import_record_status`, after the existing
+ *    `20260707000000_add_ratings_score_range_check`). Prisma's own migrate-dev
+ *    diffing cannot express "convert data then drop a column" in one pass, so
+ *    this migration.sql must be hand-written (or generated with
+ *    `--create-only` then edited) in this exact order:
+ *
+ *      -- 1. new enum type (mirrors ImportStatus's own @@map convention)
+ *      CREATE TYPE "import_record_status" AS ENUM ('PENDING', 'RESOLVED', 'UNRESOLVED', 'IGNORED');
+ *
+ *      -- 2. add the column, defaulting every row (existing AND future,
+ *      --    until the default is later relied upon by createManyRaw) to
+ *      --    PENDING
+ *      ALTER TABLE "import_records" ADD COLUMN "status" "import_record_status" NOT NULL DEFAULT 'PENDING';
+ *
+ *      -- 3. data migration: existing resolved=true rows become RESOLVED,
+ *      --    resolved=false rows stay PENDING (already the column default,
+ *      --    but the UPDATE is still needed for the true rows) — this MUST
+ *      --    run before the column backing `resolved` is dropped
+ *      UPDATE "import_records" SET "status" = 'RESOLVED' WHERE "resolved" = true;
+ *
+ *      -- 4. drop the old boolean now that every row has been converted
+ *      ALTER TABLE "import_records" DROP COLUMN "resolved";
+ *
+ *      -- 5. composite index backing findByJobAndStatus's WHERE clause
+ *      CREATE INDEX "import_records_import_job_id_status_idx" ON "import_records"("import_job_id", "status");
+ *
+ *    (Prisma's default index-naming convention: `<table>_<col1>_<col2>_idx`.)
+ *
+ * 2) schema.prisma changes:
+ *
+ *      enum ImportRecordStatus {
+ *        PENDING
+ *        RESOLVED
+ *        UNRESOLVED
+ *        IGNORED
+ *
+ *        @@map("import_record_status")
+ *      }
+ *
+ *      model ImportRecord {
+ *        id             String             @id @default(uuid(7)) @db.Uuid
+ *        importJobId    String             @map("import_job_id") @db.Uuid
+ *        rowNumber      Int?               @map("row_number")
+ *        rawPayload     Json               @map("raw_payload")
+ *        status         ImportRecordStatus @default(PENDING)
+ *        resolutionNote String?            @map("resolution_note")
+ *        createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+ *
+ *        importJob ImportJob @relation(fields: [importJobId], references: [id], onDelete: Cascade)
+ *
+ *        @@index([importJobId])
+ *        @@index([importJobId, status])
+ *        @@map("import_records")
+ *      }
+ *
+ *    (`resolved` is REMOVED entirely — replaced by `status`. Keep the
+ *    existing single-column `@@index([importJobId])` alongside the new
+ *    composite one: other, not-yet-written queries may still want to scan a
+ *    whole job's records regardless of status.)
+ *
+ * 3) Port changes (application/ports — NOT edited by this Red-phase spec,
+ *    left for Green):
+ *
+ *      // import-record-repository.port.ts
+ *      export type ImportRecordStatus = 'PENDING' | 'RESOLVED' | 'UNRESOLVED' | 'IGNORED';
+ *      export interface ImportRecordRow {
+ *        id: string;
+ *        rowNumber: number | null;
+ *        rawPayload: unknown;
+ *      }
+ *      export interface ImportRecordRepositoryPort {
+ *        createManyRaw(jobId: string, records: Array<{ rowNumber: number; rawPayload: unknown }>): Promise<void>;
+ *        findByJobAndStatus(jobId: string, status: ImportRecordStatus): Promise<ImportRecordRow[]>;
+ *        updateStatus(recordId: string, status: ImportRecordStatus, resolutionNote: string | null): Promise<void>;
+ *      }
+ *
+ *      // import-job-repository.port.ts — ImportJobRepositoryPort gains:
+ *      markProcessing(jobId: string, startedAt: string): Promise<void>;
+ *      finalize(jobId: string, input: {
+ *        status: 'COMPLETED' | 'COMPLETED_WITH_ERRORS';
+ *        processedRecords: number;
+ *        unresolvedRecords: number;
+ *        completedAt: string;
+ *      }): Promise<void>;
+ *
+ * 4) `createManyRaw` behavior change: rows it inserts must now come out
+ *    `status: 'PENDING'` (via the schema default — no need to pass `status`
+ *    explicitly in the `createMany` call, though doing so is also fine) —
+ *    see the renamed test below (was "defaults ... to resolved: false").
+ *
+ * 5) `findByJobAndStatus` isolation: scoped ONLY by `jobId`, not `userId` —
+ *    by the time this method is called, the job has already been resolved
+ *    for the current user via `ImportJobRepositoryPort.findById(jobId,
+ *    userId)` one layer up (same pattern as `createManyRaw`, which also only
+ *    takes a `jobId`). Do NOT add a `userId` parameter to this method.
+ *
+ * 6) Existing-usage check performed for this tranche: `resolved` (the
+ *    boolean column) was referenced in exactly ONE place across
+ *    `apps/api/src` and `apps/api/test` — the test renamed below. No
+ *    use-case, controller, DTO or other spec (including
+ *    `create-import-job.use-case.ts` / `.spec.ts`) reads or writes
+ *    `ImportRecord.resolved` — none of that production code needs changing
+ *    for this tranche.
  * ============================================================================
  */
 describe('import repositories (integration)', () => {
@@ -100,6 +221,34 @@ describe('import repositories (integration)', () => {
   async function createUser(email: string) {
     return prisma.user.create({
       data: { email, passwordHash: 'test-hash', displayName: 'Test User' },
+    });
+  }
+
+  /**
+   * T-c1: direct-Prisma fixture helper (bypasses the repository) so tests can
+   * seed an `ImportRecord` in any status — `createManyRaw` only ever
+   * produces `PENDING` rows, so `RESOLVED`/`UNRESOLVED`/`IGNORED` fixtures
+   * for `findByJobAndStatus`/`updateStatus` tests must be created this way.
+   * Only compiles once the Green-phase developer has added the `status`
+   * column to `ImportRecord` (schema.prisma) and removed `resolved` — see
+   * the T-c1 ADDENDUM at the top of this file.
+   */
+  async function createRecordWithStatus(
+    jobId: string,
+    status: ImportRecordStatus,
+    overrides: { rowNumber?: number; rawPayload?: unknown; resolutionNote?: string | null } = {},
+  ) {
+    return prisma.importRecord.create({
+      data: {
+        importJobId: jobId,
+        rowNumber: overrides.rowNumber ?? 1,
+        rawPayload: overrides.rawPayload ?? {
+          fileTag: 'tracking-v2',
+          columns: {},
+        },
+        status,
+        resolutionNote: overrides.resolutionNote ?? null,
+      },
     });
   }
 
@@ -290,8 +439,16 @@ describe('import repositories (integration)', () => {
       expect(secondRecord.rawPayload).toEqual(rawPayloadRow2);
     });
 
-    it('defaults every inserted ImportRecord to resolved: false', async () => {
-      const user = await createUser('import-records-resolved@bingelog.test');
+    it('defaults every inserted ImportRecord to status: PENDING (T-c1 — replaces the old resolved:false default)', async () => {
+      // NOTE FOR THE GREEN-PHASE DEVELOPER: this test used to assert
+      // `record.resolved === false`. Now that `resolved` is dropped in favor
+      // of the `status` enum (see the T-c1 ADDENDUM in this file's top
+      // doc-comment), the equivalent assertion is `record.status ===
+      // 'PENDING'` — PENDING is both the schema column default AND the
+      // status createManyRaw's freshly-inserted rows must carry, since
+      // PENDING is what marks a record as "not yet processed" for the
+      // crash-recovery cursor (`findByJobAndStatus`).
+      const user = await createUser('import-records-status-pending@bingelog.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PENDING',
@@ -307,7 +464,7 @@ describe('import repositories (integration)', () => {
       if (record === undefined) {
         throw new Error('fixture invariant: expected exactly one ImportRecord to have been created');
       }
-      expect(record.resolved).toBe(false);
+      expect(record.status).toBe('PENDING');
     });
 
     it('supports being called with an empty array (an archive with zero relevant rows) without error', async () => {
@@ -376,6 +533,274 @@ describe('import repositories (integration)', () => {
           totalRecords: 1,
         }),
       ).resolves.toMatchObject({ userId: userB.id, fileChecksum: 'checksum-shared-across-users' });
+    });
+  });
+
+  // ==========================================================================
+  // T-c1 — "Fondation statut record + extensions repository"
+  // ==========================================================================
+
+  describe('findByJobAndStatus — returns only the records of ONE job matching ONE status', () => {
+    it('returns only the PENDING record when sibling records of the same job are RESOLVED/UNRESOLVED/IGNORED', async () => {
+      const user = await createUser('import-status-mixed@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PROCESSING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'export.zip',
+        fileChecksum: 'checksum-status-mixed',
+        totalRecords: 4,
+      });
+      const pending = await createRecordWithStatus(job.id, 'PENDING', { rowNumber: 1 });
+      await createRecordWithStatus(job.id, 'RESOLVED', { rowNumber: 2 });
+      await createRecordWithStatus(job.id, 'UNRESOLVED', { rowNumber: 3 });
+      await createRecordWithStatus(job.id, 'IGNORED', { rowNumber: 4 });
+
+      const found = await repository.findByJobAndStatus(job.id, 'PENDING');
+
+      expect(found.map((row) => row.id)).toEqual([pending.id]);
+    });
+
+    it('does not leak records belonging to a DIFFERENT job even when their status matches the query', async () => {
+      const user = await createUser('import-status-other-job@bingelog.test');
+      const jobA = await repository.create({
+        userId: user.id,
+        status: 'PROCESSING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'a.zip',
+        fileChecksum: 'checksum-status-job-a',
+        totalRecords: 1,
+      });
+      const jobB = await repository.create({
+        userId: user.id,
+        status: 'PROCESSING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'b.zip',
+        fileChecksum: 'checksum-status-job-b',
+        totalRecords: 1,
+      });
+      const recordA = await createRecordWithStatus(jobA.id, 'PENDING', { rowNumber: 1 });
+      await createRecordWithStatus(jobB.id, 'PENDING', { rowNumber: 1 });
+
+      const foundForJobA = await repository.findByJobAndStatus(jobA.id, 'PENDING');
+
+      expect(foundForJobA.map((row) => row.id)).toEqual([recordA.id]);
+    });
+
+    it('returns an empty array when the job has records, but none in the requested status', async () => {
+      const user = await createUser('import-status-empty-result@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PROCESSING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'export.zip',
+        fileChecksum: 'checksum-status-empty-result',
+        totalRecords: 1,
+      });
+      await createRecordWithStatus(job.id, 'RESOLVED', { rowNumber: 1 });
+
+      const found = await repository.findByJobAndStatus(job.id, 'PENDING');
+
+      expect(found).toEqual([]);
+    });
+
+    it('returns rows shaped as { id, rowNumber, rawPayload }, with rawPayload round-tripping exactly (ImportRecordRow)', async () => {
+      const user = await createUser('import-status-row-shape@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PROCESSING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'export.zip',
+        fileChecksum: 'checksum-status-row-shape',
+        totalRecords: 1,
+      });
+      const rawPayload = { fileTag: 'tracking-v2', columns: { series_name: 'Fargo' } };
+      const created = await createRecordWithStatus(job.id, 'PENDING', { rowNumber: 7, rawPayload });
+
+      const [row] = await repository.findByJobAndStatus(job.id, 'PENDING');
+
+      expect(row).toEqual({ id: created.id, rowNumber: 7, rawPayload });
+    });
+  });
+
+  describe('updateStatus — transitions one record and its resolutionNote, independently of its siblings', () => {
+    it('sets status to UNRESOLVED and persists the supplied resolution note', async () => {
+      const user = await createUser('import-update-status-unresolved@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PROCESSING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'export.zip',
+        fileChecksum: 'checksum-update-status-1',
+        totalRecords: 1,
+      });
+      const record = await createRecordWithStatus(job.id, 'PENDING');
+
+      await repository.updateStatus(record.id, 'UNRESOLVED', 'show tvdb=123 not found');
+
+      const row = await prisma.importRecord.findUniqueOrThrow({ where: { id: record.id } });
+      expect(row.status).toBe('UNRESOLVED');
+      expect(row.resolutionNote).toBe('show tvdb=123 not found');
+    });
+
+    it('clears resolutionNote back to null on a subsequent RESOLVED transition', async () => {
+      const user = await createUser('import-update-status-resolved-clears-note@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PROCESSING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'export.zip',
+        fileChecksum: 'checksum-update-status-2',
+        totalRecords: 1,
+      });
+      const record = await createRecordWithStatus(job.id, 'PENDING');
+      await repository.updateStatus(record.id, 'UNRESOLVED', 'show tvdb=123 not found');
+
+      await repository.updateStatus(record.id, 'RESOLVED', null);
+
+      const row = await prisma.importRecord.findUniqueOrThrow({ where: { id: record.id } });
+      expect(row.status).toBe('RESOLVED');
+      expect(row.resolutionNote).toBeNull();
+    });
+
+    it('never touches a sibling record of the same job', async () => {
+      const user = await createUser('import-update-status-sibling-untouched@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PROCESSING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'export.zip',
+        fileChecksum: 'checksum-update-status-3',
+        totalRecords: 2,
+      });
+      const target = await createRecordWithStatus(job.id, 'PENDING', { rowNumber: 1 });
+      const sibling = await createRecordWithStatus(job.id, 'PENDING', { rowNumber: 2 });
+
+      await repository.updateStatus(target.id, 'IGNORED', 'duplicate row, skipped');
+
+      const siblingRow = await prisma.importRecord.findUniqueOrThrow({ where: { id: sibling.id } });
+      expect(siblingRow.status).toBe('PENDING');
+      expect(siblingRow.resolutionNote).toBeNull();
+    });
+  });
+
+  describe('markProcessing — transitions a job to PROCESSING and stamps startedAt', () => {
+    it('sets status to PROCESSING and persists the supplied startedAt', async () => {
+      const user = await createUser('import-mark-processing@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PENDING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'export.zip',
+        fileChecksum: 'checksum-mark-processing-1',
+        totalRecords: 3,
+      });
+      const startedAt = '2026-07-09T10:00:00.000Z';
+
+      await repository.markProcessing(job.id, startedAt);
+
+      const row = await prisma.importJob.findUniqueOrThrow({ where: { id: job.id } });
+      expect(row.status).toBe('PROCESSING');
+      expect(row.startedAt?.toISOString()).toBe(startedAt);
+    });
+
+    it('does not touch processedRecords, unresolvedRecords or completedAt', async () => {
+      const user = await createUser('import-mark-processing-untouched-fields@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PENDING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'export.zip',
+        fileChecksum: 'checksum-mark-processing-2',
+        totalRecords: 3,
+      });
+
+      await repository.markProcessing(job.id, '2026-07-09T10:00:00.000Z');
+
+      const row = await prisma.importJob.findUniqueOrThrow({ where: { id: job.id } });
+      expect(row.processedRecords).toBe(0);
+      expect(row.unresolvedRecords).toBe(0);
+      expect(row.completedAt).toBeNull();
+    });
+  });
+
+  describe('finalize — stamps a terminal status, the record counters and completedAt', () => {
+    it('persists status COMPLETED_WITH_ERRORS, processedRecords, unresolvedRecords and completedAt exactly as supplied', async () => {
+      const user = await createUser('import-finalize-with-errors@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PENDING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'export.zip',
+        fileChecksum: 'checksum-finalize-1',
+        totalRecords: 7,
+      });
+      await repository.markProcessing(job.id, '2026-07-09T10:00:00.000Z');
+      const completedAt = '2026-07-09T10:05:00.000Z';
+
+      await repository.finalize(job.id, {
+        status: 'COMPLETED_WITH_ERRORS',
+        processedRecords: 5,
+        unresolvedRecords: 2,
+        completedAt,
+      });
+
+      const row = await prisma.importJob.findUniqueOrThrow({ where: { id: job.id } });
+      expect(row.status).toBe('COMPLETED_WITH_ERRORS');
+      expect(row.processedRecords).toBe(5);
+      expect(row.unresolvedRecords).toBe(2);
+      expect(row.completedAt?.toISOString()).toBe(completedAt);
+    });
+
+    it('supports the plain COMPLETED terminal status (no unresolved records left)', async () => {
+      const user = await createUser('import-finalize-completed@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PENDING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'export.zip',
+        fileChecksum: 'checksum-finalize-2',
+        totalRecords: 3,
+      });
+      await repository.markProcessing(job.id, '2026-07-09T10:00:00.000Z');
+      const completedAt = '2026-07-09T10:02:00.000Z';
+
+      await repository.finalize(job.id, {
+        status: 'COMPLETED',
+        processedRecords: 3,
+        unresolvedRecords: 0,
+        completedAt,
+      });
+
+      const row = await prisma.importJob.findUniqueOrThrow({ where: { id: job.id } });
+      expect(row.status).toBe('COMPLETED');
+      expect(row.processedRecords).toBe(3);
+      expect(row.unresolvedRecords).toBe(0);
+      expect(row.completedAt?.toISOString()).toBe(completedAt);
+    });
+
+    it('does not affect startedAt (already stamped by markProcessing, untouched by finalize)', async () => {
+      const user = await createUser('import-finalize-preserves-started-at@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PENDING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'export.zip',
+        fileChecksum: 'checksum-finalize-3',
+        totalRecords: 1,
+      });
+      const startedAt = '2026-07-09T10:00:00.000Z';
+      await repository.markProcessing(job.id, startedAt);
+
+      await repository.finalize(job.id, {
+        status: 'COMPLETED',
+        processedRecords: 1,
+        unresolvedRecords: 0,
+        completedAt: '2026-07-09T10:01:00.000Z',
+      });
+
+      const row = await prisma.importJob.findUniqueOrThrow({ where: { id: job.id } });
+      expect(row.startedAt?.toISOString()).toBe(startedAt);
     });
   });
 });
