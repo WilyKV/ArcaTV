@@ -208,6 +208,16 @@ export class ProcessImportJobUseCase {
       case 'rated-episode':
         await this.markUnresolved(record.id, EPISODE_RATING_NOT_RESOLVABLE_REASON, state);
         return;
+      case 'list-collection':
+        // T-e (this tranche) is parsing-only: `lists-prod-lists.csv` isn't
+        // dispatched to `parseListsRow` yet (LISTS_FILE_NAME unused above),
+        // so no record can produce this kind today. This case exists purely
+        // to satisfy the exhaustive switch below now that `ImportItem`
+        // includes `list-collection` — resolution/writing lands in the next
+        // sub-tranche. Leave the record PENDING for a safe re-run once that
+        // tranche wires the dispatch and a real writer.
+        state.pendingRemaining += 1;
+        return;
       default:
         return assertNever(item);
     }

@@ -1,3 +1,5 @@
+import type { ListItemMediaType } from '@bingelog/shared';
+
 /**
  * Pure domain model — no I/O, no Prisma, no NestJS DI. A normalized,
  * discriminated result of parsing one row of TV Time's GDPR export
@@ -48,6 +50,14 @@ export type ImportItem =
       seasonNumber: number;
       episodeNumber: number;
       score: number;
+    }
+  | {
+      kind: 'list-collection';
+      rowNumber: number;
+      lists: Array<{
+        name: string;
+        items: Array<{ mediaType: ListItemMediaType; tvdbId: number }>;
+      }>;
     }
   | { kind: 'ignored'; rowNumber: number; reason: string }
   | { kind: 'unknown'; rowNumber: number; keyPrefix: string }

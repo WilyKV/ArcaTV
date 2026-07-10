@@ -55,6 +55,15 @@ export const FOLLOWED_TV_SHOW_SOURCE_FILE_NAME = 'followed_tv_show_source.csv';
  */
 export const RATINGS_MOVIE_FILE_NAME = 'ratings-live-votes.csv';
 export const RATINGS_EPISODE_FILE_NAME = 'ratings-3-prod-episode_votes.csv';
+/**
+ * T-e: exported alongside the other file-name constants so a future
+ * `ProcessImportJobUseCase` tranche can dispatch `lists-prod-lists.csv` rows
+ * to `parseListsRow` without re-declaring the literal a second time — value
+ * copied verbatim from `zip-archive.reader.ts`'s `RELEVANT_FILE_NAMES`. Not
+ * yet wired into the orchestrator's dispatch switch (parsing-only tranche,
+ * see `lists.parser.ts`'s file header NOTE).
+ */
+export const LISTS_FILE_NAME = 'lists-prod-lists.csv';
 
 /** Detects which TV Time GDPR export schema generation a file set matches. */
 export function detectSourceFormat(fileNames: string[]): SourceFormat {
