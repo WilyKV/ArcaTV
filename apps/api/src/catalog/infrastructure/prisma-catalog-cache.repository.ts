@@ -51,6 +51,17 @@ export interface UpsertShowInput {
   overview?: string | null;
   posterPath?: string | null;
   firstAirDate?: Date | null;
+  /**
+   * Whether this write should stamp `metadataSyncedAt` (defaults to `true`).
+   * `GetOrSyncShowCacheAdapter` (a genuine full show+seasons+episodes sync)
+   * relies on the default. `CatalogMatchCacheAdapter` — which writes only a
+   * `{tmdbId, title}` identity pointer learned from an external-id/title
+   * match, never season/episode data — passes `false`, so
+   * `GetOrSyncShowUseCase`'s freshness check (immediately called right after,
+   * inside `ResolveSeriesUseCase`) is never fooled into skipping the real
+   * sync it still needs to perform.
+   */
+  markMetadataSynced?: boolean;
 }
 
 export interface UpsertMovieInput {
@@ -62,6 +73,8 @@ export interface UpsertMovieInput {
   posterPath?: string | null;
   releaseDate?: Date | null;
   runtimeMinutes?: number | null;
+  /** See `UpsertShowInput.markMetadataSynced` — same reasoning for movies. */
+  markMetadataSynced?: boolean;
 }
 
 export interface UpsertSeasonInput {
@@ -136,8 +149,8 @@ export class PrismaCatalogCacheRepository implements CatalogAggregateReaderPort,
    * dynamic `this` binding.
    */
   upsertShow = async (input: UpsertShowInput): Promise<CachedShowRecord> => {
-    const { tmdbId, ...rest } = input;
-    const data = { ...rest, metadataSyncedAt: new Date() };
+    const { tmdbId, markMetadataSynced = true, ...rest } = input;
+    const data = { ...rest, ...(markMetadataSynced ? { metadataSyncedAt: new Date() } : {}) };
     const row = await this.prisma.show.upsert({
       where: { tmdbId },
       create: { tmdbId, ...data },
@@ -148,8 +161,8 @@ export class PrismaCatalogCacheRepository implements CatalogAggregateReaderPort,
 
   /** Arrow-function class field for the same unbound-reference reason as `upsertShow`. */
   upsertMovie = async (input: UpsertMovieInput): Promise<CachedMovieRecord> => {
-    const { tmdbId, ...rest } = input;
-    const data = { ...rest, metadataSyncedAt: new Date() };
+    const { tmdbId, markMetadataSynced = true, ...rest } = input;
+    const data = { ...rest, ...(markMetadataSynced ? { metadataSyncedAt: new Date() } : {}) };
     const row = await this.prisma.movie.upsert({
       where: { tmdbId },
       create: { tmdbId, ...data },
