@@ -24,6 +24,7 @@ import { GetImportJobUseCase } from '../application/use-cases/get-import-job.use
 import { ListImportJobsUseCase } from '../application/use-cases/list-import-jobs.use-case.js';
 import { ImportJobIdParamDto } from './dto/import-job-id-param.dto.js';
 import { ImportErrorFilter } from './import-error.filter.js';
+import { ImportJobScheduler } from './import-job.scheduler.js';
 import { MAX_IMPORT_FILE_NAME_LENGTH, MAX_IMPORT_FILE_SIZE_BYTES } from './import-limits.constants.js';
 
 const ZIP_EXTENSION_PATTERN = /\.zip$/i;
@@ -89,6 +90,7 @@ export class ImportController {
     private readonly createImportJobUseCase: CreateImportJobUseCase,
     private readonly getImportJobUseCase: GetImportJobUseCase,
     private readonly listImportJobsUseCase: ListImportJobsUseCase,
+    private readonly scheduler: ImportJobScheduler,
   ) {}
 
   @Post()
@@ -108,6 +110,7 @@ export class ImportController {
       fileName: boundFileNameLength(file.originalname),
       fileBuffer: file.buffer,
     });
+    this.scheduler.enqueue(job.id, userId);
     response.status(HttpStatus.ACCEPTED);
     return mapToResponse(job);
   }

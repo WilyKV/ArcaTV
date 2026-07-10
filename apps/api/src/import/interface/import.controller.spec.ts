@@ -8,12 +8,14 @@ import type { CreateImportJobUseCase } from '../application/use-cases/create-imp
 import type { GetImportJobUseCase } from '../application/use-cases/get-import-job.use-case.js';
 import type { ListImportJobsUseCase } from '../application/use-cases/list-import-jobs.use-case.js';
 import { ImportJobNotFoundError } from '../domain/errors.js';
+import type { ImportJobScheduler } from './import-job.scheduler.js';
 import { MAX_IMPORT_FILE_NAME_LENGTH } from './import-limits.constants.js';
 import { ImportController } from './import.controller.js';
 
 /**
  * ============================================================================
- * NOTE FOR THE GREEN-PHASE DEVELOPER (tranche T-b2 — HTTP boundary)
+ * NOTE FOR THE GREEN-PHASE DEVELOPER (tranche T-b2 — HTTP boundary; UPDATED
+ * for T-f5 — async trigger, ADR-0011)
  * ============================================================================
  * Thin controller unit test, mocked use-cases, no Nest bootstrap (there is no
  * prior example of this pattern in the repo — every other controller only
@@ -28,9 +30,15 @@ import { ImportController } from './import.controller.js';
  *       createImportJobUseCase: CreateImportJobUseCase,
  *       getImportJobUseCase: GetImportJobUseCase,
  *       listImportJobsUseCase: ListImportJobsUseCase,
+ *       scheduler: ImportJobScheduler,                      // NEW — T-f5
  *     );
  *
  *     // POST / — @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_IMPORT_FILE_SIZE_BYTES, files: 1 } }))
+ *     // AFTER createImportJobUseCase.execute resolves, calls
+ *     // `this.scheduler.enqueue(job.id, userId)` — fire-and-forget, NOT
+ *     // awaited — then sets 202 and returns. See import-job.scheduler.spec.ts
+ *     // for ImportJobScheduler's own contract (mutex, no-FAILED-on-error,
+ *     // boot resume).
  *     uploadImport(userId: string, file: Express.Multer.File | undefined, response: Response): Promise<ImportJobResponse>;
  *
  *     // GET /:importJobId
@@ -39,6 +47,21 @@ import { ImportController } from './import.controller.js';
  *     // GET /
  *     listImportJobs(userId: string): Promise<ImportJobResponse[]>;
  *   }
+ *
+ * DECISION — enqueue on EVERY successful upload, including an idempotent
+ * checksum re-upload (`createImportJobUseCase.execute` returning an
+ * already-existing, possibly already-COMPLETED job): `CreateImportJobInput`'s
+ * return value carries no `created`/`isNew` flag today, and adding one is not
+ * required. `scheduler.enqueue` is safe to call unconditionally because BOTH
+ * downstream guards already make a redundant trigger a pure no-op:
+ *   (1) `ImportJobScheduler`'s own per-jobId in-flight `Set` mutex collapses
+ *       concurrent enqueues of the same job into a single `execute()` call;
+ *   (2) `ProcessImportJobUseCase.execute`'s `RUNNABLE_JOB_STATUSES` guard
+ *       (PENDING/PROCESSING only) short-circuits as a complete no-op for a
+ *       job that is already COMPLETED/COMPLETED_WITH_ERRORS/FAILED.
+ * This is simpler and strictly safer than conditionally skipping `enqueue`
+ * based on some newly-invented "was this job freshly created" signal — see
+ * the "idempotent re-upload still enqueues" test below.
  *
  * `uploadImport` validates the file itself (the interceptor only enforces
  * SIZE — multer's own `LIMIT_FILE_SIZE` -> 413 mapping, see
@@ -155,14 +178,18 @@ function createController() {
   const listImportJobsUseCase = {
     execute: jest.fn<ListImportJobsUseCase['execute']>(() => Promise.resolve([])),
   };
+  const scheduler = {
+    enqueue: jest.fn<ImportJobScheduler['enqueue']>((_jobId: string, _userId: string) => undefined),
+  };
 
   const controller = new ImportController(
     createImportJobUseCase as unknown as CreateImportJobUseCase,
     getImportJobUseCase as unknown as GetImportJobUseCase,
     listImportJobsUseCase as unknown as ListImportJobsUseCase,
+    scheduler as unknown as ImportJobScheduler,
   );
 
-  return { controller, createImportJobUseCase, getImportJobUseCase, listImportJobsUseCase };
+  return { controller, createImportJobUseCase, getImportJobUseCase, listImportJobsUseCase, scheduler };
 }
 
 describe('ImportController', () => {
@@ -240,6 +267,57 @@ describe('ImportController', () => {
       expect(createImportJobUseCase.execute).toHaveBeenCalledWith(
         expect.objectContaining({ fileName: 'MY-EXPORT.ZIP' }),
       );
+    });
+  });
+
+  describe('scheduler wiring (T-f5 — async processing trigger, ADR-0011)', () => {
+    it('calls scheduler.enqueue with the CREATED job\'s id and the current userId, AFTER createImportJobUseCase.execute resolves', async () => {
+      const { controller, createImportJobUseCase, scheduler } = createController();
+      createImportJobUseCase.execute.mockResolvedValue(buildJobRecord({ id: UPLOADED_JOB_ID, status: 'PENDING' }));
+      const file = buildUploadedFile();
+      const response = createFakeResponse();
+
+      await controller.uploadImport(USER_ID, asControllerFile(file), response as unknown as Response);
+
+      expect(scheduler.enqueue).toHaveBeenCalledTimes(1);
+      expect(scheduler.enqueue).toHaveBeenCalledWith(UPLOADED_JOB_ID, USER_ID);
+    });
+
+    it('still returns the 202 response and the mapped body even though enqueue is fire-and-forget (not awaited)', async () => {
+      const { controller, scheduler } = createController();
+      const file = buildUploadedFile();
+      const response = createFakeResponse();
+
+      const result = await controller.uploadImport(USER_ID, asControllerFile(file), response as unknown as Response);
+
+      expect(response.status).toHaveBeenCalledWith(HttpStatus.ACCEPTED);
+      expect(() => importJobResponseSchema.parse(result)).not.toThrow();
+      expect(scheduler.enqueue).toHaveBeenCalledTimes(1);
+    });
+
+    it('does NOT call scheduler.enqueue when the upload is rejected before createImportJobUseCase.execute runs (no file)', async () => {
+      const { controller, scheduler } = createController();
+      const response = createFakeResponse();
+
+      await expect(
+        controller.uploadImport(USER_ID, undefined, response as unknown as Response),
+      ).rejects.toThrow(BadRequestException);
+      expect(scheduler.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('still calls scheduler.enqueue when createImportJobUseCase returns an ALREADY-COMPLETED job (idempotent checksum re-upload) — safe no-op via ProcessImportJobUseCase\'s RUNNABLE_JOB_STATUSES guard + the scheduler\'s own mutex (see DECISION in this file\'s header note)', async () => {
+      const { controller, createImportJobUseCase, scheduler } = createController();
+      createImportJobUseCase.execute.mockResolvedValue(
+        buildJobRecord({ id: UPLOADED_JOB_ID, status: 'COMPLETED' }),
+      );
+      const file = buildUploadedFile();
+      const response = createFakeResponse();
+
+      const result = await controller.uploadImport(USER_ID, asControllerFile(file), response as unknown as Response);
+
+      expect(scheduler.enqueue).toHaveBeenCalledWith(UPLOADED_JOB_ID, USER_ID);
+      expect(response.status).toHaveBeenCalledWith(HttpStatus.ACCEPTED);
+      expect(() => importJobResponseSchema.parse(result)).not.toThrow();
     });
   });
 

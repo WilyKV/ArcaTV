@@ -31,6 +31,7 @@ import { Sha256FileHasher } from '../infrastructure/sha256-file-hasher.js';
 import { SystemClock } from '../infrastructure/system-clock.js';
 import { ZipArchiveReader } from '../infrastructure/zip-archive.reader.js';
 import { ImportController } from './import.controller.js';
+import { ImportJobScheduler } from './import-job.scheduler.js';
 
 /**
  * DI composition root for the `import` module (mirrors FavoritesModule/
@@ -165,6 +166,14 @@ import { ImportController } from './import.controller.js';
           listWriter,
           clock,
         }),
+    },
+    {
+      provide: ImportJobScheduler,
+      inject: [ProcessImportJobUseCase, PrismaImportRepository],
+      useFactory: (
+        processImportJob: ProcessImportJobUseCase,
+        repository: PrismaImportRepository,
+      ): ImportJobScheduler => new ImportJobScheduler(processImportJob, repository),
     },
   ],
 })

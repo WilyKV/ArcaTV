@@ -153,6 +153,7 @@ Voir `docs/adr/` :
 | 0008 | Auth Guard global | Guard JWT fail-closed, `@Public()` explicite |
 | 0009 | Isolation BOLA/IDOR | userId via `@CurrentUser()`, 404 uniforme |
 | 0010 | Idempotence | Contraintes UNIQUE + upsert, catch P2002 |
+| 0011 | Déclenchement async | Fire-and-forget + reprise au boot, mono-instance |
 
 ## Import GDPR TV Time
 

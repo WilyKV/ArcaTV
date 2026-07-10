@@ -41,4 +41,23 @@ export default [
       '@typescript-eslint/unbound-method': 'off',
     },
   },
+  {
+    // First use of `jest.spyOn` in this repo (every other spec only uses
+    // `jest.fn`). `ReturnType<typeof jest.spyOn>` resolves to an untyped
+    // overload, so `errorSpy.mockRestore()`/`errorSpy.mock.calls` read as
+    // `any` — a jest-typing limitation, not an unsafe access in this file's
+    // own code. Also casts `Pick<Port, '...'>`-shaped mocks through
+    // `unknown` to the FULL port/use-case type (deliberately broader than
+    // the `Pick<...>` the constructor actually declares), which
+    // `no-unnecessary-type-assertion` flags as redundant relative to the
+    // narrower parameter type — a false positive tied to this spec's own
+    // (harmless) over-casting, not a production code issue.
+    files: ['src/import/interface/import-job.scheduler.spec.ts'],
+    rules: {
+      '@typescript-eslint/no-unnecessary-type-assertion': 'off',
+      '@typescript-eslint/no-unsafe-call': 'off',
+      '@typescript-eslint/no-unsafe-member-access': 'off',
+      '@typescript-eslint/no-unsafe-assignment': 'off',
+    },
+  },
 ];
