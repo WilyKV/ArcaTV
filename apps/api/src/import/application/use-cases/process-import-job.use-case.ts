@@ -272,8 +272,7 @@ export class ProcessImportJobUseCase {
       );
       return;
     }
-    await this.deps.recordRepository.updateStatus(record.id, 'RESOLVED', null);
-    state.processedRecords += 1;
+    await this.markResolved(record.id, state);
   }
 
   private async processRatedMovie(
@@ -294,8 +293,7 @@ export class ProcessImportJobUseCase {
     }
 
     await this.deps.ratingWriter.upsertMovieRating(userId, resolution.movieId, item.score);
-    await this.deps.recordRepository.updateStatus(record.id, 'RESOLVED', null);
-    state.processedRecords += 1;
+    await this.markResolved(record.id, state);
   }
 
   private async processWatchedMovie(
@@ -320,8 +318,7 @@ export class ProcessImportJobUseCase {
       resolution.movieId,
       mapTvTimeMovieToTrackStatus(item.watchCount),
     );
-    await this.deps.recordRepository.updateStatus(record.id, 'RESOLVED', null);
-    state.processedRecords += 1;
+    await this.markResolved(record.id, state);
   }
 
   private async processFavoritedSeries(
@@ -342,8 +339,7 @@ export class ProcessImportJobUseCase {
     }
 
     await this.deps.favoriteWriter.upsertFavoriteShow(userId, resolution.showId);
-    await this.deps.recordRepository.updateStatus(record.id, 'RESOLVED', null);
-    state.processedRecords += 1;
+    await this.markResolved(record.id, state);
   }
 
   private async processFollowedSeries(
@@ -364,8 +360,7 @@ export class ProcessImportJobUseCase {
     }
 
     await this.deps.watchWriter.upsertTrackedShow(userId, resolution.showId, mapTvTimeStatusToTrackStatus(item.status));
-    await this.deps.recordRepository.updateStatus(record.id, 'RESOLVED', null);
-    state.processedRecords += 1;
+    await this.markResolved(record.id, state);
   }
 
   private async processWatchedEpisode(
@@ -403,6 +398,12 @@ export class ProcessImportJobUseCase {
   private async markUnresolved(recordId: string, reason: string, state: PassState): Promise<void> {
     await this.deps.recordRepository.updateStatus(recordId, 'UNRESOLVED', reason);
     state.unresolvedRecords += 1;
+  }
+
+  /** Symmetric to `markUnresolved`: terminal RESOLVED status + processed-count bump. */
+  private async markResolved(recordId: string, state: PassState): Promise<void> {
+    await this.deps.recordRepository.updateStatus(recordId, 'RESOLVED', null);
+    state.processedRecords += 1;
   }
 
   /** Dedup: keeps the OLDEST `watchedAt` for a given (show, season, episode) key. */
@@ -450,8 +451,7 @@ export class ProcessImportJobUseCase {
 
     for (const bucket of buckets) {
       for (const recordId of bucket.recordIds) {
-        await this.deps.recordRepository.updateStatus(recordId, 'RESOLVED', null);
-        state.processedRecords += 1;
+        await this.markResolved(recordId, state);
       }
     }
   }
