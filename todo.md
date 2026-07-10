@@ -69,15 +69,17 @@
 
 ### État des tests
 
-- [x] Shared : 386 tests ✅
-- [x] Web : 576 tests ✅
-- [x] API : ~1109 unit + 435+ intégration ✅ (T-e : +76 unit, +38 intégration ; T-f : import-async e2e 3/3)
+- [x] Shared : 396 tests ✅ (+ schéma liste import)
+- [x] Web : ~727 tests ✅ (était 576 ; +T-g UI import)
+- [x] API : ~1109 unit + ~438 intégration ✅ (inchangé depuis T-f ; T-e : +76 unit, +38 intégration ; T-f : import-async e2e 3/3)
 
 ---
 
-## 🔄 En cours — M1 : Import GDPR TV Time (LE CŒUR)
+## ✅ TERMINÉE — M1 : Import GDPR TV Time (LE CŒUR)
 
-**Priorité absolue** : fiabilité de l'import (zéro perte de données, résolution exhaustive)
+> **Milestone COMPLÈTE de bout en bout (backend + frontend)** — le cœur fonctionnel du projet est atteint : upload ZIP → résolution séries / épisodes / films / favoris / notes / listes → progression async (202 + polling) → reprise au boot → UI de suivi et rapport. Toutes les tranches T-a → T-g livrées et review GO.
+
+**Priorité absolue tenue** : fiabilité de l'import (zéro perte de données, résolution exhaustive)
 
 ### Phase 0 ✅ Complete
 - [x] Inspection export réel TV Time
@@ -138,15 +140,29 @@
   - [x] T-f6 (e2e) : `import-async.e2e-spec` (upload→traitement→polling ; reprise au boot via 2e app ; isolation 404). Bug intégration découvert & corrigé : `upsertByTmdbId` tamponnait metadataSyncedAt (court-circuitait getOrSyncShow) → fix : `markMetadataSynced=false` identité-seule.
   - 📌 **Progression polling + rapport détaillé non-résolus** : progression live via `refreshCounters` ✅ ; endpoint/vue rapport détaillé (lister séries non trouvées, épisodes UNRESOLVED par record) optionnel—peut être couvert par ImportRecord UNRESOLVED + resolutionNote consultables (préciser UI T-g si needed).
 
-- [ ] **T-g : UI upload + suivi**
-  - [ ] Écran upload ZIP (multipart form)
-  - [ ] Progression en temps réel (polling /import/:id)
-  - [ ] Affichage rapport erreurs (ImportRecord UNRESOLVED)
-  - [ ] Tests frontend
+- [x] **T-g : UI upload + suivi** ✅ **COMPLÈTE** (tranche frontend intégrale, review GO — clôt M1)
+  - [x] Écran upload ZIP (multipart form) — `ImportUploadForm`, validation client `.zip` + taille (miroir `MAX_IMPORT_FILE_SIZE_BYTES`), upload bloqué si job actif
+  - [x] Progression en temps réel (polling `/import/:id`) — `useImportJob` (`refetchInterval` piloté par le statut : poll tant qu'actif, stop sur terminal/erreur), `ImportProgress`, `ProgressBar` (a11y `role=progressbar`, mode indéterminé si total inconnu)
+  - [x] Affichage rapport erreurs (ImportRecord UNRESOLVED) — `ImportReport` (message par statut terminal, bloc summary conditionnel), `StatusBadge` (5 statuts)
+  - [x] Tests frontend (~727 tests, était 576)
+  - [x] Socle : schéma liste shared (`importJobListResponseSchema`) + patch client multipart (`buildInit` gère FormData sans casser le chemin JSON/auth/retry-401) ; endpoints (`uploadImport`, `getImportJob`, `listImportJobs`) + constantes (`isImportTerminal`, `ZIP_EXTENSION_PATTERN`)
+  - [x] Hooks TanStack Query : `useImportJobs`, `useUploadImport` (amorce le cache + invalide la liste)
+  - [x] Page `ImportPage` : upload → suivi live → rapport ; historique (tri client createdAt desc) ; `ErrorBanner` ; historique rafraîchi quand le job devient terminal
+  - [x] Câblage : route `/import` (protégée), lien nav, i18n fr/en symétrique
+  - [x] 📌 Polish post-review : historique live, i18n du bloc summary, nom accessible de la barre, texte progression sans « / 0 »
 
 ---
 
 ## 📋 Backlog — « App ultra complète » (post-M1)
+
+> **M1 (import GDPR) étant clôturée**, prochaines étapes possibles (à prioriser au prochain jalon) :
+> 1. **Accueil riche** — reprendre « continuer à regarder », suggestions
+> 2. **Calendrier des sorties** — prochains épisodes des séries suivies
+> 3. **Statistiques de visionnage** — temps total, distributions par genre
+> 4. **UI RGPD** — écrans export / suppression de compte (endpoints backend déjà présents)
+> 5. **Durcissements prod** — BullMQ (broker durable) + `retryCount`, cache runtime PWA, E2E Playwright
+>
+> Solder en parallèle la dette post-M1 consolidée (voir « Dettes techniques mineurs »).
 
 ### Expérience utilisateur
 
@@ -194,14 +210,15 @@
 
 | Élément | État | Notes |
 |---------|------|-------|
-| Tests partagés | ✅ 386 | Zod contracts (importJobResponseSchema, importJobIdParamSchema) |
-| Tests web | ✅ 576 | React + TanStack |
+| Tests partagés | ✅ 396 | Zod contracts (importJobResponseSchema, importJobListResponseSchema, importJobIdParamSchema) |
+| Tests web | ✅ ~727 | React + TanStack (était 576 ; +T-g UI import : hooks, ProgressBar, StatusBadge, ImportUploadForm, ImportProgress, ImportReport, ImportPage) |
 | Tests API (unit) | ✅ ~1109 | Jest + Prisma (ZipArchiveReader, importJob, ResolveSeriesUseCase, ResolveMovieUseCase, ProcessImportJob, RefreshCounters, markProcessing, position keyset, +85 T-d, +76 T-e notes+listes) |
-| Tests API (intégration) | ✅ 438+ | Testcontainers + TMDB mocké (import-http.e2e-spec.ts 15/15, import-async.e2e-spec.ts 3/3, ProcessImportJob Postgres, writer notes, writer listes, e2e DI T-e, scheduler reprise boot T-f) |
+| Tests API (intégration) | ✅ ~438 | Testcontainers + TMDB mocké (import-http.e2e-spec.ts 15/15, import-async.e2e-spec.ts 3/3, ProcessImportJob Postgres, writer notes, writer listes, e2e DI T-e, scheduler reprise boot T-f) |
 | Typecheck (monorepo) | ✅ Propre | `pnpm -w typecheck` |
 | Lint (monorepo) | ✅ Propre | ESLint + Prettier |
-| Commits (feat/front-m2) | ~35 | Tous atomiques, vert |
-| Tech debt | Minimal + 4 T-c | NestJS 11, Prisma up-to-date ; compteurs/concurrence/chunking/dispatch gardés pour T-d+ |
+| Build web (dont PWA) | ✅ Propre | Vite + vite-plugin-pwa |
+| Commits (feat/front-m2) | ~40 | Tous atomiques, vert |
+| Tech debt | Minimal (post-M1 tracée) | NestJS 11, Prisma up-to-date ; durcissements prod (BullMQ, retryCount) déportés post-M1 |
 | Sécurité | Pre-commit gitleaks | 0 secret exposé ; ownership guard IDOR, idempotence checklist |
 
 ---
@@ -230,6 +247,19 @@ Identifiées en review (sécurité/code), non bloquantes :
 - **Notes épisodes UNRESOLVED** : sans show-id dans l'export ni chemin de résolution M1 → resteront non-résolus. Choix produit assumé et documenté (vérification T-e, pas de régresssion post-review).
 - **Listes potentiellement vides** : items films pointent uuid interne non-résolvable en M1 (aucun TVDB-movie resolver) → best-effort, items "orphelins" mais liste créée. Documenté, accepté.
 - **Agrégation items listes** : ventilation par liste du message d'agrégation peut être affinée en T-f (granularité actuelle : total items + total listes créées).
+
+### T-g (post-review frontend — dettes non bloquantes)
+
+- **Messages d'erreur dédiés 413/429** : l'upload affiche un message générique ; distinguer fichier trop lourd (413) et rate-limit (429) pour guider l'utilisateur
+- **Pluralisation i18n** : compteurs (records, non-résolus, listes) sans forme plurielle dédiée fr/en → utiliser le plural i18next
+- **Lignes d'historique cliquables** : `ImportPage` liste les jobs mais chaque ligne n'est pas cliquable pour rouvrir le détail/rapport d'un job passé
+- **Rapport détaillé des non-résolus** : nécessite un endpoint backend paginé (liste des séries non trouvées / épisodes UNRESOLVED par record) **et** peupler `summary` dans `mapToResponse` (actuellement conditionnel côté UI, souvent vide)
+
+### Dette post-M1 consolidée (déjà tracée — rappel)
+
+- **Backend durcissement prod** : BullMQ multi-instance (remplacer scheduler mono-instance / mutex Set) + `retryCount` anti boot-loop (cf. ADR-0011 ci-dessous, Backlog « Durcissements production »)
+- **Frontend** : 413/429 dédiés, pluralisation i18n, historique cliquable, endpoint + `summary` détail non-résolus (cf. T-g ci-dessus)
+- **Config** : aligner `.env.example` (API 3080, Postgres 5533) + `envFilePath` hiérarchique (cf. « Config dev locale » ci-dessous)
 
 ### T-d (post-review — à valider / à refactorer)
 
@@ -273,4 +303,4 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 
 ---
 
-**Dernière mise à jour** : 10 juillet 2026 (T-f ✅ COMPLET : déclenchement async + reprise au boot + progression) | Prochaines étapes : T-g (UI upload + suivi), puis production-hardening (BullMQ)
+**Dernière mise à jour** : 10 juillet 2026 (T-g ✅ COMPLÈTE — **milestone M1 « Import GDPR TV Time » TERMINÉE de bout en bout**) | Prochaines étapes : backlog « App ultra complète » (accueil riche, calendrier, statistiques, UI RGPD) + production-hardening (BullMQ, retryCount)
