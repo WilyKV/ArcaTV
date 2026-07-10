@@ -21,9 +21,11 @@ export function ImportProgress({ job }: ImportProgressProps): JSX.Element {
   return (
     <div className="flex flex-col gap-3 rounded-md border border-slate-800 bg-slate-900/40 p-4">
       <StatusBadge status={job.status} />
-      <ProgressBar value={job.processedRecords} max={job.totalRecords ?? 0} />
+      <ProgressBar value={job.processedRecords} max={job.totalRecords ?? 0} label={t('import.progress.label')} />
       <p className="text-sm text-slate-400">
-        {t('import.progress.records', { done: job.processedRecords, total: job.totalRecords ?? 0 })}
+        {job.totalRecords === null
+          ? t('import.progress.processedOnly', { done: job.processedRecords })
+          : t('import.progress.records', { done: job.processedRecords, total: job.totalRecords })}
       </p>
     </div>
   );

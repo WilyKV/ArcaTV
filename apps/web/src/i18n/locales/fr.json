@@ -78,14 +78,24 @@
       "FAILED": "Échoué"
     },
     "progress": {
-      "records": "{{done}} / {{total}} enregistrements traités"
+      "records": "{{done}} / {{total}} enregistrements traités",
+      "label": "Progression de l'import",
+      "processedOnly": "{{done}} enregistrements traités"
     },
     "report": {
       "success": "Import terminé avec succès.",
       "withErrors": "Import terminé, mais certains éléments n'ont pas pu être résolus.",
       "failed": "L'import a échoué.",
       "processed": "{{count}} enregistrements traités",
-      "unresolved": "{{count}} enregistrements non résolus"
+      "unresolved": "{{count}} enregistrements non résolus",
+      "summary": {
+        "shows": "Séries",
+        "episodes": "Épisodes vus",
+        "movies": "Films",
+        "favorites": "Favoris",
+        "ratings": "Notes",
+        "lists": "Listes"
+      }
     }
   },
   "ratings": {

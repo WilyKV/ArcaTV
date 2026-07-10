@@ -1,4 +1,5 @@
-import { useState, type JSX } from 'react';
+import { useEffect, useState, type JSX } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
 import type { ImportJobResponse } from '@bingelog/shared';
@@ -45,6 +46,14 @@ export function ImportPage(): JSX.Element {
   const isActive = currentJob !== undefined && !isImportTerminal(currentJob.status);
 
   const upload = useUploadImport();
+
+  const queryClient = useQueryClient();
+  const currentStatus = currentJob?.status;
+  useEffect(() => {
+    if (currentStatus !== undefined && isImportTerminal(currentStatus)) {
+      void queryClient.invalidateQueries({ queryKey: ['import', 'jobs'] });
+    }
+  }, [currentStatus, queryClient]);
 
   function handleUpload(file: File): void {
     upload.mutate(file, { onSuccess: (job) => setSelectedJobId(job.id) });

@@ -43,27 +43,27 @@ export function ImportReport({ job }: ImportReportProps): JSX.Element {
       {job.summary !== undefined && (
         <dl data-testid="import-summary" className="grid grid-cols-2 gap-2 text-sm text-slate-300">
           <div>
-            <dt className="text-slate-500">shows</dt>
+            <dt className="text-slate-500">{t('import.report.summary.shows')}</dt>
             <dd>{job.summary.shows}</dd>
           </div>
           <div>
-            <dt className="text-slate-500">episodes</dt>
+            <dt className="text-slate-500">{t('import.report.summary.episodes')}</dt>
             <dd>{job.summary.episodesWatched}</dd>
           </div>
           <div>
-            <dt className="text-slate-500">movies</dt>
+            <dt className="text-slate-500">{t('import.report.summary.movies')}</dt>
             <dd>{job.summary.movies}</dd>
           </div>
           <div>
-            <dt className="text-slate-500">favorites</dt>
+            <dt className="text-slate-500">{t('import.report.summary.favorites')}</dt>
             <dd>{job.summary.favorites}</dd>
           </div>
           <div>
-            <dt className="text-slate-500">ratings</dt>
+            <dt className="text-slate-500">{t('import.report.summary.ratings')}</dt>
             <dd>{job.summary.ratings}</dd>
           </div>
           <div>
-            <dt className="text-slate-500">lists</dt>
+            <dt className="text-slate-500">{t('import.report.summary.lists')}</dt>
             <dd>{job.summary.lists}</dd>
           </div>
         </dl>

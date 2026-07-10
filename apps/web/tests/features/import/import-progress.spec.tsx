@@ -20,6 +20,19 @@
  *          (no aria-valuenow, data-indeterminate="true").
  *   - a line of text: t('import.progress.records', {
  *         done: job.processedRecords, total: job.totalRecords ?? 0 })
+ *
+ * ── Review follow-ups (RED) ────────────────────────────────────────────
+ * m3 — the ProgressBar must have an ACCESSIBLE NAME. The Green dev passes
+ *   label={t('import.progress.label')} to <ProgressBar> (which forwards it to
+ *   aria-label). New i18n key `import.progress.label` in BOTH fr.json + en.json
+ *   (see import-i18n.spec.ts). Assertion:
+ *     screen.getByRole('progressbar', { name: t('import.progress.label') }).
+ *
+ * m2 — when job.totalRecords === null the progress line must NOT show a
+ *   misleading "/ 0" total. The Green dev branches:
+ *     total known  -> t('import.progress.records', { done, total })
+ *     total null   -> t('import.progress.processedOnly', { done })
+ *   New i18n key `import.progress.processedOnly` ({{done}}) in BOTH locales.
  * ────────────────────────────────────────────────────────────────────────
  */
 import { render, screen } from '@testing-library/react';
@@ -72,5 +85,30 @@ describe('ImportProgress', () => {
     const bar = screen.getByRole('progressbar');
     expect(bar).not.toHaveAttribute('aria-valuenow');
     expect(bar).toHaveAttribute('data-indeterminate', 'true');
+  });
+
+  // m3 — accessibility: the progress bar needs a non-empty accessible name.
+  it('should give the progress bar an accessible name from i18n', () => {
+    render(<ImportProgress job={baseJob} />);
+
+    expect(
+      screen.getByRole('progressbar', { name: i18n.t('import.progress.label') }),
+    ).toBeInTheDocument();
+  });
+
+  // m2 — do not show a misleading "/ 0" total while totalRecords is unknown.
+  it('should not show a misleading "/ 0" total when totalRecords is null', () => {
+    render(<ImportProgress job={{ ...baseJob, status: 'PENDING', totalRecords: null, processedRecords: 7 }} />);
+
+    expect(document.body.textContent ?? '').not.toContain('/ 0');
+    expect(screen.getByText(i18n.t('import.progress.processedOnly', { done: 7 }))).toBeInTheDocument();
+  });
+
+  it('should still show the done/total records text when totalRecords is known', () => {
+    render(<ImportProgress job={{ ...baseJob, totalRecords: 120, processedRecords: 40 }} />);
+
+    expect(
+      screen.getByText(i18n.t('import.progress.records', { done: 40, total: 120 })),
+    ).toBeInTheDocument();
   });
 });

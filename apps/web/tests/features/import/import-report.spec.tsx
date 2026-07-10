@@ -31,7 +31,7 @@
  *     WITHOUT it and without crashing.
  * ────────────────────────────────────────────────────────────────────────
  */
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import type { ImportJobResponse, ImportSummary } from '@bingelog/shared';
@@ -93,5 +93,52 @@ describe('ImportReport', () => {
     render(<ImportReport job={{ ...terminalBase, status: 'COMPLETED_WITH_ERRORS', summary }} />);
 
     expect(screen.getByTestId('import-summary')).toBeInTheDocument();
+  });
+
+  /**
+   * ──────────────────────────────────────────────────────────────────────
+   * m1 — summary block labels must go through i18n (currently hard-coded
+   * English: "shows"/"episodes"/"movies"/"favorites"/"ratings"/"lists").
+   *
+   * NOTE FOR THE GREEN-PHASE DEVELOPER — i18n the six <dt> labels of the
+   * `import-summary` <dl>. The mapping between importSummarySchema fields and
+   * the new keys (see import-i18n.spec.ts for the fr/en symmetry lock):
+   *
+   *     shows           -> import.report.summary.shows
+   *     episodesWatched -> import.report.summary.episodes
+   *     movies          -> import.report.summary.movies
+   *     favorites       -> import.report.summary.favorites
+   *     ratings         -> import.report.summary.ratings
+   *     lists           -> import.report.summary.lists
+   *
+   * (importSummarySchema also carries `unresolved`, but the report surfaces it
+   * via the existing import.report.unresolved line, not inside this block.)
+   *
+   * Each <dt> must render t('import.report.summary.<key>') instead of the raw
+   * English word. This test asserts the translated labels appear; while the
+   * keys are missing, t() returns the raw key string (e.g.
+   * "import.report.summary.shows"), which is NOT in the DOM → RED.
+   * ──────────────────────────────────────────────────────────────────────
+   */
+  it('should render the summary block labels via i18n (no hard-coded English)', () => {
+    const summary: ImportSummary = {
+      shows: 12,
+      episodesWatched: 340,
+      movies: 8,
+      favorites: 5,
+      ratings: 20,
+      lists: 3,
+      unresolved: 2,
+    };
+
+    render(<ImportReport job={{ ...terminalBase, status: 'COMPLETED_WITH_ERRORS', summary }} />);
+
+    const block = within(screen.getByTestId('import-summary'));
+    expect(block.getByText(i18n.t('import.report.summary.shows'))).toBeInTheDocument();
+    expect(block.getByText(i18n.t('import.report.summary.episodes'))).toBeInTheDocument();
+    expect(block.getByText(i18n.t('import.report.summary.movies'))).toBeInTheDocument();
+    expect(block.getByText(i18n.t('import.report.summary.favorites'))).toBeInTheDocument();
+    expect(block.getByText(i18n.t('import.report.summary.ratings'))).toBeInTheDocument();
+    expect(block.getByText(i18n.t('import.report.summary.lists'))).toBeInTheDocument();
   });
 });

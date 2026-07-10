@@ -20,11 +20,19 @@
  *   import.errors.fileTooLarge   ({{maxMb}})
  *   import.status.PENDING | PROCESSING | COMPLETED | COMPLETED_WITH_ERRORS | FAILED
  *   import.progress.records      ({{done}} / {{total}})
+ *   import.progress.label        (progress bar accessible name — m3)
+ *   import.progress.processedOnly ({{done}}, shown when total unknown — m2)
  *   import.report.success
  *   import.report.withErrors
  *   import.report.failed
  *   import.report.processed      ({{count}})
  *   import.report.unresolved     ({{count}})
+ *   import.report.summary.shows       (summary block labels — m1)
+ *   import.report.summary.episodes
+ *   import.report.summary.movies
+ *   import.report.summary.favorites
+ *   import.report.summary.ratings
+ *   import.report.summary.lists
  *   import.history.title
  *   import.empty
  *   import.uploadDisabledActive
@@ -48,11 +56,19 @@ const REQUIRED_KEYS = [
   'import.status.COMPLETED_WITH_ERRORS',
   'import.status.FAILED',
   'import.progress.records',
+  'import.progress.label',
+  'import.progress.processedOnly',
   'import.report.success',
   'import.report.withErrors',
   'import.report.failed',
   'import.report.processed',
   'import.report.unresolved',
+  'import.report.summary.shows',
+  'import.report.summary.episodes',
+  'import.report.summary.movies',
+  'import.report.summary.favorites',
+  'import.report.summary.ratings',
+  'import.report.summary.lists',
   'import.history.title',
   'import.empty',
   'import.uploadDisabledActive',

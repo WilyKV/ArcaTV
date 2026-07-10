@@ -78,14 +78,24 @@
       "FAILED": "Failed"
     },
     "progress": {
-      "records": "{{done}} / {{total}} records processed"
+      "records": "{{done}} / {{total}} records processed",
+      "label": "Import progress",
+      "processedOnly": "{{done}} records processed"
     },
     "report": {
       "success": "Import completed successfully.",
       "withErrors": "Import finished, but some items could not be resolved.",
       "failed": "The import failed.",
       "processed": "{{count}} records processed",
-      "unresolved": "{{count}} unresolved records"
+      "unresolved": "{{count}} unresolved records",
+      "summary": {
+        "shows": "Shows",
+        "episodes": "Episodes watched",
+        "movies": "Movies",
+        "favorites": "Favorites",
+        "ratings": "Ratings",
+        "lists": "Lists"
+      }
     }
   },
   "ratings": {

@@ -248,6 +248,106 @@ describe('ImportPage', () => {
     expect(mutate.mock.calls[0]?.[0]).toBe(file);
   });
 
+  /**
+   * ──────────────────────────────────────────────────────────────────────
+   * M1 — Historique live: refresh the jobs list when the tracked job reaches
+   * a TERMINAL status.
+   *
+   * TARGET BEHAVIOUR: `useImportJob` polls the tracked job. The moment its
+   * status flips to COMPLETED / COMPLETED_WITH_ERRORS / FAILED, the page must
+   * invalidate the `['import','jobs']` query so the "Historique" section shows
+   * the final status instead of staying frozen on PENDING/PROCESSING until a
+   * manual refresh.
+   *
+   * NOTE FOR THE GREEN-PHASE DEVELOPER — expected implementation:
+   *   Add a GUARDED effect to ImportPage:
+   *
+   *     const queryClient = useQueryClient();
+   *     const currentStatus = currentJob?.status;
+   *     useEffect(() => {
+   *       if (currentStatus !== undefined && isImportTerminal(currentStatus)) {
+   *         void queryClient.invalidateQueries({ queryKey: ['import', 'jobs'] });
+   *       }
+   *     }, [currentStatus, queryClient]);
+   *
+   *   - The dependency is the STATUS (a primitive), so the effect only re-runs
+   *     on a real status change — it must NOT loop / fire on every render.
+   *   - It fires once on the PROCESSING→terminal transition. Re-rendering while
+   *     the status stays terminal must NOT invalidate again (dep unchanged).
+   *   - invalidateQueries is idempotent, so this is StrictMode-safe even if it
+   *     also fires once when the page mounts on an already-terminal job.
+   *
+   * TESTABILITY: this test renders <ImportPage /> DIRECTLY under a
+   * QueryClientProvider we own (not via the router harness), so we can (a) spy
+   * on OUR queryClient.invalidateQueries — ImportPage must reach it through
+   * `useQueryClient()` — and (b) drive the status transition with a plain RTL
+   * `rerender` after swapping the useImportJob mock's return value.
+   * ──────────────────────────────────────────────────────────────────────
+   */
+  describe('live history refresh on terminal transition (M1)', () => {
+    function renderDirect(queryClient: QueryClient): ReturnType<typeof render> {
+      return render(
+        <QueryClientProvider client={queryClient}>
+          <ImportPage />
+        </QueryClientProvider>,
+      );
+    }
+
+    it('should invalidate the jobs list when the tracked job becomes terminal', async () => {
+      const active = makeJob({ status: 'PROCESSING', totalRecords: 120, processedRecords: 60, completedAt: null });
+      useImportJobsMock.mockReturnValue(jobs([active]));
+      useImportJobMock.mockReturnValue(job(active));
+      useUploadImportMock.mockReturnValue(idleUpload());
+
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+      const { rerender } = renderDirect(queryClient);
+
+      // Still active: the terminal effect must not have refreshed the list yet.
+      await screen.findByRole('progressbar');
+      expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['import', 'jobs'] });
+
+      // Poll returns a terminal snapshot of the SAME job; the list is still
+      // stale (shows the PROCESSING job) until the effect refreshes it.
+      const done = job({ ...active, status: 'COMPLETED', processedRecords: 120, completedAt: new Date().toISOString() });
+      useImportJobMock.mockReturnValue(done);
+
+      rerender(
+        <QueryClientProvider client={queryClient}>
+          <ImportPage />
+        </QueryClientProvider>,
+      );
+
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['import', 'jobs'] });
+    });
+
+    it('should NOT re-invalidate the jobs list while the status stays terminal (no loop)', async () => {
+      const terminal = makeJob({ status: 'COMPLETED', totalRecords: 120, processedRecords: 120 });
+      useImportJobsMock.mockReturnValue(jobs([terminal]));
+      useImportJobMock.mockReturnValue(job(terminal));
+      useUploadImportMock.mockReturnValue(idleUpload());
+
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+      const { rerender } = renderDirect(queryClient);
+      await screen.findByText(i18n.t('import.report.success'));
+
+      // At most one invalidation for the already-terminal mount.
+      invalidateSpy.mockClear();
+
+      // A re-render with the SAME terminal status must not fire again.
+      rerender(
+        <QueryClientProvider client={queryClient}>
+          <ImportPage />
+        </QueryClientProvider>,
+      );
+
+      expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['import', 'jobs'] });
+    });
+  });
+
   it('should switch the current job to the newly uploaded job id on upload success', async () => {
     const user = userEvent.setup();
     const newJob = makeJob({ id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', status: 'PENDING', totalRecords: null, processedRecords: 0, completedAt: null });
