@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  importJobListResponseSchema,
   importJobResponseSchema,
   importStatusSchema,
   importSummarySchema,
+  type ImportJobListResponse,
   type ImportJobResponse,
   type ImportSummary,
 } from '../src/contracts/import.contract.js';
@@ -262,5 +264,117 @@ describe('importJobResponseSchema', () => {
 
   it('rejects an unexpected extra top-level field (.strict()), e.g. a leaked userId', () => {
     expect(importJobResponseSchema.safeParse({ ...VALID_JOB, userId: 'leak' }).success).toBe(false);
+  });
+});
+
+/**
+ * ============================================================================
+ * NOTE FOR THE GREEN-PHASE DEVELOPER — T-g.0 (schéma liste shared)
+ * ============================================================================
+ * These tests require a NEW export that does not exist yet:
+ *
+ *   export const importJobListResponseSchema = z.array(importJobResponseSchema);
+ *   export type ImportJobListResponse = z.infer<typeof importJobListResponseSchema>;
+ *
+ * to be added to `packages/shared/src/contracts/import.contract.ts` AND
+ * surfaced from the barrel. Concretely, extend the existing explicit re-export
+ * block in `packages/shared/src/contracts/index.ts` (the one that already lists
+ * `importJobResponseSchema`, `importJobIdParamSchema`, …) with the two new
+ * names:
+ *
+ *   export {
+ *     importSummarySchema,
+ *     importJobResponseSchema,
+ *     importJobListResponseSchema,   // <-- add
+ *     importJobIdParamSchema,
+ *     type ImportSummary,
+ *     type ImportJobResponse,
+ *     type ImportJobListResponse,    // <-- add
+ *     type ImportJobIdParam,
+ *   } from './import.contract.js';
+ *
+ * so `@bingelog/shared` re-exports it like every other contract symbol. The
+ * list schema is a PLAIN `z.array(...)` (no `{ items: [...] }` envelope) — the
+ * import list endpoint returns a bare JSON array. Because each element is the
+ * already-`.strict()` `importJobResponseSchema`, per-item extra-field
+ * rejection comes for free (asserted below).
+ * ============================================================================
+ */
+describe('importJobListResponseSchema', () => {
+  const VALID_JOB: ImportJobResponse = {
+    id: VALID_UUID,
+    status: 'COMPLETED',
+    sourceFormat: 'v2-consolidated',
+    fileName: 'tvtime-export.zip',
+    totalRecords: 128,
+    processedRecords: 128,
+    unresolvedRecords: 0,
+    startedAt: '2026-07-09T10:00:00.000Z',
+    completedAt: '2026-07-09T10:00:05.000Z',
+    createdAt: '2026-07-09T09:59:58.000Z',
+  };
+
+  const SECOND_JOB: ImportJobResponse = {
+    id: '018f5e3a-9c3e-7c3a-9c3e-000000000002',
+    status: 'PENDING',
+    sourceFormat: null,
+    fileName: null,
+    totalRecords: null,
+    processedRecords: 0,
+    unresolvedRecords: 0,
+    startedAt: null,
+    completedAt: null,
+    createdAt: '2026-07-09T11:00:00.000Z',
+  };
+
+  it('accepts an empty array (user has never imported anything)', () => {
+    expect(importJobListResponseSchema.safeParse([]).success).toBe(true);
+  });
+
+  it('accepts a single-element array of one valid job', () => {
+    expect(importJobListResponseSchema.safeParse([VALID_JOB]).success).toBe(true);
+  });
+
+  it('accepts an N-element array of valid jobs', () => {
+    const many = [VALID_JOB, SECOND_JOB, { ...VALID_JOB, id: '018f5e3a-9c3e-7c3a-9c3e-000000000003' }];
+    expect(importJobListResponseSchema.safeParse(many).success).toBe(true);
+  });
+
+  it('parses to a value that is a real array with the same length', () => {
+    const parsed = importJobListResponseSchema.parse([VALID_JOB, SECOND_JOB]);
+    expect(Array.isArray(parsed)).toBe(true);
+    expect(parsed).toHaveLength(2);
+  });
+
+  it('rejects a non-array value (e.g. an object envelope)', () => {
+    expect(importJobListResponseSchema.safeParse({ items: [VALID_JOB] }).success).toBe(false);
+  });
+
+  it('rejects when ANY element carries an unexpected extra field (per-item .strict())', () => {
+    expect(
+      importJobListResponseSchema.safeParse([VALID_JOB, { ...SECOND_JOB, userId: 'leak' }]).success,
+    ).toBe(false);
+  });
+
+  it('rejects when ANY element has a non-uuid id', () => {
+    expect(
+      importJobListResponseSchema.safeParse([VALID_JOB, { ...SECOND_JOB, id: 'not-a-uuid' }]).success,
+    ).toBe(false);
+  });
+
+  it('rejects when ANY element has an invalid status literal', () => {
+    expect(
+      importJobListResponseSchema.safeParse([{ ...VALID_JOB, status: 'DONE' }, SECOND_JOB]).success,
+    ).toBe(false);
+  });
+
+  it('rejects when ANY element is missing a required field', () => {
+    const { id: _omit, ...withoutId } = SECOND_JOB;
+    expect(importJobListResponseSchema.safeParse([VALID_JOB, withoutId]).success).toBe(false);
+  });
+
+  it('exposes ImportJobListResponse as the array element type (compile-time guard)', () => {
+    const list: ImportJobListResponse = [VALID_JOB, SECOND_JOB];
+    expect(list).toHaveLength(2);
   });
 });

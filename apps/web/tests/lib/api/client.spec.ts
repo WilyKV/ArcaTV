@@ -80,6 +80,119 @@ describe('apiRequest', () => {
       const [call] = callLogFor('GET /widgets');
       expect(call?.init?.body).toBeUndefined();
     });
+
+    it('should keep serializing a plain object body to JSON (non-regression lock for the JSON path)', async () => {
+      const { callLogFor } = mockFetch({ 'POST /widgets': jsonResponse(201, { id: '1' }) });
+
+      await apiRequest('/widgets', { method: 'POST', body: { name: 'gizmo', nested: { a: 1 } } });
+
+      const [call] = callLogFor('POST /widgets');
+      expect(getRequestHeader(call?.init, 'Content-Type')).toBe('application/json');
+      expect(call?.init?.body).toBe(JSON.stringify({ name: 'gizmo', nested: { a: 1 } }));
+      expect(call?.init?.body instanceof FormData).toBe(false);
+    });
+  });
+
+  /**
+   * ==========================================================================
+   * NOTE FOR THE GREEN-PHASE DEVELOPER — T-g.1 (patch client multipart)
+   * ==========================================================================
+   * These tests require `buildInit` (apps/web/src/lib/api/client.ts, ~L44-48)
+   * to grow a FormData branch. The body-serialization block:
+   *
+   *   const headers: Record<string, string> = {};
+   *   if (options.body !== undefined) {
+   *     headers['Content-Type'] = 'application/json';
+   *     init.body = JSON.stringify(options.body);
+   *   }
+   *
+   * becomes a two-branch conditional that leaves the JSON path UNCHANGED:
+   *
+   *   const headers: Record<string, string> = {};
+   *   if (options.body instanceof FormData) {
+   *     // Multipart upload: pass the FormData through untouched. Do NOT set
+   *     // Content-Type — the browser must add its own `multipart/form-data;
+   *     // boundary=...` header, and JSON.stringify would destroy the payload.
+   *     init.body = options.body;
+   *   } else if (options.body !== undefined) {
+   *     headers['Content-Type'] = 'application/json';
+   *     init.body = JSON.stringify(options.body);
+   *   }
+   *
+   * Everything else in `buildInit`/`performRequest` stays as-is: the
+   * Authorization header is still appended after this block (so auth is
+   * preserved for uploads), and retry-on-401 replays the SAME `options`
+   * object — hence the same FormData instance — because `performRequest`
+   * recurses with the original `options`.
+   *
+   * jsdom (the vitest environment for apps/web) provides a global `FormData`
+   * constructor and `instanceof FormData` works, so these tests run without
+   * any extra polyfill. The mockFetch helper records `init.body` verbatim,
+   * so `toBe(formData)` identity assertions hold.
+   * ==========================================================================
+   */
+  describe('multipart body / FormData', () => {
+    it('should pass a FormData body through untouched instead of JSON-stringifying it', async () => {
+      const form = new FormData();
+      form.append('file', new Blob(['zip-bytes'], { type: 'application/zip' }), 'export.zip');
+      const { callLogFor } = mockFetch({ 'POST /imports': jsonResponse(201, { id: 'job-1' }) });
+
+      await apiRequest('/imports', { method: 'POST', body: form });
+
+      const [call] = callLogFor('POST /imports');
+      expect(call?.init?.body).toBe(form);
+      expect(call?.init?.body instanceof FormData).toBe(true);
+      expect(typeof call?.init?.body).not.toBe('string');
+    });
+
+    it('should NOT set a Content-Type header for a FormData body (browser sets the boundary)', async () => {
+      const form = new FormData();
+      form.append('file', new Blob(['zip-bytes']), 'export.zip');
+      const { callLogFor } = mockFetch({ 'POST /imports': jsonResponse(201, { id: 'job-1' }) });
+
+      await apiRequest('/imports', { method: 'POST', body: form });
+
+      const [call] = callLogFor('POST /imports');
+      expect(getRequestHeader(call?.init, 'Content-Type')).toBeUndefined();
+    });
+
+    it('should still attach the Bearer token for a FormData upload (auth preserved)', async () => {
+      tokenStore.set('session-token');
+      const form = new FormData();
+      form.append('file', new Blob(['zip-bytes']), 'export.zip');
+      const { callLogFor } = mockFetch({ 'POST /imports': jsonResponse(201, { id: 'job-1' }) });
+
+      await apiRequest('/imports', { method: 'POST', body: form });
+
+      const [call] = callLogFor('POST /imports');
+      expect(getRequestHeader(call?.init, 'Authorization')).toBe('Bearer session-token');
+    });
+
+    it('should replay the SAME FormData body when retrying after a 401 refresh', async () => {
+      tokenStore.set('expired-token');
+      const form = new FormData();
+      form.append('file', new Blob(['zip-bytes']), 'export.zip');
+      const { callsFor, callLogFor } = mockFetch({
+        'POST /imports': [
+          problemResponse(401, { title: 'Unauthorized', code: AuthErrorCode.INVALID_CREDENTIALS }),
+          jsonResponse(201, { id: 'job-1' }),
+        ],
+        'POST /auth/refresh': jsonResponse(200, accessTokenBody),
+      });
+
+      const result = await apiRequest('/imports', { method: 'POST', body: form });
+
+      expect(result).toEqual({ id: 'job-1' });
+      expect(callsFor('POST /imports')).toBe(2);
+      expect(callsFor('POST /auth/refresh')).toBe(1);
+
+      const [firstCall, secondCall] = callLogFor('POST /imports');
+      expect(firstCall?.init?.body).toBe(form);
+      expect(secondCall?.init?.body).toBe(form);
+      expect(secondCall?.init?.body instanceof FormData).toBe(true);
+      expect(getRequestHeader(secondCall?.init, 'Authorization')).toBe('Bearer new-token');
+      expect(getRequestHeader(secondCall?.init, 'Content-Type')).toBeUndefined();
+    });
   });
 
   describe('authorization header', () => {

@@ -57,6 +57,10 @@ export const importJobResponseSchema = z
 
 export type ImportJobResponse = z.infer<typeof importJobResponseSchema>;
 
+export const importJobListResponseSchema = z.array(importJobResponseSchema);
+
+export type ImportJobListResponse = z.infer<typeof importJobListResponseSchema>;
+
 export const importJobIdParamSchema = z
   .object({
     importJobId: z.string().uuid(),
