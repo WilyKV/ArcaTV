@@ -1,7 +1,10 @@
 import { assertNever } from '../../domain/assert-never.js';
 import { ImportJobNotFoundError } from '../../domain/errors.js';
 import {
+  FOLLOWED_TV_SHOW_FILE_NAME,
+  FOLLOWED_TV_SHOW_SOURCE_FILE_NAME,
   LEGACY_FILE_NAME,
+  SHOW_SEEN_EPISODE_LATEST_FILE_NAME,
   USER_TV_SHOW_DATA_FILE_NAME,
   V2_CONSOLIDATED_FILE_NAME,
 } from '../../domain/parsing/source-format.js';
@@ -137,6 +140,14 @@ export class ProcessImportJobUseCase {
         return parseMovieRow({ rowNumber: record.rowNumber ?? 0, columns: payload.columns });
       case USER_TV_SHOW_DATA_FILE_NAME:
         return parseUserTvShowDataRow({ rowNumber: record.rowNumber ?? 0, columns: payload.columns });
+      case FOLLOWED_TV_SHOW_FILE_NAME:
+      case SHOW_SEEN_EPISODE_LATEST_FILE_NAME:
+      case FOLLOWED_TV_SHOW_SOURCE_FILE_NAME:
+        return {
+          kind: 'ignored',
+          rowNumber: record.rowNumber ?? 0,
+          reason: `${payload.fileTag} is metadata, not imported in M1`,
+        };
       default:
         state.pendingRemaining += 1;
         return null;

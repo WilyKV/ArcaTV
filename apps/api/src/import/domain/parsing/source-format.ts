@@ -34,6 +34,18 @@ export const LEGACY_FILE_NAME = 'tracking-prod-records.csv';
  * whitelist).
  */
 export const USER_TV_SHOW_DATA_FILE_NAME = 'user_tv_show_data.csv';
+/**
+ * T-e0: exported alongside the other file-name constants so
+ * `ProcessImportJobUseCase` can dispatch these three complementary/metadata
+ * files (redundant with `tracking-prod-records-v2.csv`, see that use-case's
+ * spec) to the `ignored` `ImportItem` variant without re-declaring the
+ * literals a second time — same pattern, same file as
+ * `V2_CONSOLIDATED_FILE_NAME`/`LEGACY_FILE_NAME`/`USER_TV_SHOW_DATA_FILE_NAME`.
+ * Values copied verbatim from `zip-archive.reader.ts`'s `RELEVANT_FILE_NAMES`.
+ */
+export const FOLLOWED_TV_SHOW_FILE_NAME = 'followed_tv_show.csv';
+export const SHOW_SEEN_EPISODE_LATEST_FILE_NAME = 'show_seen_episode_latest.csv';
+export const FOLLOWED_TV_SHOW_SOURCE_FILE_NAME = 'followed_tv_show_source.csv';
 
 /** Detects which TV Time GDPR export schema generation a file set matches. */
 export function detectSourceFormat(fileNames: string[]): SourceFormat {

@@ -664,6 +664,32 @@ const FAVORITE_TAG = 'user_tv_show_data.csv';
  */
 const STILL_OUT_OF_SCOPE_TAG = 'user_show_ratings.csv';
 
+/**
+ * T-e0 — the three GDPR-export files confirmed complementary/metadata-only
+ * for M1 (see `RELEVANT_FILE_NAMES` in `infrastructure/zip-archive.reader.ts`,
+ * where these three exact literals are ALREADY whitelisted for extraction —
+ * they DO reach `ImportRecord` rows via `readRelevantRows`, they are just
+ * never resolved into any tracked-item write in M1). See the dedicated
+ * "T-e0 — complementary metadata files" describe block below for the full
+ * contract these constants back.
+ */
+const FOLLOWED_TV_SHOW_TAG = 'followed_tv_show.csv';
+const SHOW_SEEN_EPISODE_LATEST_TAG = 'show_seen_episode_latest.csv';
+const FOLLOWED_TV_SHOW_SOURCE_TAG = 'followed_tv_show_source.csv';
+/**
+ * Deliberately NOT one of the 9 filenames whitelisted by
+ * `RELEVANT_FILE_NAMES` in `zip-archive.reader.ts` — this simulates a
+ * fileTag genuinely unknown to the whole pipeline (as opposed to
+ * `STILL_OUT_OF_SCOPE_TAG`/`FOLLOWED_TV_SHOW_TAG`/etc., which ARE
+ * whitelisted extraction-side, only some of them handled dispatch-side as
+ * of this tranche). Used by the T-e0 non-regression test below to pin down
+ * that an unrecognized fileTag still falls into the `default` branch
+ * (PENDING, `pendingRemaining += 1`) and must NEVER be silently
+ * reclassified as IGNORED — only the three named complementary files above
+ * get that treatment.
+ */
+const FUTURE_UNKNOWN_TAG = 'some-future-file.csv';
+
 const NOW_ISO = '2026-07-09T10:00:00.000Z';
 
 const DEFAULT_SHOW_TVDB_ID = 111;
@@ -2194,6 +2220,261 @@ describe('ProcessImportJobUseCase', () => {
       expect(deps.recordRepository.findByJobAndStatus).not.toHaveBeenCalled();
       expect(deps.movieResolverFactory).not.toHaveBeenCalled();
       expect(deps.favoriteWriter.upsertFavoriteShow).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('T-e0 — complementary metadata files dispatch to IGNORED, unblocking finalize', () => {
+    /**
+     * ==========================================================================
+     * NOTE FOR THE GREEN-PHASE DEVELOPER — T-e0 (complementary files → IGNORED)
+     * ==========================================================================
+     * DECISION (validated, product/scope call — CLAUDE.md M1 priority #1 is
+     * import RELIABILITY, i.e. every real export must be able to reach
+     * `finalize`, not just ones lacking these three files):
+     * `followed_tv_show.csv`, `show_seen_episode_latest.csv` and
+     * `followed_tv_show_source.csv` are TV Time GDPR-export files that
+     * `zip-archive.reader.ts`'s `RELEVANT_FILE_NAMES` whitelist ALREADY
+     * extracts verbatim (lines 14-24 of that file list all 9 relevant
+     * filenames, these three among them) — so `ImportRecord` rows for them
+     * DO get created by `CreateImportJobUseCase` today, and DO reach this
+     * use-case's `PENDING` batch. But their DATA is redundant metadata
+     * already fully covered by other files in the same export
+     * (`followed_tv_show.csv`/`followed_tv_show_source.csv` duplicate
+     * information `tracking-prod-records-v2.csv`'s `user-series-*` rows
+     * already carry; `show_seen_episode_latest.csv` is a derived "latest
+     * seen episode per show" rollup, not a new fact beyond what
+     * `watch-episode-*` rows already encode) — nothing in M1's tracked
+     * fields (docs/import-schema.md) needs a dedicated parser for them.
+     *
+     * TODAY'S BUG: before this tranche, `parseRecord`'s
+     * `switch (payload.fileTag)` had no `case` for any of the three, so
+     * they fell into `default: state.pendingRemaining += 1; return null;`.
+     * Since the reader ALWAYS extracts all 9 whitelisted files when
+     * present, ANY real-world export containing them (i.e. every one) could
+     * NEVER reach `pendingRemaining === 0`, so `finalizeIfComplete` could
+     * never fire — the job stays `PROCESSING` forever. That is the bug this
+     * tranche fixes.
+     *
+     * REQUIRED PRODUCTION CHANGES (both genuinely RED right now):
+     *
+     * 1. `apps/api/src/import/domain/parsing/source-format.ts` — export
+     *    three new literal constants alongside the existing
+     *    `V2_CONSOLIDATED_FILE_NAME`/`LEGACY_FILE_NAME`/
+     *    `USER_TV_SHOW_DATA_FILE_NAME` (same pattern, same file — do not
+     *    re-declare the literals anywhere else):
+     *      export const FOLLOWED_TV_SHOW_FILE_NAME = 'followed_tv_show.csv';
+     *      export const SHOW_SEEN_EPISODE_LATEST_FILE_NAME = 'show_seen_episode_latest.csv';
+     *      export const FOLLOWED_TV_SHOW_SOURCE_FILE_NAME = 'followed_tv_show_source.csv';
+     *    (Names verified character-for-character against this spec's
+     *    `FOLLOWED_TV_SHOW_TAG`/`SHOW_SEEN_EPISODE_LATEST_TAG`/
+     *    `FOLLOWED_TV_SHOW_SOURCE_TAG` constants above, themselves copied
+     *    verbatim from `zip-archive.reader.ts`'s `RELEVANT_FILE_NAMES` —
+     *    do not retype any of them from memory.)
+     *
+     * 2. `process-import-job.use-case.ts`'s `parseRecord` — add three new
+     *    `case` branches (import the three constants above instead of
+     *    inlining the literals a second time), each returning an
+     *    `ImportItem` of the EXISTING `{ kind: 'ignored', rowNumber, reason }`
+     *    variant (`domain/model/import-item.ts` — DO NOT add a new `kind`;
+     *    `'ignored'` already exists and `dispatchItem`'s `case 'ignored'`
+     *    already calls
+     *    `recordRepository.updateStatus(record.id, 'IGNORED', item.reason)`
+     *    unconditionally — no new dispatch wiring needed beyond
+     *    `parseRecord` itself):
+     *      case FOLLOWED_TV_SHOW_FILE_NAME:
+     *      case SHOW_SEEN_EPISODE_LATEST_FILE_NAME:
+     *      case FOLLOWED_TV_SHOW_SOURCE_FILE_NAME:
+     *        return {
+     *          kind: 'ignored',
+     *          rowNumber: record.rowNumber ?? 0,
+     *          reason: `${payload.fileTag} is metadata, not imported in M1`,
+     *        };
+     *    Exact reason WORDING is the green-phase developer's call — tests
+     *    below assert `expect.any(String)`, not a literal string, mirroring
+     *    this file's existing lenient-reason assertions (e.g. the
+     *    "not a favorite" IGNORED test earlier in this file). Do make the
+     *    reason mention which file it came from — that's the only thing an
+     *    operator reading `ImportRecord.note` in the DB has to go on.
+     *
+     * CRITICAL DISTINCTION — IGNORED (known, deliberately skipped) vs
+     * PENDING (default, unknown fileTag): do NOT collapse these two. The
+     * `default` branch of the switch
+     * (`state.pendingRemaining += 1; return null;`) MUST remain untouched
+     * and must keep catching every fileTag that is NOT one of the now-six
+     * explicitly handled tags (`V2_CONSOLIDATED_FILE_NAME`,
+     * `LEGACY_FILE_NAME`, `USER_TV_SHOW_DATA_FILE_NAME`, and the three new
+     * ones here). A genuinely unrecognized fileTag (a future export-format
+     * change, a corrupted `rawPayload.fileTag`, or — see the T-d4 block
+     * above — a still-unhandled ratings/lists file reserved for a later
+     * tranche) must keep blocking `finalize` via `pendingRemaining`, exactly
+     * as before. Only these three SPECIFIC, CONFIRMED-METADATA filenames get
+     * the new IGNORED treatment. See the "does NOT reclassify a genuinely
+     * unknown fileTag" test below, which pins this down against
+     * `FUTURE_UNKNOWN_TAG` (deliberately NOT one of the 9 filenames
+     * `zip-archive.reader.ts` whitelists, so it could never even reach this
+     * use-case in a real export — it exists purely to prove the `default`
+     * branch survives this tranche unchanged).
+     * ==========================================================================
+     */
+
+    it('marks a followed_tv_show.csv record IGNORED with an explicit reason and does not block finalize', async () => {
+      // Arrange
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-followed-tv-show',
+        rawPayload: { fileTag: FOLLOWED_TV_SHOW_TAG, columns: { some: 'legacy-followed-data' } },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      // Act
+      await useCase.execute(JOB_ID, USER_ID);
+
+      // Assert
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-followed-tv-show',
+        'IGNORED',
+        expect.any(String),
+      );
+      // A single IGNORED record must NOT increment pendingRemaining — proven
+      // indirectly (PassState.pendingRemaining is a private implementation
+      // detail) via finalize actually firing for a job with only this record.
+      expect(deps.jobRepository.finalize).toHaveBeenCalledWith(JOB_ID, {
+        status: 'COMPLETED',
+        processedRecords: 0,
+        unresolvedRecords: 0,
+        completedAt: NOW_ISO,
+      });
+    });
+
+    it('marks a show_seen_episode_latest.csv record IGNORED with an explicit reason and does not block finalize', async () => {
+      // Arrange
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-show-seen-latest',
+        rawPayload: { fileTag: SHOW_SEEN_EPISODE_LATEST_TAG, columns: { some: 'latest-seen-rollup' } },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      // Act
+      await useCase.execute(JOB_ID, USER_ID);
+
+      // Assert
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-show-seen-latest',
+        'IGNORED',
+        expect.any(String),
+      );
+      expect(deps.jobRepository.finalize).toHaveBeenCalledWith(JOB_ID, {
+        status: 'COMPLETED',
+        processedRecords: 0,
+        unresolvedRecords: 0,
+        completedAt: NOW_ISO,
+      });
+    });
+
+    it('marks a followed_tv_show_source.csv record IGNORED with an explicit reason and does not block finalize', async () => {
+      // Arrange
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-followed-tv-show-source',
+        rawPayload: { fileTag: FOLLOWED_TV_SHOW_SOURCE_TAG, columns: { some: 'follow-source-data' } },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      // Act
+      await useCase.execute(JOB_ID, USER_ID);
+
+      // Assert
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-followed-tv-show-source',
+        'IGNORED',
+        expect.any(String),
+      );
+      expect(deps.jobRepository.finalize).toHaveBeenCalledWith(JOB_ID, {
+        status: 'COMPLETED',
+        processedRecords: 0,
+        unresolvedRecords: 0,
+        completedAt: NOW_ISO,
+      });
+    });
+
+    it('finalizes COMPLETED with zero processed/unresolved records when a job is composed ONLY of the three complementary files', async () => {
+      // Arrange
+      const deps = createDeps();
+      const followedRow = buildRecordRow({
+        id: 'record-all-followed',
+        rowNumber: 1,
+        rawPayload: { fileTag: FOLLOWED_TV_SHOW_TAG, columns: {} },
+      });
+      const seenLatestRow = buildRecordRow({
+        id: 'record-all-seen-latest',
+        rowNumber: 2,
+        rawPayload: { fileTag: SHOW_SEEN_EPISODE_LATEST_TAG, columns: {} },
+      });
+      const followedSourceRow = buildRecordRow({
+        id: 'record-all-followed-source',
+        rowNumber: 3,
+        rawPayload: { fileTag: FOLLOWED_TV_SHOW_SOURCE_TAG, columns: {} },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([followedRow, seenLatestRow, followedSourceRow]);
+      const useCase = createUseCase(deps);
+
+      // Act
+      await useCase.execute(JOB_ID, USER_ID);
+
+      // Assert — this is the scenario that was IMPOSSIBLE before this
+      // tranche: a real export whose only records are these three
+      // "metadata-only" files must still reach a terminal COMPLETED status,
+      // not stay PROCESSING forever.
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledTimes(3);
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-all-followed',
+        'IGNORED',
+        expect.any(String),
+      );
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-all-seen-latest',
+        'IGNORED',
+        expect.any(String),
+      );
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-all-followed-source',
+        'IGNORED',
+        expect.any(String),
+      );
+      expect(deps.jobRepository.finalize).toHaveBeenCalledTimes(1);
+      expect(deps.jobRepository.finalize).toHaveBeenCalledWith(JOB_ID, {
+        status: 'COMPLETED',
+        processedRecords: 0,
+        unresolvedRecords: 0,
+        completedAt: NOW_ISO,
+      });
+    });
+
+    it('does NOT reclassify a genuinely unknown fileTag as IGNORED — the default branch still leaves it PENDING and withholds finalize', async () => {
+      // Arrange
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-future-unknown',
+        rawPayload: { fileTag: FUTURE_UNKNOWN_TAG, columns: { some: 'not-yet-invented-column' } },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      // Act
+      await useCase.execute(JOB_ID, USER_ID);
+
+      // Assert — this is the CONTRAST case: no updateStatus call at all (the
+      // record stays PENDING, untouched), and finalize never fires — the
+      // same `pendingRemaining` default-branch behavior already covered by
+      // `STILL_OUT_OF_SCOPE_TAG` above, pinned down separately here so a
+      // future green-phase change to the three named complementary files can
+      // never accidentally widen to swallow this case too.
+      expect(deps.recordRepository.updateStatus).not.toHaveBeenCalled();
+      expect(deps.jobRepository.finalize).not.toHaveBeenCalled();
     });
   });
 });
