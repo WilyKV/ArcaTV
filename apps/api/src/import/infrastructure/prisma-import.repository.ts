@@ -69,6 +69,35 @@ export class PrismaImportRepository implements ImportJobRepositoryPort, ImportRe
     return toImportJobRecord(row);
   }
 
+  async createWithRecords(
+    input: CreateImportJobInput,
+    records: Array<{ rowNumber: number; rawPayload: unknown }>,
+  ): Promise<ImportJobRecord> {
+    return this.prisma.$transaction(async (tx) => {
+      const job = await tx.importJob.create({
+        data: {
+          userId: input.userId,
+          status: input.status,
+          sourceFormat: input.sourceFormat,
+          fileName: input.fileName,
+          fileChecksum: input.fileChecksum,
+          totalRecords: input.totalRecords,
+        },
+      });
+      if (records.length > 0) {
+        await tx.importRecord.createMany({
+          data: records.map((record) => ({
+            importJobId: job.id,
+            rowNumber: record.rowNumber,
+            rawPayload: record.rawPayload as Prisma.InputJsonValue,
+            status: 'PENDING' as const,
+          })),
+        });
+      }
+      return toImportJobRecord(job);
+    });
+  }
+
   async findById(jobId: string, userId: string): Promise<ImportJobRecord | null> {
     const row = await this.prisma.importJob.findUnique({ where: { id: jobId, userId } });
     return row !== null ? toImportJobRecord(row) : null;

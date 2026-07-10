@@ -68,7 +68,6 @@ import { ImportJobScheduler } from './import-job.scheduler.js';
           fileHasher,
           archiveReader,
           jobRepository: repository,
-          recordRepository: repository,
         }),
     },
     {

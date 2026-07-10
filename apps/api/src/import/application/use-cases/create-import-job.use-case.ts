@@ -2,13 +2,11 @@ import { detectSourceFormat } from '../../domain/parsing/source-format.js';
 import type { ArchiveReaderPort } from '../ports/archive-reader.port.js';
 import type { FileHasherPort } from '../ports/file-hasher.port.js';
 import type { ImportJobRecord, ImportJobRepositoryPort } from '../ports/import-job-repository.port.js';
-import type { ImportRecordRepositoryPort } from '../ports/import-record-repository.port.js';
 
 export interface CreateImportJobDeps {
   fileHasher: FileHasherPort;
   archiveReader: ArchiveReaderPort;
-  jobRepository: Pick<ImportJobRepositoryPort, 'findByChecksum' | 'create'>;
-  recordRepository: Pick<ImportRecordRepositoryPort, 'createManyRaw'>;
+  jobRepository: Pick<ImportJobRepositoryPort, 'findByChecksum' | 'createWithRecords'>;
 }
 
 export interface CreateImportJobInput {
@@ -40,21 +38,19 @@ export class CreateImportJobUseCase {
   private async createFromArchive(input: CreateImportJobInput, checksum: string): Promise<ImportJobRecord> {
     const sourceFormat = detectSourceFormat(this.deps.archiveReader.entryNames(input.fileBuffer));
     const rows = await this.deps.archiveReader.readRelevantRows(input.fileBuffer);
-    const job = await this.deps.jobRepository.create({
-      userId: input.userId,
-      status: 'PENDING',
-      sourceFormat,
-      fileName: input.fileName,
-      fileChecksum: checksum,
-      totalRecords: rows.length,
-    });
-    await this.deps.recordRepository.createManyRaw(
-      job.id,
+    return this.deps.jobRepository.createWithRecords(
+      {
+        userId: input.userId,
+        status: 'PENDING',
+        sourceFormat,
+        fileName: input.fileName,
+        fileChecksum: checksum,
+        totalRecords: rows.length,
+      },
       rows.map((row) => ({
         rowNumber: row.rowNumber,
         rawPayload: { fileTag: row.fileTag, columns: row.columns },
       })),
     );
-    return job;
   }
 }

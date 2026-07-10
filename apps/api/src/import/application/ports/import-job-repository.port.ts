@@ -44,6 +44,18 @@ export interface FinalizeImportJobInput {
 export interface ImportJobRepositoryPort {
   findByChecksum(userId: string, checksum: string): Promise<ImportJobRecord | null>;
   create(input: CreateImportJobInput): Promise<ImportJobRecord>;
+  /**
+   * Atomically creates the `ImportJob` AND its raw `ImportRecord` rows in a
+   * SINGLE Prisma interactive transaction (T-b reliability fix, ADR-0010):
+   * if the record insert fails, the job is NOT persisted (so no checksum is
+   * registered and re-uploading the same file stays possible). Replaces the
+   * former non-transactional `create` + `createManyRaw` pair in the create
+   * flow.
+   */
+  createWithRecords(
+    input: CreateImportJobInput,
+    records: Array<{ rowNumber: number; rawPayload: unknown }>,
+  ): Promise<ImportJobRecord>;
   findById(jobId: string, userId: string): Promise<ImportJobRecord | null>;
   findAllByUser(userId: string): Promise<ImportJobRecord[]>;
   /**

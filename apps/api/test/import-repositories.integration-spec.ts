@@ -488,6 +488,259 @@ describe('import repositories (integration)', () => {
     });
   });
 
+  /**
+   * ==========================================================================
+   * T-b RELIABILITY FIX — createWithRecords: ATOMIC job + records creation
+   * ==========================================================================
+   * PRIORITY #1 (import reliability, ADR-0010) BUG being closed here.
+   *
+   * `CreateImportJobUseCase` used to persist the `ImportJob` and its
+   * `ImportRecord` rows in TWO SEPARATE, NON-transactional repository calls
+   * (`jobRepository.create(...)` THEN `recordRepository.createManyRaw(...)`).
+   * If the second call failed AFTER the first committed, the job was left
+   * ORPHANED (committed, 0 records, `fileChecksum` already persisted). The
+   * checksum idempotence guard would then return that orphan on every
+   * re-upload of the same file — permanently locking the user out of ever
+   * importing it. This tranche makes the two writes ATOMIC.
+   *
+   * NOTE FOR THE GREEN-PHASE DEVELOPER:
+   *
+   * 1) Port change (application/ports/import-job-repository.port.ts) — new
+   *    method on `ImportJobRepositoryPort`, reusing the EXISTING
+   *    `CreateImportJobInput` shape already exported from that file:
+   *
+   *      createWithRecords(
+   *        input: CreateImportJobInput,
+   *        records: Array<{ rowNumber: number; rawPayload: unknown }>,
+   *      ): Promise<ImportJobRecord>;
+   *
+   * 2) Implementation (infrastructure/prisma-import.repository.ts) — ONE Prisma
+   *    interactive transaction; if the record insert throws, the job.create is
+   *    rolled back with it, so NO row (and thus NO checksum) is persisted:
+   *
+   *      async createWithRecords(input, records) {
+   *        return this.prisma.$transaction(async (tx) => {
+   *          const job = await tx.importJob.create({ data: {
+   *            userId: input.userId, status: input.status,
+   *            sourceFormat: input.sourceFormat, fileName: input.fileName,
+   *            fileChecksum: input.fileChecksum, totalRecords: input.totalRecords,
+   *          }});
+   *          if (records.length > 0) {
+   *            await tx.importRecord.createMany({ data: records.map((r) => ({
+   *              importJobId: job.id, rowNumber: r.rowNumber,
+   *              rawPayload: r.rawPayload as Prisma.InputJsonValue, status: 'PENDING',
+   *            }))});
+   *          }
+   *          return toImportJobRecord(job);
+   *        });
+   *      }
+   *
+   *    (Guarding on `records.length > 0` mirrors `createManyRaw`'s existing
+   *    empty-array short-circuit — a zero-row archive still creates the job.)
+   *
+   * 3) `CreateImportJobUseCase` calls ONLY this method instead of `create` +
+   *    `createManyRaw`; `CreateImportJobDeps` drops `recordRepository` and
+   *    narrows `jobRepository` to `'findByChecksum' | 'createWithRecords'`.
+   *    import.module.ts drops the `recordRepository: repository` property from
+   *    the `CreateImportJobUseCase` factory. `createManyRaw` itself is KEPT
+   *    (still on the port + still covered by its own describe block above) —
+   *    it is simply no longer wired into the create flow.
+   *
+   * ROLLBACK TEST MECHANISM (chosen for robustness + faithfulness to the bug):
+   * a record whose `rowNumber` exceeds Postgres `int4` range (2^31) makes the
+   * `importRecord.createMany` step fail with a real DB error ("value out of
+   * range for type integer") — i.e. it fails at the RECORD-INSERT step, AFTER
+   * the job row was created inside the same transaction, exactly reproducing
+   * the production failure mode. A second scenario forces the JOB-INSERT step
+   * itself to fail (duplicate `@@unique([userId, fileChecksum])`) to prove the
+   * pre-existing job stays intact. Both prove: a failure never leaves a job
+   * without its records (nor the inverse), and `findByChecksum` finds nothing
+   * afterwards, so re-upload is possible.
+   * ==========================================================================
+   */
+  describe('createWithRecords — atomic ImportJob + ImportRecord creation (T-b reliability fix)', () => {
+    it('creates the ImportJob AND all its ImportRecords in one shot, records defaulting to PENDING, and returns the mapped job', async () => {
+      const user = await createUser('import-create-with-records-happy@bingelog.test');
+      const rawPayloadRow1 = { fileTag: 'tracking-v2', columns: { series_name: 'Breaking Bad' } };
+      const rawPayloadRow2 = { fileTag: 'tracking-v2', columns: { series_name: 'The Wire' } };
+      const rawPayloadRow3 = { fileTag: 'tracking-v2', columns: { series_name: 'Fargo' } };
+
+      const job = await repository.createWithRecords(
+        {
+          userId: user.id,
+          status: 'PENDING',
+          sourceFormat: 'v2-consolidated',
+          fileName: 'export.zip',
+          fileChecksum: 'checksum-create-with-records-happy',
+          totalRecords: 3,
+        },
+        [
+          { rowNumber: 1, rawPayload: rawPayloadRow1 },
+          { rowNumber: 2, rawPayload: rawPayloadRow2 },
+          { rowNumber: 3, rawPayload: rawPayloadRow3 },
+        ],
+      );
+
+      // Returned job is fully mapped.
+      expect(job.status).toBe('PENDING');
+      expect(job.totalRecords).toBe(3);
+      expect(job.fileChecksum).toBe('checksum-create-with-records-happy');
+
+      // The job row really exists in DB.
+      const jobRow = await prisma.importJob.findUniqueOrThrow({ where: { id: job.id } });
+      expect(jobRow.userId).toBe(user.id);
+
+      // All 3 records exist, linked to the job, PENDING, payloads round-trip.
+      const records = await prisma.importRecord.findMany({
+        where: { importJobId: job.id },
+        orderBy: { rowNumber: 'asc' },
+      });
+      expect(records).toHaveLength(3);
+      expect(records.map((record) => record.status)).toEqual(['PENDING', 'PENDING', 'PENDING']);
+      expect(records.map((record) => record.rawPayload)).toEqual([rawPayloadRow1, rawPayloadRow2, rawPayloadRow3]);
+      expect(records.map((record) => record.rowNumber)).toEqual([1, 2, 3]);
+    });
+
+    it('creates the job even when the archive yielded zero rows (empty records array, still atomic)', async () => {
+      const user = await createUser('import-create-with-records-empty@bingelog.test');
+
+      const job = await repository.createWithRecords(
+        {
+          userId: user.id,
+          status: 'PENDING',
+          sourceFormat: 'unknown',
+          fileName: 'empty.zip',
+          fileChecksum: 'checksum-create-with-records-empty',
+          totalRecords: 0,
+        },
+        [],
+      );
+
+      await expect(prisma.importJob.count({ where: { id: job.id } })).resolves.toBe(1);
+      await expect(prisma.importRecord.count({ where: { importJobId: job.id } })).resolves.toBe(0);
+    });
+
+    it('ROLLBACK: when the record insert fails inside the transaction, NO orphan job and NO records are left behind (the reliability bug)', async () => {
+      const user = await createUser('import-create-with-records-rollback@bingelog.test');
+      const checksum = 'checksum-create-with-records-rollback';
+      // 2^31 overflows Postgres int4 (max 2^31 - 1) → the importRecord insert
+      // fails with a real DB error, AFTER the importJob row was created inside
+      // the same transaction. This is the exact production failure the fix
+      // must survive: records failing AFTER the job row exists.
+      const outOfRangeRowNumber = 2 ** 31;
+
+      await expect(
+        repository.createWithRecords(
+          {
+            userId: user.id,
+            status: 'PENDING',
+            sourceFormat: 'v2-consolidated',
+            fileName: 'export.zip',
+            fileChecksum: checksum,
+            totalRecords: 2,
+          },
+          [
+            { rowNumber: 1, rawPayload: { fileTag: 'tracking-v2', columns: {} } },
+            { rowNumber: outOfRangeRowNumber, rawPayload: { fileTag: 'tracking-v2', columns: {} } },
+          ],
+        ),
+      ).rejects.toThrow();
+
+      // No orphan job carrying the checksum survived the rollback...
+      await expect(
+        prisma.importJob.count({ where: { userId: user.id, fileChecksum: checksum } }),
+      ).resolves.toBe(0);
+      // ...and no orphan records were left dangling for this user either.
+      await expect(
+        prisma.importRecord.count({ where: { importJob: { userId: user.id } } }),
+      ).resolves.toBe(0);
+    });
+
+    it('ROLLBACK leaves findByChecksum empty, so re-uploading the SAME file later succeeds (fixes the permanent-lockout bug)', async () => {
+      const user = await createUser('import-create-with-records-reupload@bingelog.test');
+      const checksum = 'checksum-create-with-records-reupload';
+
+      // First attempt fails mid-transaction (record insert overflows int4).
+      await expect(
+        repository.createWithRecords(
+          {
+            userId: user.id,
+            status: 'PENDING',
+            sourceFormat: 'v2-consolidated',
+            fileName: 'export.zip',
+            fileChecksum: checksum,
+            totalRecords: 1,
+          },
+          [{ rowNumber: 2 ** 31, rawPayload: { fileTag: 'tracking-v2', columns: {} } }],
+        ),
+      ).rejects.toThrow();
+
+      // The checksum was NEVER persisted — the idempotence guard finds nothing.
+      await expect(repository.findByChecksum(user.id, checksum)).resolves.toBeNull();
+
+      // Therefore the user can re-upload the exact same file and it works.
+      const retried = await repository.createWithRecords(
+        {
+          userId: user.id,
+          status: 'PENDING',
+          sourceFormat: 'v2-consolidated',
+          fileName: 'export.zip',
+          fileChecksum: checksum,
+          totalRecords: 1,
+        },
+        [{ rowNumber: 1, rawPayload: { fileTag: 'tracking-v2', columns: {} } }],
+      );
+
+      expect(retried.fileChecksum).toBe(checksum);
+      await expect(repository.findByChecksum(user.id, checksum)).resolves.not.toBeNull();
+      await expect(prisma.importRecord.count({ where: { importJobId: retried.id } })).resolves.toBe(1);
+    });
+
+    it('ROLLBACK: when the job insert itself violates the unique (userId, fileChecksum) constraint, the pre-existing job and its records are untouched and no new records leak in', async () => {
+      const user = await createUser('import-create-with-records-dup-checksum@bingelog.test');
+      const checksum = 'checksum-create-with-records-duplicate';
+      const original = await repository.createWithRecords(
+        {
+          userId: user.id,
+          status: 'COMPLETED',
+          sourceFormat: 'v2-consolidated',
+          fileName: 'first-upload.zip',
+          fileChecksum: checksum,
+          totalRecords: 1,
+        },
+        [{ rowNumber: 1, rawPayload: { fileTag: 'tracking-v2', columns: { series_name: 'Original' } } }],
+      );
+
+      await expect(
+        repository.createWithRecords(
+          {
+            userId: user.id,
+            status: 'PENDING',
+            sourceFormat: 'v2-consolidated',
+            fileName: 'second-upload-same-content.zip',
+            fileChecksum: checksum,
+            totalRecords: 3,
+          },
+          [
+            { rowNumber: 1, rawPayload: { fileTag: 'tracking-v2', columns: { series_name: 'Dup A' } } },
+            { rowNumber: 2, rawPayload: { fileTag: 'tracking-v2', columns: { series_name: 'Dup B' } } },
+            { rowNumber: 3, rawPayload: { fileTag: 'tracking-v2', columns: { series_name: 'Dup C' } } },
+          ],
+        ),
+      ).rejects.toThrow();
+
+      // Exactly one job for the checksum, and only the original's single
+      // record survived — the failed call's 3 records never leaked in.
+      await expect(
+        prisma.importJob.count({ where: { userId: user.id, fileChecksum: checksum } }),
+      ).resolves.toBe(1);
+      await expect(prisma.importRecord.count({ where: { importJobId: original.id } })).resolves.toBe(1);
+      await expect(
+        prisma.importRecord.count({ where: { importJob: { userId: user.id } } }),
+      ).resolves.toBe(1);
+    });
+  });
+
   describe('UNIQUE(userId, fileChecksum) constraint', () => {
     it('rejects creating a second ImportJob with the same (userId, fileChecksum) pair', async () => {
       const user = await createUser('import-unique-constraint@bingelog.test');
