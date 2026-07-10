@@ -71,7 +71,7 @@
 
 - [x] Shared : 386 tests ✅
 - [x] Web : 576 tests ✅
-- [x] API : 844 unit + 387 intégration ✅
+- [x] API : ~1080 unit + 435+ intégration ✅ (T-e : +76 unit, +38 intégration)
 
 ---
 
@@ -125,11 +125,11 @@
   - [x] 📌 Durcissement post-review : borne movie_name, défense-en-profondeur résolveur, cache non-ambigüe, borne parsePositiveIntegerColumn
   - [x] Tests intégration Postgres (~85 tests supplémentaires, total API ~929)
 
-- [x] **T-e : Notes + listes** ✅ **EN COURS** — parseurs notes films (`ratings-live-votes.csv`) et épisodes (`ratings-3-prod-episode_votes.csv`) implémentés, `convertTvTimeScore` et `extractScoreFromVoteKey` pur ; writers idempotents `upsertMovieRating` (Prisma) ; orchestration notes intégrée avec dispatch multi-fileTag.
+- [x] **T-e : Notes + listes** ✅ **COMPLÈTE** — Notes films + épisodes (UNRESOLVED, choix produit) + Listes (parsing, résolution multi-mediaType, items). Refactor Blue `resolveThenPersist` template method + `markResolved` helper.
   - [x] T-e0 : fichiers complémentaires (followed_tv_show.csv, show_seen_episode_latest.csv, followed_tv_show_source.csv) dispatched en IGNORED → débloque `finalize`
   - [x] T-e1 : `convertTvTimeScore` (pur, échelle 1-10 confirmée sur export réel) + `extractScoreFromVoteKey` (dernier segment uuid-safe)
-  - [x] T-e2/T-e3 (notes) : parseurs films (`ratings-live-votes.csv`) + épisodes (`ratings-3-prod-episode_votes.csv`), writers idempotents (catch P2002), kinds `rated-movie`/`rated-episode`, orchestration DI câblée
-  - [ ] Listes (`lists-prod-lists.csv`) — **constat données réelles** : items pointent films/TVDB-id, aucun résolveur TVDB-movie en M1 → items resteraient non-résolus (coquilles, best-effort). **Décision de périmètre à trancher avant implémentation.**
+  - [x] T-e2/T-e3 (notes) : parseurs films (`ratings-live-votes.csv`) + épisodes (`ratings-3-prod-episode_votes.csv`), writers idempotents (catch P2002), kinds `rated-movie`/`rated-episode`, orchestration DI câblée. **Notes épisodes** : sans show-id ni chemin résolution M1 → UNRESOLVED (accepté, documenté)
+  - [x] T-e4 (listes) : Parsing (`parseGoMapArray` bracket-aware, extraction TVDB depuis artwork URLs), `ResolveListItemUseCase` (ACL, catalog mediaType-aware), writers idempotents (findOrCreateListByName + upsert), orchestration best-effort. **Items films** : uuid interne non-résolvable (documenté). Ajout `mediaType` à MatchedResult.
 
 - [ ] **T-f : Rapport non-résolus + progression**
   - [ ] Rapport détail (séries non trouvées, épisodes non-résolus, etc.)
@@ -195,8 +195,8 @@
 |---------|------|-------|
 | Tests partagés | ✅ 386 | Zod contracts (importJobResponseSchema, importJobIdParamSchema) |
 | Tests web | ✅ 576 | React + TanStack |
-| Tests API (unit) | ✅ 1004 | Jest + Prisma (ZipArchiveReader, importJob, ResolveSeriesUseCase, ResolveMovieUseCase, ProcessImportJob, +85 T-d, +75 T-e notes) |
-| Tests API (intégration) | ✅ 397+ | Testcontainers + TMDB mocké (import-http.e2e-spec.ts, ProcessImportJob Postgres, writer notes 9/9, e2e DI 15/15 T-e) |
+| Tests API (unit) | ✅ ~1080 | Jest + Prisma (ZipArchiveReader, importJob, ResolveSeriesUseCase, ResolveMovieUseCase, ProcessImportJob, +85 T-d, +76 T-e notes+listes) |
+| Tests API (intégration) | ✅ 435+ | Testcontainers + TMDB mocké (import-http.e2e-spec.ts, ProcessImportJob Postgres, writer notes 9/9, writer listes 14/14, e2e DI 15/15 T-e) |
 | Typecheck (monorepo) | ✅ Propre | `pnpm -w typecheck` |
 | Lint (monorepo) | ✅ Propre | ESLint + Prettier |
 | Commits (feat/front-m2) | ~35 | Tous atomiques, vert |
@@ -223,9 +223,12 @@ Identifiées en review (sécurité/code), non bloquantes :
 - **Chunking paramètres Postgres** : `markManyWatched` et `findByJobAndStatus` non-paginés sur 200k max → limite paramètres Postgres (max ~50k par requête), test charge >30k watches requis
 - **Pas de garde dispatch extension** : switch `kind` dans orchestrateur sans `assertNever` → silencieux si T-d+ oublie branche (cosmétique mais lisibilité)
 
-### T-e (post-review — dettes techniques identifiées en intégration locale)
+### T-e (post-review — dettes techniques identifiées, non bloquantes)
 
-- **Contention testcontainers en local** : run d'intégration complet en parallèle sujet à des timeouts testcontainers dus à la contention machine (pool Postgres saturé, env local limité). **Observation** : specs passent en isolation. **Remédier** : envisager `--runInBand` pour limiter la parallélisation ou configurer pool Postgres partagé pour les tests d'intégration.
+- **Précondition async du pipeline** : `markProcessing` non-conditionnel (toujours UPDATE) et `nextPositionFor`+create non-atomiques → risque race si `execute()` appelé deux fois. À corriger avant câblage async HTTP (T-f/trigger). Ajouter `where status=PENDING` + vérifier 1 ligne affectée + rendre position atomique.
+- **Notes épisodes UNRESOLVED** : sans show-id dans l'export ni chemin de résolution M1 → resteront non-résolus. Choix produit assumé et documenté (vérification T-e, pas de régresssion post-review).
+- **Listes potentiellement vides** : items films pointent uuid interne non-résolvable en M1 (aucun TVDB-movie resolver) → best-effort, items "orphelins" mais liste créée. Documenté, accepté.
+- **Agrégation items listes** : ventilation par liste du message d'agrégation peut être affinée en T-f (granularité actuelle : total items + total listes créées).
 
 ### T-d (post-review — à valider / à refactorer)
 
@@ -256,4 +259,4 @@ Problèmes en debugging environnement local → à corriger pour robustesse :
 
 ---
 
-**Dernière mise à jour** : 10 juillet 2026 (T-e ✅ EN COURS : notes films/épisodes + writers + orchestration) | Prochaine tranche : T-e (listes + constat TVDB-id) → T-f (rapport + progression polling)
+**Dernière mise à jour** : 10 juillet 2026 (T-e ✅ COMPLÈTE : notes + listes + refactor Blue) | Prochaines étapes : T-f (rapport + progression), trigger async (préconditions concurrence), ou T-g (UI upload)
