@@ -53,6 +53,15 @@ import { ResolveMediaByTitleUseCase } from './resolve-media-by-title.use-case.js
  *     });
  *     execute(query: TitleQuery): Promise<MatchResult>; // MatchResult from @bingelog/shared
  *   }
+ *
+ * NOTE FOR THE GREEN-PHASE DEVELOPER — MatchedResult gains `mediaType`:
+ * the `matched` assertions below now require a `mediaType` field, mirroring
+ * the same prerequisite documented at length in
+ * `resolve-media-by-external-id.use-case.spec.ts`. Here the value is already
+ * known via `decision.candidate.mediaType` (equivalently `upserted.mediaType`,
+ * returned by `ResolveByTitleCacheRepositoryPort.upsertByTmdbId`) — `execute()`'s
+ * `matched` return must become:
+ *   `return { status: 'matched', tmdbId: upserted.tmdbId, entityId: upserted.entityId, mediaType: upserted.mediaType };`
  */
 
 interface TitleSearchHit {
@@ -115,7 +124,12 @@ describe('ResolveMediaByTitleUseCase', () => {
       expect(deps.cacheRepository.upsertByTmdbId).toHaveBeenCalledWith(
         expect.objectContaining({ tmdbId: 438631, mediaType: 'MOVIE' }),
       );
-      expect(result).toEqual({ status: 'matched', tmdbId: 438631, entityId: 'entity-dune' });
+      expect(result).toEqual({
+        status: 'matched',
+        tmdbId: 438631,
+        entityId: 'entity-dune',
+        mediaType: 'MOVIE',
+      });
     });
 
     it('should still auto-match when the query title differs only by casing/accents/leading article', async () => {
@@ -137,7 +151,12 @@ describe('ResolveMediaByTitleUseCase', () => {
         mediaType: 'SHOW',
       });
 
-      expect(result).toEqual({ status: 'matched', tmdbId: 9, entityId: 'entity-1' });
+      expect(result).toEqual({
+        status: 'matched',
+        tmdbId: 9,
+        entityId: 'entity-1',
+        mediaType: 'SHOW',
+      });
     });
   });
 

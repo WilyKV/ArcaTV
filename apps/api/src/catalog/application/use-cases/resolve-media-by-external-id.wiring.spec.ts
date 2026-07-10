@@ -22,6 +22,12 @@ import { ResolveMediaByExternalIdUseCase } from './resolve-media-by-external-id.
  * actually returns and what the use-case/adapter actually read is exercised
  * for real, so a bug like B1 can never again be masked by an unfaithful
  * mock of the provider port.
+ *
+ * NOTE FOR THE GREEN-PHASE DEVELOPER: the `matched` assertions below now also
+ * require `mediaType` on the result — see the longer NOTE at the top of
+ * `resolve-media-by-external-id.use-case.spec.ts` for the full list of
+ * production points to touch (`match-result.ts`'s `MatchedResult`,
+ * `resolve-media-by-external-id.use-case.ts`'s two `execute()` branches).
  */
 
 const API_BASE_URL = 'https://api.themoviedb.org/3';
@@ -130,7 +136,12 @@ describe('ResolveMediaByExternalIdUseCase — wired through the REAL TmdbHttpCli
 
       const result = await useCase.execute({ tvdbId: 121361 });
 
-      expect(result).toEqual({ status: 'matched', tmdbId: 1399, entityId: 'entity-show-1' });
+      expect(result).toEqual({
+        status: 'matched',
+        tmdbId: 1399,
+        entityId: 'entity-show-1',
+        mediaType: 'SHOW',
+      });
       expect(repository.upsertShow).toHaveBeenCalledWith(
         expect.objectContaining({ tmdbId: 1399, title: 'Game of Thrones' }),
       );
@@ -151,7 +162,12 @@ describe('ResolveMediaByExternalIdUseCase — wired through the REAL TmdbHttpCli
 
       const result = await useCase.execute({ imdbId: 'tt1160419' });
 
-      expect(result).toEqual({ status: 'matched', tmdbId: 438631, entityId: 'entity-movie-1' });
+      expect(result).toEqual({
+        status: 'matched',
+        tmdbId: 438631,
+        entityId: 'entity-movie-1',
+        mediaType: 'MOVIE',
+      });
       expect(repository.upsertMovie).toHaveBeenCalledWith(
         expect.objectContaining({ tmdbId: 438631, title: 'Dune' }),
       );

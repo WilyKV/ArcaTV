@@ -4,12 +4,14 @@ import {
   FOLLOWED_TV_SHOW_FILE_NAME,
   FOLLOWED_TV_SHOW_SOURCE_FILE_NAME,
   LEGACY_FILE_NAME,
+  LISTS_FILE_NAME,
   RATINGS_EPISODE_FILE_NAME,
   RATINGS_MOVIE_FILE_NAME,
   SHOW_SEEN_EPISODE_LATEST_FILE_NAME,
   USER_TV_SHOW_DATA_FILE_NAME,
   V2_CONSOLIDATED_FILE_NAME,
 } from '../../domain/parsing/source-format.js';
+import { parseListsRow } from '../../domain/parsing/lists.parser.js';
 import { parseMovieRow } from '../../domain/parsing/movie.parser.js';
 import { parseEpisodeRatingRow } from '../../domain/parsing/ratings-episode.parser.js';
 import { parseMovieRatingRow } from '../../domain/parsing/ratings-movie.parser.js';
@@ -22,9 +24,11 @@ import type { ClockPort } from '../ports/clock.port.js';
 import type { EpisodeLocatorPort } from '../ports/episode-locator.port.js';
 import type { ImportFavoriteWriterPort } from '../ports/import-favorite-writer.port.js';
 import type { ImportJobRecord, ImportJobRepositoryPort } from '../ports/import-job-repository.port.js';
+import type { ImportListWriterPort } from '../ports/import-list-writer.port.js';
 import type { ImportRatingWriterPort } from '../ports/import-rating-writer.port.js';
 import type { ImportRecordRepositoryPort, ImportRecordRow } from '../ports/import-record-repository.port.js';
 import type { ImportWatchWriterPort } from '../ports/import-watch-writer.port.js';
+import type { ListItemResolverPort } from '../ports/list-item-resolver.port.js';
 import type { MovieResolverPort } from '../ports/movie-resolver.port.js';
 import type { SeriesResolverPort } from '../ports/series-resolver.port.js';
 
@@ -33,6 +37,7 @@ type WatchedEpisodeItem = Extract<ImportItem, { kind: 'watched-episode' }>;
 type WatchedMovieItem = Extract<ImportItem, { kind: 'watched-movie' }>;
 type FavoritedSeriesItem = Extract<ImportItem, { kind: 'favorited-series' }>;
 type RatedMovieItem = Extract<ImportItem, { kind: 'rated-movie' }>;
+type ListCollectionItem = Extract<ImportItem, { kind: 'list-collection' }>;
 
 const EPISODE_RATING_NOT_RESOLVABLE_REASON =
   'episode ratings not resolvable in M1: ratings-3-prod-episode_votes.csv has no show identifier';
@@ -53,6 +58,8 @@ export interface ProcessImportJobDeps {
   watchWriter: Pick<ImportWatchWriterPort, 'markManyWatched' | 'upsertTrackedShow' | 'upsertTrackedMovie'>;
   favoriteWriter: ImportFavoriteWriterPort;
   ratingWriter: ImportRatingWriterPort;
+  listItemResolverFactory: () => ListItemResolverPort;
+  listWriter: ImportListWriterPort;
   clock: ClockPort;
 }
 
@@ -106,6 +113,7 @@ export class ProcessImportJobUseCase {
 
     const seriesResolver = this.deps.seriesResolverFactory();
     const movieResolver = this.deps.movieResolverFactory();
+    const listItemResolver = this.deps.listItemResolverFactory();
     const records = await this.deps.recordRepository.findByJobAndStatus(jobId, 'PENDING');
     const state: PassState = {
       processedRecords: 0,
@@ -115,7 +123,7 @@ export class ProcessImportJobUseCase {
     };
 
     for (const record of records) {
-      await this.processRecord(record, userId, seriesResolver, movieResolver, state);
+      await this.processRecord(record, userId, seriesResolver, movieResolver, listItemResolver, state);
     }
 
     await this.flushWatches(userId, state);
@@ -127,6 +135,7 @@ export class ProcessImportJobUseCase {
     userId: string,
     seriesResolver: SeriesResolverPort,
     movieResolver: MovieResolverPort,
+    listItemResolver: ListItemResolverPort,
     state: PassState,
   ): Promise<void> {
     const payload = record.rawPayload;
@@ -139,7 +148,7 @@ export class ProcessImportJobUseCase {
     if (item === null) {
       return;
     }
-    await this.dispatchItem(item, record, userId, seriesResolver, movieResolver, state);
+    await this.dispatchItem(item, record, userId, seriesResolver, movieResolver, listItemResolver, state);
   }
 
   private parseRecord(record: ImportRecordRow, payload: TrackingV2Payload, state: PassState): ImportItem | null {
@@ -154,6 +163,8 @@ export class ProcessImportJobUseCase {
         return parseMovieRatingRow({ rowNumber: record.rowNumber ?? 0, columns: payload.columns });
       case RATINGS_EPISODE_FILE_NAME:
         return parseEpisodeRatingRow({ rowNumber: record.rowNumber ?? 0, columns: payload.columns });
+      case LISTS_FILE_NAME:
+        return parseListsRow({ rowNumber: record.rowNumber ?? 0, columns: payload.columns });
       case FOLLOWED_TV_SHOW_FILE_NAME:
       case SHOW_SEEN_EPISODE_LATEST_FILE_NAME:
       case FOLLOWED_TV_SHOW_SOURCE_FILE_NAME:
@@ -174,6 +185,7 @@ export class ProcessImportJobUseCase {
     userId: string,
     seriesResolver: SeriesResolverPort,
     movieResolver: MovieResolverPort,
+    listItemResolver: ListItemResolverPort,
     state: PassState,
   ): Promise<void> {
     switch (item.kind) {
@@ -209,18 +221,59 @@ export class ProcessImportJobUseCase {
         await this.markUnresolved(record.id, EPISODE_RATING_NOT_RESOLVABLE_REASON, state);
         return;
       case 'list-collection':
-        // T-e (this tranche) is parsing-only: `lists-prod-lists.csv` isn't
-        // dispatched to `parseListsRow` yet (LISTS_FILE_NAME unused above),
-        // so no record can produce this kind today. This case exists purely
-        // to satisfy the exhaustive switch below now that `ImportItem`
-        // includes `list-collection` — resolution/writing lands in the next
-        // sub-tranche. Leave the record PENDING for a safe re-run once that
-        // tranche wires the dispatch and a real writer.
-        state.pendingRemaining += 1;
+        await this.processListCollection(item, record, userId, listItemResolver, state);
         return;
       default:
         return assertNever(item);
     }
+  }
+
+  private async processListCollection(
+    item: ListCollectionItem,
+    record: ImportRecordRow,
+    userId: string,
+    listItemResolver: ListItemResolverPort,
+    state: PassState,
+  ): Promise<void> {
+    let anyTransient = false;
+    let resolvedItems = 0;
+    let unresolvedItems = 0;
+
+    for (const list of item.lists) {
+      const { listId } = await this.deps.listWriter.findOrCreateListByName(userId, list.name);
+      for (const listItem of list.items) {
+        const resolution = await listItemResolver.resolveByTvdbId(listItem.tvdbId);
+        if (resolution.outcome === 'transient') {
+          anyTransient = true;
+          continue;
+        }
+        if (resolution.outcome === 'unresolved') {
+          unresolvedItems += 1;
+          continue;
+        }
+        if (resolution.mediaType === 'show') {
+          await this.deps.listWriter.upsertShowListItem(listId, resolution.targetId);
+        } else {
+          await this.deps.listWriter.upsertMovieListItem(listId, resolution.targetId);
+        }
+        resolvedItems += 1;
+      }
+    }
+
+    if (anyTransient) {
+      state.pendingRemaining += 1;
+      return;
+    }
+    if (unresolvedItems > 0) {
+      await this.markUnresolved(
+        record.id,
+        `Imported ${resolvedItems} item(s); ${unresolvedItems} unresolved.`,
+        state,
+      );
+      return;
+    }
+    await this.deps.recordRepository.updateStatus(record.id, 'RESOLVED', null);
+    state.processedRecords += 1;
   }
 
   private async processRatedMovie(

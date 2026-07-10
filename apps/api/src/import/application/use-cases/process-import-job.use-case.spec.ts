@@ -6,6 +6,11 @@ import { mapTvTimeStatusToTrackStatus } from '../../domain/tvtime-status-to-trac
 import { CLOCK, type ClockPort } from '../ports/clock.port.js';
 import { EPISODE_LOCATOR, type EpisodeLocatorPort } from '../ports/episode-locator.port.js';
 import { IMPORT_FAVORITE_WRITER, type ImportFavoriteWriterPort } from '../ports/import-favorite-writer.port.js';
+// T-e3 (RED): neither of these two modules exists yet — see the NOTE block
+// ahead of the "T-e3" describe blocks below. Same deliberate red-until-
+// created pattern as every other new port import in this file
+// (`ImportRatingWriterPort`, `MovieResolverPort`, ...).
+import type { ImportListWriterPort } from '../ports/import-list-writer.port.js';
 // T-e2 (RED): `../ports/import-rating-writer.port.ts` does not exist yet —
 // see the NOTE block ahead of the "T-e2" describe blocks below. Same
 // deliberate red-until-created pattern as every other new port import in
@@ -22,6 +27,9 @@ import {
   type ImportRecordRow,
 } from '../ports/import-record-repository.port.js';
 import { IMPORT_WATCH_WRITER, type ImportWatchWriterPort } from '../ports/import-watch-writer.port.js';
+// T-e3 (RED): `../ports/list-item-resolver.port.ts` does not exist yet —
+// same convention as `ImportListWriterPort` above.
+import type { ListItemResolution, ListItemResolverPort } from '../ports/list-item-resolver.port.js';
 import { MOVIE_RESOLVER, type MovieResolution, type MovieResolverPort } from '../ports/movie-resolver.port.js';
 import { SERIES_RESOLVER, type SeriesResolution, type SeriesResolverPort } from '../ports/series-resolver.port.js';
 import { ProcessImportJobUseCase } from './process-import-job.use-case.js';
@@ -667,18 +675,21 @@ const FAVORITE_TAG = 'user_tv_show_data.csv';
 const RATINGS_MOVIE_TAG = 'ratings-live-votes.csv';
 const RATINGS_EPISODE_TAG = 'ratings-3-prod-episode_votes.csv';
 /**
- * Placeholder for a fileTag still NOT dispatched as of T-e2 (lists —
- * reserved for a later tranche, T-f) — NOT a confirmed real TV Time export
- * filename, it only needs to differ from every now-handled tag to exercise
- * the R5 "leave unhandled fileTags PENDING" rule against the smaller,
- * post-T-e2 out-of-scope set. Originally named for ratings (pre-T-e2, when
- * ratings were still out of scope) — ratings moved IN scope this tranche
- * (dispatched as `rated-movie`/`rated-episode` via `RATINGS_MOVIE_TAG`/
- * `RATINGS_EPISODE_TAG` above), so this placeholder now stands in for the
- * one remaining out-of-scope family (lists), same rename discipline T-d4
- * already applied once to this same constant for favorites.
+ * T-e3 — the real TV Time GDPR-export lists file (confirmed exact literal,
+ * copied verbatim from `LISTS_FILE_NAME` in
+ * `../../domain/parsing/source-format.ts` — do not retype from memory).
+ * RENAMED from the former `STILL_OUT_OF_SCOPE_TAG` (which pointed at this
+ * exact same literal): lists move IN scope this tranche (dispatched as
+ * `list-collection` via `parseListsRow`), same rename discipline T-d4
+ * applied to this constant for favorites, then T-e2 for ratings — see the
+ * dedicated "T-e3 — dispatch: list-collection items" describe block below
+ * for the full contract this constant backs. `FUTURE_UNKNOWN_TAG` below now
+ * carries the generic "leave an unhandled fileTag PENDING" R5 assertions
+ * this constant previously backed (there is no other REAL, confirmed TV
+ * Time filename left out of scope after this tranche — T-f/T-g are report/
+ * progression/UI concerns, not new fileTag families).
  */
-const STILL_OUT_OF_SCOPE_TAG = 'lists-prod-lists.csv';
+const LISTS_TAG = 'lists-prod-lists.csv';
 
 /**
  * T-e0 — the three GDPR-export files confirmed complementary/metadata-only
@@ -813,6 +824,55 @@ function ratingEpisodeColumns(overrides: Partial<Record<string, string>> = {}): 
     episode_number: '5',
     user_id: '99999999',
     ...overrides,
+  };
+}
+
+/**
+ * T-e3 — real-shaped TVDB ids reused from the sample fixture referenced by
+ * `lists.parser.spec.ts` (`docs/import-schema.md` §3.9's anonymized-in-place
+ * `lists-prod-lists.csv` sample: 79175 is a real "series" id, 132598 a real
+ * "movie" id under `/banners/.../movies/132598/...`).
+ */
+const DEFAULT_LIST_SHOW_TVDB_ID = 79175;
+const DEFAULT_LIST_MOVIE_TVDB_ID = 132598;
+const UNCONFIGURED_LIST_TVDB_ID = 999999;
+const DEFAULT_LIST_NAME = 'Favorite Movies';
+
+function tvdbArtworkUrl(kind: 'series' | 'movies', tvdbId: number): string {
+  return `https://artworks.thetvdb.com/banners/${kind}/${tvdbId}/backgrounds/${tvdbId}.jpg`;
+}
+
+/**
+ * T-e3 — `lists-prod-lists.csv` Path A ("collection" meta-row) columns
+ * (docs/import-schema.md §3.9, `lists.parser.ts`'s own dual-path contract —
+ * NOT re-derived here, the REAL `parseListsRow` parses these columns, same
+ * "pure domain function, not mocked" discipline as `parseMovieRow`/
+ * `parseTrackingV2Row`/`parseMovieRatingRow`). `artworkUrls` are joined
+ * space-separated inside the Go-map-array `fanart:[...]` bracket — one
+ * `list-collection` ImportItem, ONE named list, with one `ListItem` per
+ * artwork URL (via `extractTvdbRefFromArtworkUrl`, `/series/` -> show,
+ * `/movies/` -> movie).
+ */
+function listsCollectionColumns(
+  listName: string,
+  artworkUrls: string[],
+  overrides: Partial<Record<string, string>> = {},
+): Record<string, string> {
+  return {
+    lists: `[map[name:${listName} fanart:[${artworkUrls.join(' ')}]]]`,
+    user_id: '61668359',
+    ...overrides,
+  };
+}
+
+/** Same Path A shape as `listsCollectionColumns`, but with TWO named lists in one row's `lists` column. */
+function listsTwoCollectionsColumns(
+  listA: { name: string; artworkUrls: string[] },
+  listB: { name: string; artworkUrls: string[] },
+): Record<string, string> {
+  return {
+    lists: `[map[name:${listA.name} fanart:[${listA.artworkUrls.join(' ')}]] map[name:${listB.name} fanart:[${listB.artworkUrls.join(' ')}]]]`,
+    user_id: '61668359',
   };
 }
 
@@ -973,6 +1033,58 @@ function createDeps() {
     ),
   };
 
+  // T-e3: mirrors `seriesResolutions`/`movieResolutions` above — a plain
+  // Map the test can pre-seed/override per tvdbId. Unlike `seriesResolver`/
+  // `movieResolver`, this mock deliberately does NOT itself memoize calls
+  // (same "dumb lookup" style as the other two resolver mocks in this file):
+  // per-tvdbId memoization is `ResolveListItemUseCase`'s OWN responsibility
+  // (see resolve-list-item.use-case.spec.ts's dedicated memoization tests),
+  // not something `ProcessImportJobUseCase` needs to re-implement — this
+  // file only needs to prove it obtains ONE resolver instance per
+  // `execute()` call (see the "T-e3 — per-run list-item resolver scope"
+  // describe block below), which is what makes that real memoization
+  // effective end-to-end in production.
+  const listItemResolutions = new Map<number, ListItemResolution>();
+  listItemResolutions.set(DEFAULT_LIST_SHOW_TVDB_ID, {
+    outcome: 'resolved',
+    mediaType: 'show',
+    targetId: DEFAULT_SHOW_ID,
+  });
+  listItemResolutions.set(DEFAULT_LIST_MOVIE_TVDB_ID, {
+    outcome: 'resolved',
+    mediaType: 'movie',
+    targetId: DEFAULT_MOVIE_ID,
+  });
+
+  const listItemResolver = {
+    resolveByTvdbId: jest.fn<ListItemResolverPort['resolveByTvdbId']>((tvdbId: number) =>
+      Promise.resolve(
+        listItemResolutions.get(tvdbId) ?? {
+          outcome: 'unresolved',
+          reason: `No configured list-item resolution for TVDB id ${tvdbId} in this test.`,
+        },
+      ),
+    ),
+  };
+
+  // T-e3 mirror of FIX 4 / T-d4's seriesResolverFactory/movieResolverFactory:
+  // per-run factory, defaults to always returning the SAME listItemResolver
+  // mock so tests that never touch lists stay unaffected.
+  const listItemResolverFactory = jest.fn<() => ListItemResolverPort>(() => listItemResolver);
+
+  // T-e3: new ProcessImportJobDeps member. `findOrCreateListByName` defaults
+  // to a deterministic, name-derived listId so assertions in different
+  // tests can predict it without each test wiring its own mockResolvedValue.
+  const listWriter = {
+    findOrCreateListByName: jest.fn<ImportListWriterPort['findOrCreateListByName']>((_userId, name) =>
+      Promise.resolve({ listId: `list-${name}` }),
+    ),
+    upsertShowListItem: jest.fn<ImportListWriterPort['upsertShowListItem']>((_listId, _showId) => Promise.resolve()),
+    upsertMovieListItem: jest.fn<ImportListWriterPort['upsertMovieListItem']>((_listId, _movieId) =>
+      Promise.resolve(),
+    ),
+  };
+
   const clock = {
     now: jest.fn<ClockPort['now']>(() => new Date(NOW_ISO)),
   };
@@ -988,10 +1100,14 @@ function createDeps() {
     watchWriter,
     favoriteWriter,
     ratingWriter,
+    listItemResolver,
+    listItemResolverFactory,
+    listWriter,
     clock,
     seriesResolutions,
     episodeIds,
     movieResolutions,
+    listItemResolutions,
   };
 }
 
@@ -1005,6 +1121,8 @@ function createUseCase(deps: ReturnType<typeof createDeps>): ProcessImportJobUse
     watchWriter: deps.watchWriter,
     favoriteWriter: deps.favoriteWriter,
     ratingWriter: deps.ratingWriter,
+    listItemResolverFactory: deps.listItemResolverFactory,
+    listWriter: deps.listWriter,
     clock: deps.clock,
   });
 }
@@ -1429,13 +1547,13 @@ describe('ProcessImportJobUseCase', () => {
       });
     });
 
-    it('never finalizes when a still-unhandled-fileTag record remains PENDING (R5: lists are out of scope until T-f — films/favorites/ratings are all IN scope as of T-e2)', async () => {
+    it('never finalizes when a genuinely-unhandled-fileTag record remains PENDING (R5: films/favorites/ratings/lists are all IN scope as of T-e3 — only a not-yet-invented file family is left out of scope)', async () => {
       const deps = createDeps();
       const trackingRow = buildRecordRow({ id: 'record-in-scope', rowNumber: 1 });
       const outOfScopeRow = buildRecordRow({
         id: 'record-out-of-scope',
         rowNumber: 2,
-        rawPayload: { fileTag: STILL_OUT_OF_SCOPE_TAG, columns: { some: 'list-data' } },
+        rawPayload: { fileTag: FUTURE_UNKNOWN_TAG, columns: { some: 'not-yet-invented-column' } },
       });
       deps.recordRepository.findByJobAndStatus.mockResolvedValue([trackingRow, outOfScopeRow]);
       const useCase = createUseCase(deps);
@@ -2112,11 +2230,11 @@ describe('ProcessImportJobUseCase', () => {
       expect(deps.movieResolver.resolveByTitle).not.toHaveBeenCalled();
     });
 
-    it('leaves a row whose fileTag is still unhandled (e.g. lists) PENDING, no updateStatus call — R5 out-of-scope rule now applies to a smaller set', async () => {
+    it('leaves a row whose fileTag is genuinely still unhandled PENDING, no updateStatus call — R5 out-of-scope rule now applies only to a not-yet-invented file family (lists are IN scope as of T-e3)', async () => {
       const deps = createDeps();
       const row = buildRecordRow({
         id: 'record-still-out-of-scope',
-        rawPayload: { fileTag: STILL_OUT_OF_SCOPE_TAG, columns: { some: 'list-data' } },
+        rawPayload: { fileTag: FUTURE_UNKNOWN_TAG, columns: { some: 'not-yet-invented-column' } },
       });
       deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
       const useCase = createUseCase(deps);
@@ -2364,12 +2482,12 @@ describe('ProcessImportJobUseCase', () => {
    *   - `fileTag === RATINGS_EPISODE_FILE_NAME` ('ratings-3-prod-episode_votes.csv')
    *     -> `parseEpisodeRatingRow({ rowNumber: record.rowNumber ?? 0, columns: payload.columns })`
    *     (pure domain function, T-e2, NOT mocked).
-   *   - Any OTHER fileTag (lists — still genuinely out of scope, reserved for
-   *     T-f) -> UNCHANGED R5 behavior: leave the record untouched,
-   *     `pendingRemaining += 1`, no `updateStatus` call. See
-   *     `STILL_OUT_OF_SCOPE_TAG` above (now pointing at the real
-   *     `'lists-prod-lists.csv'` literal, since ratings moved in scope this
-   *     tranche).
+   *   - Any OTHER fileTag (lists moved IN scope in T-e3, the very next
+   *     tranche below — see its own dedicated NOTE block) -> UNCHANGED R5
+   *     behavior: leave the record untouched, `pendingRemaining += 1`, no
+   *     `updateStatus` call. See `FUTURE_UNKNOWN_TAG` above (a synthetic,
+   *     not-yet-invented filename — the only family still genuinely out of
+   *     scope once T-e3 lands).
    *
    * `dispatchItem`'s `switch (item.kind)` gains two new cases,
    * `'rated-movie'` and `'rated-episode'`, alongside the seven existing ones
@@ -2985,12 +3103,500 @@ describe('ProcessImportJobUseCase', () => {
 
       // Assert — this is the CONTRAST case: no updateStatus call at all (the
       // record stays PENDING, untouched), and finalize never fires — the
-      // same `pendingRemaining` default-branch behavior already covered by
-      // `STILL_OUT_OF_SCOPE_TAG` above, pinned down separately here so a
-      // future green-phase change to the three named complementary files can
-      // never accidentally widen to swallow this case too.
+      // same `pendingRemaining` default-branch behavior also exercised via
+      // `FUTURE_UNKNOWN_TAG` in the R5 tests above (formerly via
+      // `STILL_OUT_OF_SCOPE_TAG`, retired once lists moved in scope in
+      // T-e3), pinned down separately here so a future green-phase change to
+      // the three named complementary files can never accidentally widen to
+      // swallow this case too.
       expect(deps.recordRepository.updateStatus).not.toHaveBeenCalled();
       expect(deps.jobRepository.finalize).not.toHaveBeenCalled();
+    });
+  });
+
+  /**
+   * ============================================================================
+   * NOTE FOR THE GREEN-PHASE DEVELOPER — T-e3 "Orchestrateur : brancher les
+   * listes (résolution + écriture)" (wires the T-e0-era `parseListsRow`
+   * parser — already GREEN, parsing-only — and the two new T-e3 collaborators,
+   * `ListItemResolverPort`/`ImportListWriterPort`, into T-c4/T-d4/T-e2's
+   * dispatch loop)
+   * ============================================================================
+   * Everything above this block is the ALREADY-GREEN T-c4/T-d4/T-e0/T-e2
+   * contract. This block documents ONLY the delta this tranche adds. Every
+   * test in the describe blocks below is RED right now: they will not even
+   * type-check until `ProcessImportJobDeps`, `parseRecord`, `dispatchItem`
+   * and a new `processListCollection` method exist as described here — AND
+   * until the two prerequisite collaborator files exist (see §1).
+   *
+   * ----------------------------------------------------------------------------
+   * 1. FOUR PRODUCTION FILES REQUIRED BEFORE THIS FILE EVEN TYPE-CHECKS
+   * ----------------------------------------------------------------------------
+   *   - `apps/api/src/import/application/ports/list-item-resolver.port.ts`
+   *     + `apps/api/src/import/application/use-cases/resolve-list-item.use-case.ts`
+   *     — see `resolve-list-item.use-case.spec.ts` for the full pinned-down
+   *     contract (`ListItemResolverPort.resolveByTvdbId(tvdbId): Promise<ListItemResolution>`,
+   *     `LIST_ITEM_RESOLVER` DI token). **That spec's own NOTE documents a
+   *     BLOCKING PREREQUISITE in the `catalog` module** (`MatchedResult` must
+   *     gain a `mediaType` field) — read it first, this tranche cannot go
+   *     green without it.
+   *   - `apps/api/src/import/application/ports/import-list-writer.port.ts`
+   *     + `apps/api/src/import/infrastructure/prisma-import-list-writer.repository.ts`
+   *     — see `apps/api/test/import-list-writer.integration-spec.ts` for the
+   *     full pinned-down contract (`findOrCreateListByName`/
+   *     `upsertShowListItem`/`upsertMovieListItem`, `IMPORT_LIST_WRITER` DI
+   *     token).
+   *   No new `ImportItem` variant and no new `source-format.ts` constant are
+   *   needed — `kind: 'list-collection'` and `LISTS_FILE_NAME` already exist
+   *   (T-e0), `parseListsRow` is already GREEN (its own dedicated spec) —
+   *   this tranche is purely: wire the dispatch, add the two collaborators
+   *   above, replace the temporary placeholder case.
+   *
+   * ----------------------------------------------------------------------------
+   * 2. `ProcessImportJobDeps` GAINS TWO NEW MEMBERS
+   * ----------------------------------------------------------------------------
+   *   export interface ProcessImportJobDeps {
+   *     // ...unchanged from T-e2...
+   *     listItemResolverFactory: () => ListItemResolverPort;   // NEW — per-run factory, mirrors seriesResolverFactory/movieResolverFactory (FIX 4 / T-d4).
+   *     listWriter: ImportListWriterPort;                       // NEW — single collaborator, no Pick needed, no factory (no per-run memoization state, same as favoriteWriter/ratingWriter).
+   *   }
+   *
+   * ----------------------------------------------------------------------------
+   * 3. `execute()` obtains a list-item resolver ONCE, alongside seriesResolver/movieResolver
+   * ----------------------------------------------------------------------------
+   *   const listItemResolver = this.deps.listItemResolverFactory();
+   *   (same line as the existing `seriesResolverFactory()`/`movieResolverFactory()`
+   *   calls, threaded through `processRecord`/`dispatchItem` the exact same
+   *   way `seriesResolver`/`movieResolver` already are.)
+   *
+   * ----------------------------------------------------------------------------
+   * 4. `parseRecord`'s fileTag switch gains one new case
+   * ----------------------------------------------------------------------------
+   *   - `fileTag === LISTS_FILE_NAME` ('lists-prod-lists.csv', imported from
+   *     `../../domain/parsing/source-format.js` alongside the other
+   *     `*_FILE_NAME` constants already imported there)
+   *     -> `parseListsRow({ rowNumber: record.rowNumber ?? 0, columns: payload.columns })`
+   *     (pure domain function, already GREEN, NOT mocked — same pattern as
+   *     `parseMovieRatingRow`/`parseTrackingV2Row`). This REMOVES
+   *     `LISTS_FILE_NAME`/`lists-prod-lists.csv` from the `default` branch's
+   *     effective scope — after this tranche, `default` is reached only by a
+   *     genuinely unrecognized fileTag (see `FUTURE_UNKNOWN_TAG` above).
+   *
+   * ----------------------------------------------------------------------------
+   * 5. `dispatchItem`'s temporary `case 'list-collection':` placeholder is
+   *    REPLACED (not removed — the switch stays exhaustive, still ending in
+   *    `default: return assertNever(item);`)
+   * ----------------------------------------------------------------------------
+   *   The CURRENT placeholder (`state.pendingRemaining += 1; return;`,
+   *   introduced when `list-collection` was added to the `ImportItem` union
+   *   ahead of its own dispatch landing) becomes:
+   *
+   *     case 'list-collection':
+   *       await this.processListCollection(item, record, userId, listItemResolver, state);
+   *       return;
+   *
+   * ----------------------------------------------------------------------------
+   * 6. `processListCollection` — NEW private method
+   * ----------------------------------------------------------------------------
+   *   private async processListCollection(
+   *     item: Extract<ImportItem, { kind: 'list-collection' }>,
+   *     record: ImportRecordRow,
+   *     userId: string,
+   *     listItemResolver: ListItemResolverPort,
+   *     state: PassState,
+   *   ): Promise<void> {
+   *     let anyTransient = false;
+   *     let resolvedItems = 0;
+   *     let unresolvedItems = 0;
+   *
+   *     for (const list of item.lists) {
+   *       const { listId } = await this.deps.listWriter.findOrCreateListByName(userId, list.name);
+   *       for (const listItem of list.items) {
+   *         const resolution = await listItemResolver.resolveByTvdbId(listItem.tvdbId);
+   *         if (resolution.outcome === 'transient') {
+   *           anyTransient = true;
+   *           continue;
+   *         }
+   *         if (resolution.outcome === 'unresolved') {
+   *           unresolvedItems += 1;
+   *           continue;
+   *         }
+   *         if (resolution.mediaType === 'show') {
+   *           await this.deps.listWriter.upsertShowListItem(listId, resolution.targetId);
+   *         } else {
+   *           await this.deps.listWriter.upsertMovieListItem(listId, resolution.targetId);
+   *         }
+   *         resolvedItems += 1;
+   *       }
+   *     }
+   *
+   *     if (anyTransient) {
+   *       // Mirrors every other `'transient'` branch in this file: no
+   *       // `updateStatus` call, `pendingRemaining += 1` — the record stays
+   *       // PENDING for a retried run. Deliberately takes PRIORITY over the
+   *       // unresolvedItems>0 branch below, even when some items in the SAME
+   *       // list already resolved successfully and were already written
+   *       // (flush-before-mark discipline, FIX 1 lineage: writes for
+   *       // ALREADY-resolved items are never rolled back — they are
+   *       // idempotent, ADR-0010 — only the record's terminal status is
+   *       // deferred until every item has a definitive answer).
+   *       state.pendingRemaining += 1;
+   *       return;
+   *     }
+   *     if (unresolvedItems > 0) {
+   *       // The list itself AND every resolved item ARE persisted — only the
+   *       // record's terminal status reflects the partial failure, exactly
+   *       // like every other "some items ok, some not" scenario in this
+   *       // module (e.g. `processWatchedEpisode`'s `episodeId === null`
+   *       // branch never un-writes a sibling record's already-flushed watch).
+   *       await this.markUnresolved(
+   *         record.id,
+   *         `Imported ${resolvedItems} item(s); ${unresolvedItems} unresolved.`,
+   *         state,
+   *       );
+   *       return;
+   *     }
+   *     await this.deps.recordRepository.updateStatus(record.id, 'RESOLVED', null);
+   *     state.processedRecords += 1;
+   *   }
+   *
+   *   No new `PassState` field is needed — `pendingRemaining`/
+   *   `unresolvedRecords`/`processedRecords` are the same three counters
+   *   every other dispatch branch already mutates; `markUnresolved` already
+   *   increments `unresolvedRecords` internally (see its existing
+   *   implementation above `flushWatches`).
+   *
+   * ----------------------------------------------------------------------------
+   * 7. WHY THIS FILE DOES NOT ASSERT "resolveByTvdbId called once for a
+   *    repeated tvdbId" (a literal reading of "mémoïsation" might expect it)
+   * ----------------------------------------------------------------------------
+   * Per-tvdbId memoization is `ResolveListItemUseCase`'s OWN responsibility
+   * (an internal `Map<number, ListItemResolution>`, keyed by tvdbId,
+   * `resolved`/`unresolved` cached, `transient` never cached — see
+   * `resolve-list-item.use-case.spec.ts`'s dedicated "memoization within a
+   * single run" describe block, which pins this down exhaustively). This
+   * file's `listItemResolver` mock is a "dumb" per-call lookup (same style
+   * as `seriesResolver`/`movieResolver`'s mocks elsewhere in this file) —
+   * it deliberately does NOT itself memoize, and `ProcessImportJobUseCase`
+   * is not expected to re-implement that memoization on top: it only needs
+   * to guarantee that ONE resolver instance (with its own internal cache) is
+   * obtained per `execute()` call and reused for every list/item in that
+   * pass — see §8's "per-run list-item resolver scope" describe block, which
+   * is the correct place, at this layer, to pin that guarantee down. Testing
+   * a raw call count here would either (a) pass trivially and prove nothing
+   * about real memoization, since this mock has no cache to exercise, or (b)
+   * push the Green-phase developer toward duplicating memoization logic
+   * inside `processListCollection` itself — redundant with, and a second
+   * place to keep in sync with, `ResolveListItemUseCase`'s own cache.
+   *
+   * ----------------------------------------------------------------------------
+   * 8. DI WIRING (import.module.ts — NOT part of this spec file, but
+   *    required for the fix to be real; noted here per T-e3's own scope)
+   * ----------------------------------------------------------------------------
+   *   - `listItemResolverFactory: () => ListItemResolverPort` — mirrors the
+   *     `seriesResolverFactory`/`movieResolverFactory` factory-provider shape:
+   *     inject `ResolveMediaByExternalIdUseCase` + `GetOrSyncShowUseCase` +
+   *     `GetMovieDetailsUseCase` (all three already exported by `CatalogModule`)
+   *     directly into the `ProcessImportJobUseCase` provider factory and build
+   *     `() => new ResolveListItemUseCase({ resolveMediaByExternalId, getOrSyncShow, getMovieDetails })`
+   *     inside the closure — NOT a long-lived singleton instance (same
+   *     per-run memoization-leak reasoning as FIX 4 / T-d4's
+   *     `movieResolverFactory`).
+   *   - `listWriter: ImportListWriterPort` — register/reuse
+   *     `PrismaImportListWriterRepository` (T-e3, `IMPORT_LIST_WRITER` token)
+   *     as an ordinary singleton provider (no per-run memoization state, same
+   *     as `favoriteWriter`/`ratingWriter` wiring) and inject it into the
+   *     `ProcessImportJobUseCase` provider factory.
+   * ============================================================================
+   */
+
+  describe('T-e3 — dispatch: list-collection items (lists-prod-lists.csv)', () => {
+    it('creates the list, writes a resolved show item and a resolved movie item, then marks the record RESOLVED', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-list-full',
+        rawPayload: {
+          fileTag: LISTS_TAG,
+          columns: listsCollectionColumns(DEFAULT_LIST_NAME, [
+            tvdbArtworkUrl('series', DEFAULT_LIST_SHOW_TVDB_ID),
+            tvdbArtworkUrl('movies', DEFAULT_LIST_MOVIE_TVDB_ID),
+          ]),
+        },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.listWriter.findOrCreateListByName).toHaveBeenCalledWith(USER_ID, DEFAULT_LIST_NAME);
+      expect(deps.listItemResolver.resolveByTvdbId).toHaveBeenCalledWith(DEFAULT_LIST_SHOW_TVDB_ID);
+      expect(deps.listItemResolver.resolveByTvdbId).toHaveBeenCalledWith(DEFAULT_LIST_MOVIE_TVDB_ID);
+      expect(deps.listWriter.upsertShowListItem).toHaveBeenCalledWith(`list-${DEFAULT_LIST_NAME}`, DEFAULT_SHOW_ID);
+      expect(deps.listWriter.upsertMovieListItem).toHaveBeenCalledWith(`list-${DEFAULT_LIST_NAME}`, DEFAULT_MOVIE_ID);
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-list-full', 'RESOLVED', null);
+    });
+
+    it('never calls upsertMovieListItem when every item in the list is a show', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-list-show-only',
+        rawPayload: {
+          fileTag: LISTS_TAG,
+          columns: listsCollectionColumns(DEFAULT_LIST_NAME, [tvdbArtworkUrl('series', DEFAULT_LIST_SHOW_TVDB_ID)]),
+        },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.listWriter.upsertShowListItem).toHaveBeenCalledTimes(1);
+      expect(deps.listWriter.upsertMovieListItem).not.toHaveBeenCalled();
+    });
+
+    it('never calls upsertShowListItem when every item in the list is a movie', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-list-movie-only',
+        rawPayload: {
+          fileTag: LISTS_TAG,
+          columns: listsCollectionColumns(DEFAULT_LIST_NAME, [tvdbArtworkUrl('movies', DEFAULT_LIST_MOVIE_TVDB_ID)]),
+        },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.listWriter.upsertMovieListItem).toHaveBeenCalledTimes(1);
+      expect(deps.listWriter.upsertShowListItem).not.toHaveBeenCalled();
+    });
+
+    it('persists the list and its resolved items, but marks the record UNRESOLVED with a note counting resolved vs unresolved items, when one item in the list fails to resolve', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-list-partial',
+        rawPayload: {
+          fileTag: LISTS_TAG,
+          columns: listsCollectionColumns(DEFAULT_LIST_NAME, [
+            tvdbArtworkUrl('series', DEFAULT_LIST_SHOW_TVDB_ID),
+            tvdbArtworkUrl('movies', DEFAULT_LIST_MOVIE_TVDB_ID),
+            tvdbArtworkUrl('series', UNCONFIGURED_LIST_TVDB_ID),
+          ]),
+        },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.listWriter.findOrCreateListByName).toHaveBeenCalledWith(USER_ID, DEFAULT_LIST_NAME);
+      expect(deps.listWriter.upsertShowListItem).toHaveBeenCalledWith(`list-${DEFAULT_LIST_NAME}`, DEFAULT_SHOW_ID);
+      expect(deps.listWriter.upsertMovieListItem).toHaveBeenCalledWith(`list-${DEFAULT_LIST_NAME}`, DEFAULT_MOVIE_ID);
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-list-partial',
+        'UNRESOLVED',
+        'Imported 2 item(s); 1 unresolved.',
+      );
+    });
+
+    it('leaves the record PENDING (no updateStatus call) and withholds finalize when a list item resolves as transient', async () => {
+      const deps = createDeps();
+      deps.listItemResolutions.set(UNCONFIGURED_LIST_TVDB_ID, {
+        outcome: 'transient',
+        reason: 'TMDB provider error during match.',
+      });
+      const row = buildRecordRow({
+        id: 'record-list-transient',
+        rawPayload: {
+          fileTag: LISTS_TAG,
+          columns: listsCollectionColumns(DEFAULT_LIST_NAME, [tvdbArtworkUrl('series', UNCONFIGURED_LIST_TVDB_ID)]),
+        },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.listWriter.findOrCreateListByName).toHaveBeenCalledWith(USER_ID, DEFAULT_LIST_NAME);
+      expect(deps.listWriter.upsertShowListItem).not.toHaveBeenCalled();
+      expect(deps.listWriter.upsertMovieListItem).not.toHaveBeenCalled();
+      expect(deps.recordRepository.updateStatus).not.toHaveBeenCalled();
+      expect(deps.jobRepository.finalize).not.toHaveBeenCalled();
+    });
+
+    it('still leaves the record PENDING when ONE item in the list is transient, even though ANOTHER item in the same list already resolved and was already written', async () => {
+      const deps = createDeps();
+      deps.listItemResolutions.set(UNCONFIGURED_LIST_TVDB_ID, {
+        outcome: 'transient',
+        reason: 'TMDB provider error during match.',
+      });
+      const row = buildRecordRow({
+        id: 'record-list-mixed-transient',
+        rawPayload: {
+          fileTag: LISTS_TAG,
+          columns: listsCollectionColumns(DEFAULT_LIST_NAME, [
+            tvdbArtworkUrl('series', DEFAULT_LIST_SHOW_TVDB_ID),
+            tvdbArtworkUrl('series', UNCONFIGURED_LIST_TVDB_ID),
+          ]),
+        },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.listWriter.upsertShowListItem).toHaveBeenCalledWith(`list-${DEFAULT_LIST_NAME}`, DEFAULT_SHOW_ID);
+      expect(deps.recordRepository.updateStatus).not.toHaveBeenCalled();
+      expect(deps.jobRepository.finalize).not.toHaveBeenCalled();
+    });
+
+    it('creates TWO separate lists from a single row whose "lists" column carries two named collections', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-two-lists',
+        rawPayload: {
+          fileTag: LISTS_TAG,
+          columns: listsTwoCollectionsColumns(
+            { name: 'Watchlist', artworkUrls: [tvdbArtworkUrl('series', DEFAULT_LIST_SHOW_TVDB_ID)] },
+            { name: 'Favorites', artworkUrls: [tvdbArtworkUrl('movies', DEFAULT_LIST_MOVIE_TVDB_ID)] },
+          ),
+        },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.listWriter.findOrCreateListByName).toHaveBeenCalledWith(USER_ID, 'Watchlist');
+      expect(deps.listWriter.findOrCreateListByName).toHaveBeenCalledWith(USER_ID, 'Favorites');
+      expect(deps.listWriter.upsertShowListItem).toHaveBeenCalledWith('list-Watchlist', DEFAULT_SHOW_ID);
+      expect(deps.listWriter.upsertMovieListItem).toHaveBeenCalledWith('list-Favorites', DEFAULT_MOVIE_ID);
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-two-lists', 'RESOLVED', null);
+    });
+  });
+
+  describe('T-e3 — per-run list-item resolver scope (mirrors FIX 4 / T-d4 for list items)', () => {
+    it('calls listItemResolverFactory exactly once per execute() call, regardless of how many lists/items are processed', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-list-factory',
+        rawPayload: {
+          fileTag: LISTS_TAG,
+          columns: listsTwoCollectionsColumns(
+            { name: 'Watchlist', artworkUrls: [tvdbArtworkUrl('series', DEFAULT_LIST_SHOW_TVDB_ID)] },
+            { name: 'Favorites', artworkUrls: [tvdbArtworkUrl('movies', DEFAULT_LIST_MOVIE_TVDB_ID)] },
+          ),
+        },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.listItemResolverFactory).toHaveBeenCalledTimes(1);
+    });
+
+    it('does NOT leak a resolver instance cached in a previous run — a fresh listItemResolver is obtained on each execute() call', async () => {
+      const deps = createDeps();
+      const firstRunResolver = {
+        resolveByTvdbId: jest.fn<ListItemResolverPort['resolveByTvdbId']>(() =>
+          Promise.resolve({ outcome: 'unresolved', reason: 'No TMDB match found (run 1).' }),
+        ),
+      };
+      const secondRunResolver = {
+        resolveByTvdbId: jest.fn<ListItemResolverPort['resolveByTvdbId']>(() =>
+          Promise.resolve({ outcome: 'resolved', mediaType: 'show', targetId: DEFAULT_SHOW_ID }),
+        ),
+      };
+      deps.listItemResolverFactory.mockReturnValueOnce(firstRunResolver).mockReturnValueOnce(secondRunResolver);
+
+      const columns = listsCollectionColumns(DEFAULT_LIST_NAME, [tvdbArtworkUrl('series', DEFAULT_LIST_SHOW_TVDB_ID)]);
+      const rowRunOne = buildRecordRow({ id: 'record-list-run1', rawPayload: { fileTag: LISTS_TAG, columns } });
+      const rowRunTwo = buildRecordRow({ id: 'record-list-run2', rawPayload: { fileTag: LISTS_TAG, columns } });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValueOnce([rowRunOne]).mockResolvedValueOnce([rowRunTwo]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-list-run1',
+        'UNRESOLVED',
+        'Imported 0 item(s); 1 unresolved.',
+      );
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-list-run2', 'RESOLVED', null);
+      expect(deps.listItemResolverFactory).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('T-e3 — isolation: userId passed to execute() is used verbatim for list writes', () => {
+    it('scopes findOrCreateListByName to the exact userId given to execute(), never something derived from the record/job', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-list-isolation',
+        rawPayload: {
+          fileTag: LISTS_TAG,
+          columns: listsCollectionColumns(DEFAULT_LIST_NAME, [tvdbArtworkUrl('series', DEFAULT_LIST_SHOW_TVDB_ID)]),
+        },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      const DISTINCT_USER_ID = 'user-distinct-list-77';
+      await useCase.execute(JOB_ID, DISTINCT_USER_ID);
+
+      expect(deps.listWriter.findOrCreateListByName).toHaveBeenCalledWith(DISTINCT_USER_ID, DEFAULT_LIST_NAME);
+    });
+  });
+
+  describe('T-e3 — non-regression: other item kinds and out-of-scope fileTags are unaffected', () => {
+    it('processes a tracking-v2 watched-episode row exactly as before alongside a list-collection row in the same pass, and finalizes COMPLETED once both are terminal', async () => {
+      const deps = createDeps();
+      const watchedRow = buildRecordRow({ id: 'record-watched-with-list', rowNumber: 1 });
+      const listRow = buildRecordRow({
+        id: 'record-list-with-watched',
+        rowNumber: 2,
+        rawPayload: {
+          fileTag: LISTS_TAG,
+          columns: listsCollectionColumns(DEFAULT_LIST_NAME, [tvdbArtworkUrl('movies', DEFAULT_LIST_MOVIE_TVDB_ID)]),
+        },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([watchedRow, listRow]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.watchWriter.markManyWatched).toHaveBeenCalledTimes(1);
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-watched-with-list', 'RESOLVED', null);
+      expect(deps.listWriter.upsertMovieListItem).toHaveBeenCalledWith(`list-${DEFAULT_LIST_NAME}`, DEFAULT_MOVIE_ID);
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-list-with-watched', 'RESOLVED', null);
+      expect(deps.jobRepository.finalize).toHaveBeenCalledWith(JOB_ID, {
+        status: 'COMPLETED',
+        processedRecords: 2,
+        unresolvedRecords: 0,
+        completedAt: NOW_ISO,
+      });
+    });
+
+    it('dispatches a lists-prod-lists.csv row through the real parseListsRow, not parseTrackingV2Row — an unparsable lists row is marked IGNORED exactly like any other unparsable row, and the list writer/resolver are never called', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-list-unparsable',
+        rawPayload: { fileTag: LISTS_TAG, columns: { lists: '', objects: '', type: '' } },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-list-unparsable',
+        'IGNORED',
+        expect.any(String),
+      );
+      expect(deps.listWriter.findOrCreateListByName).not.toHaveBeenCalled();
+      expect(deps.listItemResolver.resolveByTvdbId).not.toHaveBeenCalled();
     });
   });
 });

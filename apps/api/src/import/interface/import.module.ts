@@ -15,13 +15,16 @@ import { CreateImportJobUseCase } from '../application/use-cases/create-import-j
 import { GetImportJobUseCase } from '../application/use-cases/get-import-job.use-case.js';
 import { ListImportJobsUseCase } from '../application/use-cases/list-import-jobs.use-case.js';
 import { ProcessImportJobUseCase } from '../application/use-cases/process-import-job.use-case.js';
+import { ResolveListItemUseCase } from '../application/use-cases/resolve-list-item.use-case.js';
 import { ResolveMovieUseCase } from '../application/use-cases/resolve-movie.use-case.js';
 import { ResolveSeriesUseCase } from '../application/use-cases/resolve-series.use-case.js';
+import type { ListItemResolverPort } from '../application/ports/list-item-resolver.port.js';
 import type { MovieResolverPort } from '../application/ports/movie-resolver.port.js';
 import type { SeriesResolverPort } from '../application/ports/series-resolver.port.js';
 import { CatalogEpisodeLocatorAdapter } from '../infrastructure/catalog-episode-locator.adapter.js';
 import { PrismaImportRepository } from '../infrastructure/prisma-import.repository.js';
 import { PrismaImportFavoriteWriterRepository } from '../infrastructure/prisma-import-favorite-writer.repository.js';
+import { PrismaImportListWriterRepository } from '../infrastructure/prisma-import-list-writer.repository.js';
 import { PrismaImportRatingWriterRepository } from '../infrastructure/prisma-import-rating-writer.repository.js';
 import { PrismaImportWatchWriterRepository } from '../infrastructure/prisma-import-watch-writer.repository.js';
 import { Sha256FileHasher } from '../infrastructure/sha256-file-hasher.js';
@@ -97,6 +100,12 @@ import { ImportController } from './import.controller.js';
       useFactory: (prisma: PrismaService): PrismaImportRatingWriterRepository =>
         new PrismaImportRatingWriterRepository(prisma),
     },
+    {
+      provide: PrismaImportListWriterRepository,
+      inject: [PrismaService],
+      useFactory: (prisma: PrismaService): PrismaImportListWriterRepository =>
+        new PrismaImportListWriterRepository(prisma),
+    },
     { provide: CLOCK, useFactory: (): SystemClock => new SystemClock() },
     {
       provide: CatalogEpisodeLocatorAdapter,
@@ -116,6 +125,7 @@ import { ImportController } from './import.controller.js';
         PrismaImportWatchWriterRepository,
         PrismaImportFavoriteWriterRepository,
         PrismaImportRatingWriterRepository,
+        PrismaImportListWriterRepository,
         CLOCK,
       ],
       useFactory: (
@@ -128,6 +138,7 @@ import { ImportController } from './import.controller.js';
         watchWriter: PrismaImportWatchWriterRepository,
         favoriteWriter: PrismaImportFavoriteWriterRepository,
         ratingWriter: PrismaImportRatingWriterRepository,
+        listWriter: PrismaImportListWriterRepository,
         clock: SystemClock,
       ): ProcessImportJobUseCase =>
         new ProcessImportJobUseCase({
@@ -143,10 +154,15 @@ import { ImportController } from './import.controller.js';
           // per-instance memoization cache) is built once per execute() call.
           movieResolverFactory: (): MovieResolverPort =>
             new ResolveMovieUseCase({ resolveMediaByTitle, getMovieDetails }),
+          // T-e3: mirrors seriesResolverFactory/movieResolverFactory's
+          // per-run scoping (FIX 4) for list-item resolution.
+          listItemResolverFactory: (): ListItemResolverPort =>
+            new ResolveListItemUseCase({ resolveMediaByExternalId, getOrSyncShow, getMovieDetails }),
           episodeLocator,
           watchWriter,
           favoriteWriter,
           ratingWriter,
+          listWriter,
           clock,
         }),
     },

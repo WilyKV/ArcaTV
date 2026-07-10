@@ -214,8 +214,16 @@ const TMDB_ID = 438631; // Dune (2021)'s real TMDB id, used only as a realistic 
 const ENTITY_ID = 'catalog-entity-438631'; // must NEVER leak into movieTmdbId -- only tmdbId may
 const MOVIE_ID = 'movie-uuid-1';
 
+/**
+ * NOTE FOR THE GREEN-PHASE DEVELOPER: `MatchedResult` gained a required
+ * `mediaType` field (see `resolve-media-by-external-id.use-case.spec.ts`'s
+ * NOTE for the full prerequisite). This helper only ever stands in for a
+ * MOVIE match — `mediaType: 'MOVIE'` is hardcoded accordingly. No change is
+ * needed in `resolve-movie.use-case.ts` itself: per that same NOTE, it only
+ * ever reads `match.tmdbId`/`match.status` off the `MatchResult` it receives.
+ */
 function matched(tmdbId = TMDB_ID, entityId = ENTITY_ID): MatchResult {
-  return { status: 'matched', tmdbId, entityId };
+  return { status: 'matched', tmdbId, entityId, mediaType: 'MOVIE' };
 }
 
 function synced(movieId = MOVIE_ID): GetMovieDetailsResult {

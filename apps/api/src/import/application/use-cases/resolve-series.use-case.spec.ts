@@ -175,8 +175,16 @@ const TMDB_ID = 1396; // Breaking Bad's real TMDB id, used only as a realistic f
 const ENTITY_ID = 'catalog-entity-1396'; // must NEVER leak into showTmdbId — only tmdbId may
 const SHOW_ID = 'show-uuid-1';
 
+/**
+ * NOTE FOR THE GREEN-PHASE DEVELOPER: `MatchedResult` gained a required
+ * `mediaType` field (see `resolve-media-by-external-id.use-case.spec.ts`'s
+ * NOTE for the full prerequisite). This helper only ever stands in for a
+ * SHOW match — `mediaType: 'SHOW'` is hardcoded accordingly. No change is
+ * needed in `resolve-series.use-case.ts` itself: per that same NOTE, it only
+ * ever reads `match.tmdbId`/`match.status` off the `MatchResult` it receives.
+ */
 function matched(tmdbId = TMDB_ID, entityId = ENTITY_ID): MatchResult {
-  return { status: 'matched', tmdbId, entityId };
+  return { status: 'matched', tmdbId, entityId, mediaType: 'SHOW' };
 }
 
 function synced(showId = SHOW_ID): GetOrSyncShowResult {
