@@ -32,8 +32,21 @@ export interface ImportRecordRepositoryPort {
    * Scoped ONLY by `jobId`, not `userId` — by the time this is called, the
    * job has already been resolved for the current user via
    * `ImportJobRepositoryPort.findById(jobId, userId)` one layer up.
+   *
+   * `options` enables bounded, cursor-based ("keyset") pagination ordered by
+   * `id ASC` (the PK is a UUIDv7 — monotonically increasing by creation
+   * order, so ordering by `id` is both stable AND chronological). Omitting
+   * `options` entirely preserves the unbounded, retro-compatible behavior.
+   * Once supplied, `take` is required; `afterId` (when present) excludes
+   * every row with `id <= afterId`, letting a caller resume exactly where a
+   * previous page left off, robust to sibling rows changing status between
+   * page fetches.
    */
-  findByJobAndStatus(jobId: string, status: ImportRecordStatus): Promise<ImportRecordRow[]>;
+  findByJobAndStatus(
+    jobId: string,
+    status: ImportRecordStatus,
+    options?: { afterId?: string; take: number },
+  ): Promise<ImportRecordRow[]>;
   updateStatus(recordId: string, status: ImportRecordStatus, resolutionNote: string | null): Promise<void>;
 }
 

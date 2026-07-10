@@ -95,9 +95,19 @@ export class PrismaImportRepository implements ImportJobRepositoryPort, ImportRe
     });
   }
 
-  async findByJobAndStatus(jobId: string, status: ImportRecordStatus): Promise<ImportRecordRow[]> {
+  async findByJobAndStatus(
+    jobId: string,
+    status: ImportRecordStatus,
+    options?: { afterId?: string; take: number },
+  ): Promise<ImportRecordRow[]> {
     const rows = await this.prisma.importRecord.findMany({
-      where: { importJobId: jobId, status },
+      where: {
+        importJobId: jobId,
+        status,
+        ...(options?.afterId !== undefined ? { id: { gt: options.afterId } } : {}),
+      },
+      orderBy: { id: 'asc' },
+      ...(options !== undefined ? { take: options.take } : {}),
     });
     return rows.map((row) => ({
       id: row.id,
@@ -114,10 +124,30 @@ export class PrismaImportRepository implements ImportJobRepositoryPort, ImportRe
     });
   }
 
-  async markProcessing(jobId: string, startedAt: string): Promise<void> {
+  async markProcessing(jobId: string, startedAt: string): Promise<boolean> {
+    const { count } = await this.prisma.importJob.updateMany({
+      where: { id: jobId, status: 'PENDING' },
+      data: { status: 'PROCESSING', startedAt: new Date(startedAt) },
+    });
+    return count === 1;
+  }
+
+  async refreshCounters(jobId: string): Promise<{ processedRecords: number; unresolvedRecords: number }> {
+    const [processedRecords, unresolvedRecords] = await Promise.all([
+      this.prisma.importRecord.count({ where: { importJobId: jobId, status: 'RESOLVED' } }),
+      this.prisma.importRecord.count({ where: { importJobId: jobId, status: 'UNRESOLVED' } }),
+    ]);
     await this.prisma.importJob.update({
       where: { id: jobId },
-      data: { status: 'PROCESSING', startedAt: new Date(startedAt) },
+      data: { processedRecords, unresolvedRecords },
+    });
+    return { processedRecords, unresolvedRecords };
+  }
+
+  async findAllRunnable(): Promise<Array<{ id: string; userId: string }>> {
+    return this.prisma.importJob.findMany({
+      where: { status: { in: ['PENDING', 'PROCESSING'] } },
+      select: { id: true, userId: true },
     });
   }
 

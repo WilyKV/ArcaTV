@@ -430,4 +430,82 @@ describe('import list writer (integration)', () => {
       expect(typeof IMPORT_LIST_WRITER).toBe('symbol');
     });
   });
+
+  /**
+   * ============================================================================
+   * T-f3 ADDENDUM — "Préconditions de fiabilité (repository layer)" —
+   * position atomique pour upsertShowListItem/upsertMovieListItem
+   * ============================================================================
+   * `private nextPositionFor` currently does a SEPARATE `aggregate({ _max:
+   * { position: true } })` read, THEN a separate `create` — two round-trips,
+   * not one atomic operation. Two concurrent imports (or an import racing an
+   * ordinary "add to list" HTTP request) targeting the SAME `listId` can both
+   * read the same `MAX(position)` before either has inserted, and both then
+   * try to `create` at the SAME computed position — since `position` has NO
+   * uniqueness constraint (only `(listId, showId)` / `(listId, movieId)`
+   * do), this does not raise a P2002 the existing "create + catch P2002"
+   * idiom could catch; it silently produces two rows with the SAME position
+   * (or, if using `Promise.all` with genuinely different `showId`/`movieId`
+   * targets, no row is actually lost — but positions collide).
+   *
+   * NOTE FOR THE GREEN-PHASE DEVELOPER:
+   *
+   * Replace the aggregate-then-create with ONE atomic statement — either a
+   * raw `INSERT ... SELECT COALESCE(MAX(position), -1) + 1 ... ON CONFLICT
+   * DO NOTHING`, e.g.:
+   *
+   *   await this.prisma.$executeRaw`
+   *     INSERT INTO list_items (id, list_id, show_id, movie_id, position, added_at)
+   *     SELECT gen_random_uuid(), ${listId}::uuid, ${target.showId ?? null}::uuid, ${target.movieId ?? null}::uuid,
+   *            COALESCE(MAX(position), -1) + 1, now()
+   *     FROM list_items WHERE list_id = ${listId}::uuid
+   *     ON CONFLICT (list_id, show_id) DO NOTHING
+   *   `;
+   *   -- (a second statement/branch needed for the movie_id unique index,
+   *   -- since Postgres ON CONFLICT can only target ONE unique
+   *   -- index/constraint per statement — see `list_items_show_id_key` vs
+   *   -- `list_items_movie_id_key`, both from `@@unique([listId, showId])`
+   *   -- / `@@unique([listId, movieId])` in schema.prisma)
+   *
+   * OR a `$transaction` wrapping the existing aggregate+create at
+   * Postgres's default (or a stricter) isolation level with the read
+   * effectively serialized against concurrent writers to the same `listId`
+   * (e.g. `SELECT ... FOR UPDATE` on a per-list advisory/row lock before the
+   * aggregate). Either approach is acceptable — this spec deliberately tests
+   * the OBSERVABLE contract only (see the "no lost update" test below), not
+   * the SQL used to achieve it — but whichever is chosen must still uphold,
+   * completely unchanged, every existing test in this file:
+   *   - sequential positions 0, 1, 2 for successive adds to the same list
+   *     (including MIXED show/movie items, see "positions increment across
+   *     MIXED show + movie items" above);
+   *   - idempotent no-op (no error, no duplicate row, no position bump) on a
+   *     replayed `(listId, showId)` / `(listId, movieId)`;
+   *   - CHECK `list_items_exactly_one_target` (show XOR movie) still holds —
+   *     never set both `showId` and `movieId` in the same call;
+   *   - isolation scoped by `listId` (adding to one list never touches a
+   *     different list's positions).
+   * ============================================================================
+   */
+  describe('upsertShowListItem — position atomicity under concurrency (T-f3, no lost update from the old aggregate-then-create race)', () => {
+    it('two concurrent calls adding DIFFERENT shows to the SAME list both persist, with distinct, gapless positions (no lost update, no colliding position)', async () => {
+      const user = await createUser('list-writer-concurrent-position@bingelog.test');
+      const { listId } = await writer.findOrCreateListByName(user.id, 'Concurrent Additions');
+      const showA = await createShow(930011);
+      const showB = await createShow(930012);
+
+      await Promise.all([writer.upsertShowListItem(listId, showA.id), writer.upsertShowListItem(listId, showB.id)]);
+
+      const rows = await listItemsOrderedByPosition(listId);
+      // Both rows must exist — a lost-update race under the OLD
+      // aggregate-then-create implementation could silently drop one of
+      // them if both reads observed the same MAX(position) and one
+      // insert effectively "won" a position the other also claimed.
+      expect(rows).toHaveLength(2);
+      expect(rows.map((row) => row.showId).sort()).toEqual([showA.id, showB.id].sort());
+      // Positions must be DISTINCT (no collision) and gapless (0 and 1, in
+      // SOME order — concurrent calls don't guarantee which one lands
+      // first, only that they don't clash).
+      expect(rows.map((row) => row.position).sort()).toEqual([0, 1]);
+    });
+  });
 });

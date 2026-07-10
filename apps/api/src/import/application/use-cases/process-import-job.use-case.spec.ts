@@ -928,8 +928,17 @@ function createDeps() {
     findById: jest.fn<ImportJobRepositoryPort['findById']>((_jobId: string, _userId: string) =>
       Promise.resolve(buildJobRecord()),
     ),
+    // T-f1 (RED): `ImportJobRepositoryPort.markProcessing` widens from
+    // `Promise<void>` to `Promise<boolean>` (conditional `updateMany` —
+    // `true` only when the job was PENDING and actually transitioned). The
+    // use-case's own call site discards the return value (fire-and-forget),
+    // so `true` here is just "the guard let this test's run through" — it
+    // has no bearing on any assertion in this file. Once the Green-phase
+    // developer widens the port, this mock's resolved value must satisfy the
+    // new `Promise<boolean>` return type (`Promise.resolve()` no longer
+    // type-checks against it).
     markProcessing: jest.fn<ImportJobRepositoryPort['markProcessing']>((_jobId: string, _startedAt: string) =>
-      Promise.resolve(),
+      Promise.resolve(true),
     ),
     finalize: jest.fn<ImportJobRepositoryPort['finalize']>((_jobId, _input) => Promise.resolve()),
   };

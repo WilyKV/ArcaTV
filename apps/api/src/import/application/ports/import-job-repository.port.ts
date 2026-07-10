@@ -46,8 +46,34 @@ export interface ImportJobRepositoryPort {
   create(input: CreateImportJobInput): Promise<ImportJobRecord>;
   findById(jobId: string, userId: string): Promise<ImportJobRecord | null>;
   findAllByUser(userId: string): Promise<ImportJobRecord[]>;
-  markProcessing(jobId: string, startedAt: string): Promise<void>;
+  /**
+   * Conditional PENDING -> PROCESSING transition (anti-double-worker guard).
+   * Returns `true` when this call actually won the transition (the row was
+   * PENDING and is now PROCESSING with the supplied `startedAt`); returns
+   * `false` as a pure no-op (nothing touched) when the row was not PENDING
+   * (already PROCESSING or a terminal status).
+   */
+  markProcessing(jobId: string, startedAt: string): Promise<boolean>;
   finalize(jobId: string, input: FinalizeImportJobInput): Promise<void>;
+  /**
+   * Recomputes `processedRecords` (count of RESOLVED records) and
+   * `unresolvedRecords` (count of UNRESOLVED records) for the job from its
+   * `ImportRecord` rows, persists them, and returns the computed values.
+   * PENDING and IGNORED records are excluded from both counts. Scoped ONLY
+   * by `jobId` — same isolation contract as `findByJobAndStatus`.
+   */
+  refreshCounters(jobId: string): Promise<{ processedRecords: number; unresolvedRecords: number }>;
+  /**
+   * Internal BOOT-TIME sweep across ALL users — returns every job still in
+   * PENDING or PROCESSING (i.e. left mid-flight after a crash/restart), so
+   * each can be re-enqueued. NEVER wired to an HTTP controller. Deliberately
+   * NOT scoped by `userId` (a per-user boot sweep would defeat its purpose of
+   * finding every stuck job) — a documented ADR-0009 exception: the `userId`
+   * returned per row is immediately re-threaded back into the normal,
+   * `userId`-scoped `execute()` path for that specific job before any further
+   * repository call is made, so IDOR/BOLA isolation is upheld end-to-end.
+   */
+  findAllRunnable(): Promise<Array<{ id: string; userId: string }>>;
 }
 
 /** DI token for `ImportJobRepositoryPort` (an interface, erased at runtime). */

@@ -558,4 +558,136 @@ describe('import watch writer (integration)', () => {
       expect(typeof IMPORT_WATCH_WRITER).toBe('symbol');
     });
   });
+
+  /**
+   * ============================================================================
+   * T-f3 ADDENDUM — "Préconditions de fiabilité (repository layer)" —
+   * batch borné pour markManyWatched
+   * ============================================================================
+   * `markManyWatched`'s single `createMany` call currently sends the WHOLE
+   * `watches` array in one INSERT statement. A real TV Time export can carry
+   * tens of thousands of watched episodes for one user — one unbounded
+   * `createMany` risks hitting Postgres's own parameter-count ceiling
+   * (65535 bind parameters per statement; each row here binds 3 params —
+   * userId, episodeId, watchedAt — so the hard ceiling is ~21845 rows) and,
+   * short of that limit, still means one giant, slow, hard-to-retry
+   * statement instead of resumable, boundedly-sized chunks.
+   *
+   * NOTE FOR THE GREEN-PHASE DEVELOPER:
+   *
+   * 1) Add a module-level constant to
+   *    `infrastructure/prisma-import-watch-writer.repository.ts`:
+   *
+   *      const WATCH_INSERT_BATCH_SIZE = 1000;
+   *
+   * 2) `markManyWatched` chunks `watches` into slices of
+   *    `WATCH_INSERT_BATCH_SIZE` and issues one `createMany({ skipDuplicates:
+   *    true })` PER CHUNK, sequentially (awaited one after another — NOT
+   *    `Promise.all`, to avoid opening `watches.length / 1000` concurrent
+   *    connections against the pool for one logical call):
+   *
+   *      async markManyWatched(userId: string, watches: Array<{ episodeId: string; watchedAt: Date }>): Promise<void> {
+   *        for (let offset = 0; offset < watches.length; offset += WATCH_INSERT_BATCH_SIZE) {
+   *          const chunk = watches.slice(offset, offset + WATCH_INSERT_BATCH_SIZE);
+   *          if (chunk.length === 0) continue;
+   *          await this.prisma.episodeWatch.createMany({
+   *            data: chunk.map((watch) => ({ userId, episodeId: watch.episodeId, watchedAt: watch.watchedAt })),
+   *            skipDuplicates: true,
+   *          });
+   *        }
+   *      }
+   *
+   *    This is a PURE implementation-detail change — `ImportWatchWriterPort`
+   *    itself is UNCHANGED (still `markManyWatched(userId, watches):
+   *    Promise<void>`), and every existing test above (per-row watchedAt,
+   *    idempotence, isolation) must keep passing unmodified: chunking must be
+   *    completely invisible to callers. `skipDuplicates: true` and the
+   *    per-row `watchedAt` (never one shared timestamp) both still apply
+   *    WITHIN each chunk exactly as they did for the single unbounded call —
+   *    chunking only changes how many `createMany` round-trips are issued,
+   *    never which rows end up persisted.
+   *
+   * 3) Whether `WATCH_INSERT_BATCH_SIZE` is exported from the file or kept
+   *    module-private is the Green-phase developer's call — the tests below
+   *    deliberately only assert OBSERVABLE behavior (final row count,
+   *    per-row watchedAt, idempotence across a payload spanning multiple
+   *    chunks), never the constant's value or the number of `createMany`
+   *    calls issued, so either choice satisfies this spec.
+   * ============================================================================
+   */
+  describe('markManyWatched — batched inserts for payloads larger than one chunk (T-f3, WATCH_INSERT_BATCH_SIZE)', () => {
+    /**
+     * Bulk episode fixture via `createMany` (NOT the single-row-per-await
+     * `createShowWithEpisodes` helper above) — creating 2500+ rows one
+     * sequential `await` at a time would make this spec unreasonably slow.
+     * `tmdbId` is deliberately unique per call (via `tmdbIdSeed`) to avoid
+     * colliding with `Show.tmdbId`'s own `@unique` constraint across tests
+     * in this file.
+     */
+    async function createShowWithManyEpisodes(tmdbIdSeed: number, episodeCount: number) {
+      const show = await prisma.show.create({
+        data: { tmdbId: tmdbIdSeed, title: `Fixture Show ${tmdbIdSeed}` },
+      });
+      const season = await prisma.season.create({
+        data: { showId: show.id, seasonNumber: 1 },
+      });
+      await prisma.episode.createMany({
+        data: Array.from({ length: episodeCount }, (_unused, index) => ({
+          seasonId: season.id,
+          episodeNumber: index + 1,
+        })),
+      });
+      const episodes = await prisma.episode.findMany({
+        where: { seasonId: season.id },
+        orderBy: { episodeNumber: 'asc' },
+      });
+      return { show, season, episodes };
+    }
+
+    it('persists ALL rows of a batch exceeding WATCH_INSERT_BATCH_SIZE (2500 watches spanning 3 chunks of 1000/1000/500), each with its own watchedAt', async () => {
+      const user = await createUser('watch-writer-batch-large@bingelog.test');
+      const { episodes } = await createShowWithManyEpisodes(950001, 2500);
+      const baseTime = new Date('2010-01-01T00:00:00.000Z').getTime();
+      const watches = episodes.map((episode, index) => ({
+        episodeId: episode.id,
+        // One second apart, strictly increasing — lets us assert per-row
+        // watchedAt survives chunking at (and across) chunk boundaries.
+        watchedAt: new Date(baseTime + index * 1000),
+      }));
+
+      await writer.markManyWatched(user.id, watches);
+
+      await expect(prisma.episodeWatch.count({ where: { userId: user.id } })).resolves.toBe(2500);
+      // Spot-check rows AT the expected chunk boundaries (0, 999/1000,
+      // 1999/2000, and the very last row) — this is exactly where an
+      // off-by-one chunking bug (a dropped or duplicated row at a slice
+      // edge) would surface.
+      const boundaryIndexes = [0, 999, 1000, 1999, 2000, 2499];
+      for (const index of boundaryIndexes) {
+        const episode = watches[index];
+        if (episode === undefined) {
+          throw new Error(`fixture invariant: expected a watch at index ${index}`);
+        }
+        const row = await prisma.episodeWatch.findUniqueOrThrow({
+          where: { userId_episodeId: { userId: user.id, episodeId: episode.episodeId } },
+        });
+        expect(row.watchedAt.toISOString()).toBe(episode.watchedAt.toISOString());
+      }
+    });
+
+    it('replaying the EXACT SAME >2000-row batch a second time stays idempotent — no duplicate rows across any chunk', async () => {
+      const user = await createUser('watch-writer-batch-large-replay@bingelog.test');
+      const { episodes } = await createShowWithManyEpisodes(950002, 2200);
+      const baseTime = new Date('2012-06-01T00:00:00.000Z').getTime();
+      const watches = episodes.map((episode, index) => ({
+        episodeId: episode.id,
+        watchedAt: new Date(baseTime + index * 1000),
+      }));
+
+      await writer.markManyWatched(user.id, watches);
+      await expect(writer.markManyWatched(user.id, watches)).resolves.toBeUndefined();
+
+      await expect(prisma.episodeWatch.count({ where: { userId: user.id } })).resolves.toBe(2200);
+    });
+  });
 });

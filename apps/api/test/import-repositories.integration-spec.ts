@@ -698,6 +698,386 @@ describe('import repositories (integration)', () => {
     });
   });
 
+  /**
+   * ==========================================================================
+   * T-f2 ADDENDUM — "Préconditions de fiabilité (repository layer)" —
+   * pagination keyset pour findByJobAndStatus + balayage cross-user
+   * findAllRunnable
+   * ==========================================================================
+   * `findByJobAndStatus(jobId, 'PENDING')` currently returns the WHOLE
+   * unbounded result set — fine for a small import, but a large TV Time
+   * export can have tens of thousands of PENDING rows for one job. Loading
+   * them all into memory in one query is the reliability gap this tranche
+   * closes: an optional `options` param adds bounded, cursor-based
+   * ("keyset") pagination, ordered by `id ASC` (the PK is already a UUIDv7 —
+   * monotonically increasing by creation order — so ordering by `id` is both
+   * stable AND chronological, no separate `ORDER BY createdAt` needed).
+   *
+   * NOTE FOR THE GREEN-PHASE DEVELOPER:
+   *
+   * 1) Port change (application/ports/import-record-repository.port.ts):
+   *
+   *      findByJobAndStatus(
+   *        jobId: string,
+   *        status: ImportRecordStatus,
+   *        options?: { afterId?: string; take: number },
+   *      ): Promise<ImportRecordRow[]>;
+   *
+   *    `options` itself is optional (omitting it entirely preserves the
+   *    CURRENT unbounded behavior — retro-compat, see the "no options" test
+   *    below); but once `options` is supplied, `take` is REQUIRED inside it
+   *    (`afterId` alone, with no `take`, is deliberately not a valid shape —
+   *    an unbounded cursor query defeats the whole point of this tranche).
+   *
+   * 2) Implementation (infrastructure/prisma-import.repository.ts):
+   *
+   *      async findByJobAndStatus(
+   *        jobId: string,
+   *        status: ImportRecordStatus,
+   *        options?: { afterId?: string; take: number },
+   *      ): Promise<ImportRecordRow[]> {
+   *        const rows = await this.prisma.importRecord.findMany({
+   *          where: {
+   *            importJobId: jobId,
+   *            status,
+   *            ...(options?.afterId !== undefined ? { id: { gt: options.afterId } } : {}),
+   *          },
+   *          orderBy: { id: 'asc' },
+   *          ...(options !== undefined ? { take: options.take } : {}),
+   *        });
+   *        return rows.map((row) => ({
+   *          id: row.id,
+   *          rowNumber: row.rowNumber,
+   *          rawPayload: row.rawPayload,
+   *          createdAt: row.createdAt.toISOString(),
+   *        }));
+   *      }
+   *
+   *    Note the `orderBy: { id: 'asc' }` MUST be added unconditionally (even
+   *    on the no-`options` / retro-compat path) — a keyset cursor is only
+   *    meaningful against a stable, deterministic order; without it, chained
+   *    `afterId` calls would not reliably walk the full result set.
+   *
+   * 3) `findAllRunnable` (NEW method on `ImportJobRepositoryPort`) — an
+   *    internal BOOT-TIME sweep, not an HTTP route:
+   *
+   *      findAllRunnable(): Promise<Array<{ id: string; userId: string }>>;
+   *
+   *      async findAllRunnable(): Promise<Array<{ id: string; userId: string }>> {
+   *        return this.prisma.importJob.findMany({
+   *          where: { status: { in: ['PENDING', 'PROCESSING'] } },
+   *          select: { id: true, userId: true },
+   *        });
+   *      }
+   *
+   *    ADR-0009 EXCEPTION (documented here deliberately, not silently): every
+   *    other method on `ImportJobRepositoryPort`/`ImportRecordRepositoryPort`
+   *    is scoped by `userId` (via `@CurrentUser()` one layer up) because it
+   *    backs an HTTP route directly reachable by a request. `findAllRunnable`
+   *    is different — it is called ONLY from the process's own boot/resume
+   *    logic (a later tranche, not this one), to find every job left
+   *    mid-flight across ALL users after a crash/restart, so each can be
+   *    re-enqueued. It is NEVER wired to an HTTP controller, and the
+   *    `userId` it returns per row is immediately re-threaded back into the
+   *    normal, `userId`-scoped `execute()` path for that specific job before
+   *    any further repository call is made — so IDOR/BOLA isolation is still
+   *    upheld end-to-end, just not by this one bootstrap query itself. Do
+   *    NOT add a `userId` parameter to this method — a per-user boot sweep
+   *    would defeat its entire purpose (finding EVERY stuck job, not one
+   *    user's).
+   * ==========================================================================
+   */
+  describe('findByJobAndStatus — keyset pagination (afterId/take)', () => {
+    it('walks 2500 PENDING records across 3 pages of take:1000 (1000/1000/500), strictly ordered by id ascending, with no duplicates and no gaps', async () => {
+      const user = await createUser('import-keyset-pagination-3-pages@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PROCESSING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'export.zip',
+        fileChecksum: 'checksum-keyset-3-pages',
+        totalRecords: 2500,
+      });
+      await prisma.importRecord.createMany({
+        data: Array.from({ length: 2500 }, (_unused, index) => ({
+          importJobId: job.id,
+          rowNumber: index + 1,
+          rawPayload: { fileTag: 'tracking-v2', columns: {} },
+          status: 'PENDING' as const,
+        })),
+      });
+
+      const pages: string[][] = [];
+      // `afterId` is genuinely absent (not merely `undefined`-valued) on the
+      // first iteration — `exactOptionalPropertyTypes` (tsconfig.base.json)
+      // means the `{ afterId?: string; take: number }` options object must
+      // OMIT the key entirely rather than set it to `undefined`, hence the
+      // conditional-spread construction below instead of `{ afterId, take }`.
+      let afterId: string | undefined;
+      for (let guard = 0; guard < 10; guard += 1) {
+        const options = afterId === undefined ? { take: 1000 } : { afterId, take: 1000 };
+        const page = await repository.findByJobAndStatus(job.id, 'PENDING', options);
+        if (page.length === 0) {
+          break;
+        }
+        pages.push(page.map((row) => row.id));
+        afterId = page[page.length - 1]?.id;
+      }
+
+      expect(pages.map((page) => page.length)).toEqual([1000, 1000, 500]);
+      const allIds = pages.flat();
+      expect(new Set(allIds).size).toBe(2500);
+      expect(allIds).toHaveLength(2500);
+      // Ordering must be strictly increasing WITHIN each page AND across
+      // page boundaries (last id of page N < first id of page N+1) — this is
+      // what makes the `afterId` cursor a valid resumption point at all.
+      for (let i = 1; i < allIds.length; i += 1) {
+        const previous = allIds[i - 1];
+        const current = allIds[i];
+        expect(previous === undefined || current === undefined ? false : previous < current).toBe(true);
+      }
+    });
+
+    it('a record marked RESOLVED between two page fetches does not reappear in a later page (keyset cursor is anchored by id, not by a shifting result-set position)', async () => {
+      const user = await createUser('import-keyset-resolved-between-pages@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PROCESSING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'export.zip',
+        fileChecksum: 'checksum-keyset-resolved-between-pages',
+        totalRecords: 6,
+      });
+      const records = [];
+      for (let i = 0; i < 6; i += 1) {
+        records.push(await createRecordWithStatus(job.id, 'PENDING', { rowNumber: i + 1 }));
+      }
+      const [r1, r2, r3, , , r6] = records;
+      if (r1 === undefined || r2 === undefined || r3 === undefined || r6 === undefined) {
+        throw new Error('fixture invariant: expected exactly 6 records');
+      }
+
+      const firstPage = await repository.findByJobAndStatus(job.id, 'PENDING', { take: 3 });
+      expect(firstPage.map((row) => row.id)).toEqual([r1.id, r2.id, r3.id]);
+      // Simulate resolution happening between page fetches (as a real
+      // resumable pipeline would do while processing page 1's rows).
+      await repository.updateStatus(r1.id, 'RESOLVED', null);
+      await repository.updateStatus(r2.id, 'RESOLVED', null);
+
+      const lastOfFirstPage = firstPage[firstPage.length - 1]?.id;
+      if (lastOfFirstPage === undefined) {
+        throw new Error('fixture invariant: expected the first page to contain at least one row');
+      }
+      const secondPage = await repository.findByJobAndStatus(job.id, 'PENDING', {
+        afterId: lastOfFirstPage,
+        take: 3,
+      });
+
+      // Neither r1 nor r2 (now RESOLVED) reappear, and the second page picks
+      // up exactly where the cursor left off — no row skipped, none doubled.
+      expect(secondPage.map((row) => row.id)).toEqual(records.slice(3).map((row) => row.id));
+      expect(secondPage.map((row) => row.id)).not.toContain(r1.id);
+      expect(secondPage.map((row) => row.id)).not.toContain(r2.id);
+      expect(secondPage.map((row) => row.id)).toContain(r6.id);
+    });
+
+    it('records still PENDING with an id at or below the cursor are NOT refetched', async () => {
+      const user = await createUser('import-keyset-below-cursor-not-refetched@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PROCESSING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'export.zip',
+        fileChecksum: 'checksum-keyset-below-cursor',
+        totalRecords: 4,
+      });
+      const r1 = await createRecordWithStatus(job.id, 'PENDING', { rowNumber: 1 });
+      const r2 = await createRecordWithStatus(job.id, 'PENDING', { rowNumber: 2 });
+      const r3 = await createRecordWithStatus(job.id, 'PENDING', { rowNumber: 3 });
+      const r4 = await createRecordWithStatus(job.id, 'PENDING', { rowNumber: 4 });
+
+      const page = await repository.findByJobAndStatus(job.id, 'PENDING', { afterId: r2.id, take: 10 });
+
+      expect(page.map((row) => row.id)).toEqual([r3.id, r4.id]);
+      expect(page.map((row) => row.id)).not.toContain(r1.id);
+      expect(page.map((row) => row.id)).not.toContain(r2.id);
+    });
+
+    it('called WITHOUT options returns every matching record, unbounded (retro-compatible with the pre-T-f2 behavior)', async () => {
+      const user = await createUser('import-keyset-retro-compat-no-options@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PROCESSING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'export.zip',
+        fileChecksum: 'checksum-keyset-retro-compat',
+        totalRecords: 5,
+      });
+      const created = [];
+      for (let i = 0; i < 5; i += 1) {
+        created.push(await createRecordWithStatus(job.id, 'PENDING', { rowNumber: i + 1 }));
+      }
+
+      const all = await repository.findByJobAndStatus(job.id, 'PENDING');
+
+      expect(all.map((row) => row.id).sort()).toEqual(created.map((row) => row.id).sort());
+    });
+  });
+
+  describe('findAllRunnable — internal cross-user boot sweep (NOT scoped by userId — documented ADR-0009 exception)', () => {
+    it('returns only jobs in PENDING or PROCESSING, across ALL users, excluding COMPLETED/COMPLETED_WITH_ERRORS/FAILED', async () => {
+      const userA = await createUser('import-runnable-user-a@bingelog.test');
+      const userB = await createUser('import-runnable-user-b@bingelog.test');
+      const pendingA = await repository.create({
+        userId: userA.id,
+        status: 'PENDING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'pending-a.zip',
+        fileChecksum: 'checksum-runnable-pending-a',
+        totalRecords: 1,
+      });
+      const processingA = await repository.create({
+        userId: userA.id,
+        status: 'PENDING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'processing-a.zip',
+        fileChecksum: 'checksum-runnable-processing-a',
+        totalRecords: 1,
+      });
+      await repository.markProcessing(processingA.id, '2026-07-09T10:00:00.000Z');
+      const completedA = await repository.create({
+        userId: userA.id,
+        status: 'PENDING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'completed-a.zip',
+        fileChecksum: 'checksum-runnable-completed-a',
+        totalRecords: 1,
+      });
+      await repository.finalize(completedA.id, {
+        status: 'COMPLETED',
+        processedRecords: 1,
+        unresolvedRecords: 0,
+        completedAt: '2026-07-09T10:05:00.000Z',
+      });
+      const pendingB = await repository.create({
+        userId: userB.id,
+        status: 'PENDING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'pending-b.zip',
+        fileChecksum: 'checksum-runnable-pending-b',
+        totalRecords: 1,
+      });
+      const failedB = await repository.create({
+        userId: userB.id,
+        status: 'FAILED',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'failed-b.zip',
+        fileChecksum: 'checksum-runnable-failed-b',
+        totalRecords: 1,
+      });
+
+      const runnable = await repository.findAllRunnable();
+
+      // NOTE: this spec file shares one Postgres container with no
+      // truncation between tests (this file's own convention, see the
+      // top-of-file NOTE) — by the time this test runs, PENDING/PROCESSING
+      // fixture rows from many earlier describe blocks (create,
+      // findByChecksum, findById, findAllByUser, createManyRaw,
+      // findByJobAndStatus...) are still present. Asserting global equality
+      // on the full `runnable` set would make this test flaky/coupled to
+      // every other describe block's fixtures. Instead, assert by
+      // membership/absence on THIS test's own, uniquely-checksummed jobs —
+      // that alone is enough to pin down findAllRunnable's contract
+      // (PENDING+PROCESSING included, all users, COMPLETED/FAILED excluded,
+      // minimal { id, userId } projection).
+      const pendingARow = runnable.find((job) => job.id === pendingA.id);
+      const processingARow = runnable.find((job) => job.id === processingA.id);
+      const pendingBRow = runnable.find((job) => job.id === pendingB.id);
+      // `toEqual` (not `toContainEqual`/`toMatchObject`) on each found row
+      // also pins down the minimal projection: it fails if the row carries
+      // any extra field (e.g. status, rawPayload) beyond { id, userId }.
+      expect(pendingARow).toEqual({ id: pendingA.id, userId: userA.id });
+      expect(processingARow).toEqual({ id: processingA.id, userId: userA.id });
+      expect(pendingBRow).toEqual({ id: pendingB.id, userId: userB.id });
+
+      const runnableIds = runnable.map((job) => job.id);
+      expect(runnableIds).not.toContain(completedA.id);
+      expect(runnableIds).not.toContain(failedB.id);
+    });
+
+    it('returns the minimal projection { id, userId } — no other ImportJob fields', async () => {
+      const user = await createUser('import-runnable-projection@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PENDING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'projection.zip',
+        fileChecksum: 'checksum-runnable-projection',
+        totalRecords: 1,
+      });
+
+      const runnable = await repository.findAllRunnable();
+
+      const row = runnable.find((entry) => entry.id === job.id);
+      expect(row).toEqual({ id: job.id, userId: user.id });
+    });
+
+    it('is a cross-user sweep — jobs from MULTIPLE different users are all returned together, unlike every other scoped method on this port', async () => {
+      const userA = await createUser('import-runnable-cross-user-a@bingelog.test');
+      const userB = await createUser('import-runnable-cross-user-b@bingelog.test');
+      const jobA = await repository.create({
+        userId: userA.id,
+        status: 'PENDING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'cross-a.zip',
+        fileChecksum: 'checksum-runnable-cross-a',
+        totalRecords: 1,
+      });
+      const jobB = await repository.create({
+        userId: userB.id,
+        status: 'PENDING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'cross-b.zip',
+        fileChecksum: 'checksum-runnable-cross-b',
+        totalRecords: 1,
+      });
+
+      const runnable = await repository.findAllRunnable();
+      const userIdsPresent = new Set(runnable.filter((job) => job.id === jobA.id || job.id === jobB.id).map((job) => job.userId));
+
+      expect(userIdsPresent).toEqual(new Set([userA.id, userB.id]));
+    });
+
+    it('a job that reaches COMPLETED is no longer present in the runnable set on a subsequent call', async () => {
+      // NOTE: this test does NOT assert `findAllRunnable()` returns `[]` —
+      // this spec file's tests share one Postgres container with no
+      // truncation between them (this file's own convention, see the
+      // top-of-file NOTE), so by the time this test runs, PENDING/PROCESSING
+      // fixture rows from earlier tests in this file are still present. The
+      // meaningful, isolation-safe assertion is that THIS test's own job
+      // — once finalized to COMPLETED — is absent from the result.
+      const user = await createUser('import-runnable-excludes-completed@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PENDING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'to-complete.zip',
+        fileChecksum: 'checksum-runnable-excludes-completed',
+        totalRecords: 1,
+      });
+      await repository.finalize(job.id, {
+        status: 'COMPLETED',
+        processedRecords: 1,
+        unresolvedRecords: 0,
+        completedAt: '2026-07-09T10:05:00.000Z',
+      });
+
+      const runnable = await repository.findAllRunnable();
+
+      expect(runnable.find((entry) => entry.id === job.id)).toBeUndefined();
+    });
+  });
+
   describe('updateStatus — transitions one record and its resolutionNote, independently of its siblings', () => {
     it('sets status to UNRESOLVED and persists the supplied resolution note', async () => {
       const user = await createUser('import-update-status-unresolved@bingelog.test');
@@ -759,8 +1139,63 @@ describe('import repositories (integration)', () => {
     });
   });
 
-  describe('markProcessing — transitions a job to PROCESSING and stamps startedAt', () => {
-    it('sets status to PROCESSING and persists the supplied startedAt', async () => {
+  /**
+   * ==========================================================================
+   * T-f1 ADDENDUM — "Préconditions de fiabilité (repository layer)" —
+   * markProcessing devient conditionnel (guard anti-double-worker)
+   * ==========================================================================
+   * Before the async pipeline is wired (later tranches), MULTIPLE workers
+   * could race to pick up the SAME PENDING job. `markProcessing` must stop
+   * being a blind unconditional `UPDATE` and become a CONDITIONAL one: only
+   * the worker that actually wins the PENDING→PROCESSING transition should
+   * proceed — every other racer must be told "no, back off".
+   *
+   * NOTE FOR THE GREEN-PHASE DEVELOPER:
+   *
+   * 1) Port change (application/ports/import-job-repository.port.ts):
+   *
+   *      markProcessing(jobId: string, startedAt: string): Promise<boolean>;
+   *
+   *    (was `Promise<void>`.) `true` = this call won the transition (the row
+   *    was PENDING and is now PROCESSING with the supplied `startedAt`).
+   *    `false` = the row was NOT PENDING (already PROCESSING/terminal) — the
+   *    call is a no-op, `startedAt`/`status` are left completely untouched.
+   *
+   * 2) Implementation (infrastructure/prisma-import.repository.ts):
+   *
+   *      async markProcessing(jobId: string, startedAt: string): Promise<boolean> {
+   *        const { count } = await this.prisma.importJob.updateMany({
+   *          where: { id: jobId, status: 'PENDING' },
+   *          data: { status: 'PROCESSING', startedAt: new Date(startedAt) },
+   *        });
+   *        return count === 1;
+   *      }
+   *
+   *    `updateMany` (not `update`) is the whole point: `update`'s `where`
+   *    only takes unique fields (`id` alone) and throws `P2025` if the row
+   *    doesn't match, it CANNOT also filter by `status` in the same
+   *    conditional way. `updateMany`'s `where` accepts the compound
+   *    `{ id, status: 'PENDING' }` filter and reports back how many rows it
+   *    actually touched (0 or 1, since `id` is a PK) — that count IS the
+   *    "did I win the race" signal.
+   *
+   * 3) `ProcessImportJobUseCase` (process-import-job.use-case.ts:124) currently
+   *    awaits `markProcessing` and discards the result (fire-and-forget) —
+   *    this tranche does NOT require wiring the boolean into the use-case's
+   *    control flow (that belongs to the later async-pipeline tranche that
+   *    actually introduces concurrent workers). This spec only pins down the
+   *    REPOSITORY's own contract. `process-import-job.use-case.spec.ts`'s
+   *    `markProcessing` mock was pre-adapted (`Promise.resolve(true)`) so it
+   *    keeps type-checking once the port widens — no other change needed
+   *    there.
+   *
+   * No migration needed — `ImportStatus` already has PENDING/PROCESSING in
+   * its enum (schema.prisma), and `startedAt` already exists as a nullable
+   * column.
+   * ==========================================================================
+   */
+  describe('markProcessing — transitions a job to PROCESSING and stamps startedAt (conditional on PENDING)', () => {
+    it('sets status to PROCESSING, persists the supplied startedAt, and returns true (won the transition)', async () => {
       const user = await createUser('import-mark-processing@bingelog.test');
       const job = await repository.create({
         userId: user.id,
@@ -772,8 +1207,9 @@ describe('import repositories (integration)', () => {
       });
       const startedAt = '2026-07-09T10:00:00.000Z';
 
-      await repository.markProcessing(job.id, startedAt);
+      const won = await repository.markProcessing(job.id, startedAt);
 
+      expect(won).toBe(true);
       const row = await prisma.importJob.findUniqueOrThrow({ where: { id: job.id } });
       expect(row.status).toBe('PROCESSING');
       expect(row.startedAt?.toISOString()).toBe(startedAt);
@@ -796,6 +1232,217 @@ describe('import repositories (integration)', () => {
       expect(row.processedRecords).toBe(0);
       expect(row.unresolvedRecords).toBe(0);
       expect(row.completedAt).toBeNull();
+    });
+
+    it('returns false and does NOT overwrite startedAt when the job is already PROCESSING (concurrent-worker guard)', async () => {
+      const user = await createUser('import-mark-processing-already-processing@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PENDING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'export.zip',
+        fileChecksum: 'checksum-mark-processing-race',
+        totalRecords: 3,
+      });
+      const firstStartedAt = '2026-07-09T10:00:00.000Z';
+      const secondStartedAt = '2026-07-09T11:30:00.000Z';
+      const firstWon = await repository.markProcessing(job.id, firstStartedAt);
+      expect(firstWon).toBe(true);
+
+      const secondWon = await repository.markProcessing(job.id, secondStartedAt);
+
+      expect(secondWon).toBe(false);
+      const row = await prisma.importJob.findUniqueOrThrow({ where: { id: job.id } });
+      expect(row.status).toBe('PROCESSING');
+      // The SECOND call's startedAt must never win — the row keeps the
+      // FIRST caller's timestamp, proving the guard is a true no-op on loss,
+      // not a last-write-wins overwrite.
+      expect(row.startedAt?.toISOString()).toBe(firstStartedAt);
+    });
+
+    it('returns false and does not resurrect a job already in a terminal status (e.g. COMPLETED)', async () => {
+      const user = await createUser('import-mark-processing-terminal@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PENDING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'export.zip',
+        fileChecksum: 'checksum-mark-processing-terminal',
+        totalRecords: 1,
+      });
+      await repository.finalize(job.id, {
+        status: 'COMPLETED',
+        processedRecords: 1,
+        unresolvedRecords: 0,
+        completedAt: '2026-07-09T10:05:00.000Z',
+      });
+
+      const won = await repository.markProcessing(job.id, '2026-07-09T12:00:00.000Z');
+
+      expect(won).toBe(false);
+      const row = await prisma.importJob.findUniqueOrThrow({ where: { id: job.id } });
+      expect(row.status).toBe('COMPLETED');
+      expect(row.startedAt).toBeNull();
+    });
+  });
+
+  /**
+   * ==========================================================================
+   * T-f1 — refreshCounters (NEW): recompute processedRecords/unresolvedRecords
+   * from the ImportRecord rows themselves and persist them on the job
+   * ==========================================================================
+   * NOTE FOR THE GREEN-PHASE DEVELOPER:
+   *
+   * 1) Port change (application/ports/import-job-repository.port.ts) — new
+   *    method on `ImportJobRepositoryPort`:
+   *
+   *      refreshCounters(jobId: string): Promise<{ processedRecords: number; unresolvedRecords: number }>;
+   *
+   * 2) Implementation (infrastructure/prisma-import.repository.ts):
+   *
+   *      async refreshCounters(jobId: string): Promise<{ processedRecords: number; unresolvedRecords: number }> {
+   *        const [processedRecords, unresolvedRecords] = await Promise.all([
+   *          this.prisma.importRecord.count({ where: { importJobId: jobId, status: 'RESOLVED' } }),
+   *          this.prisma.importRecord.count({ where: { importJobId: jobId, status: 'UNRESOLVED' } }),
+   *        ]);
+   *        await this.prisma.importJob.update({
+   *          where: { id: jobId },
+   *          data: { processedRecords, unresolvedRecords },
+   *        });
+   *        return { processedRecords, unresolvedRecords };
+   *      }
+   *
+   *    `PENDING` and `IGNORED` records are DELIBERATELY excluded from both
+   *    counts — `processedRecords` tracks rows that reached a terminal
+   *    "handled" outcome (RESOLVED), `unresolvedRecords` tracks rows that
+   *    reached a terminal "needs manual attention" outcome (UNRESOLVED).
+   *    `PENDING` means "not processed yet" (would inflate `processedRecords`
+   *    if counted) and `IGNORED` means "deliberately skipped, not an error"
+   *    (would inflate `unresolvedRecords` if counted) — neither belongs in
+   *    either bucket. This mirrors `finalize`'s existing `processedRecords`/
+   *    `unresolvedRecords` input shape (same two field names), just computed
+   *    from the DB instead of supplied by the caller — this is what lets a
+   *    resumable pipeline recompute accurate counters after a crash/restart
+   *    without the caller having kept its own running tally in memory.
+   *
+   * 3) Scoped ONLY by `jobId` — same isolation contract as
+   *    `findByJobAndStatus` (the job was already resolved for the current
+   *    user one layer up).
+   * ==========================================================================
+   */
+  describe('refreshCounters — recomputes processedRecords/unresolvedRecords from ImportRecord rows and persists them', () => {
+    it('counts RESOLVED as processedRecords and UNRESOLVED as unresolvedRecords, excluding IGNORED and PENDING, and returns them', async () => {
+      const user = await createUser('import-refresh-counters-mixed@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PROCESSING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'export.zip',
+        fileChecksum: 'checksum-refresh-counters-mixed',
+        totalRecords: 10,
+      });
+      for (let i = 0; i < 3; i += 1) {
+        await createRecordWithStatus(job.id, 'RESOLVED', { rowNumber: i + 1 });
+      }
+      for (let i = 0; i < 2; i += 1) {
+        await createRecordWithStatus(job.id, 'UNRESOLVED', { rowNumber: i + 10 });
+      }
+      await createRecordWithStatus(job.id, 'IGNORED', { rowNumber: 20 });
+      for (let i = 0; i < 4; i += 1) {
+        await createRecordWithStatus(job.id, 'PENDING', { rowNumber: i + 30 });
+      }
+
+      const counters = await repository.refreshCounters(job.id);
+
+      expect(counters).toEqual({ processedRecords: 3, unresolvedRecords: 2 });
+    });
+
+    it('persists the computed counters onto the ImportJob row (processedRecords, unresolvedRecords columns)', async () => {
+      const user = await createUser('import-refresh-counters-persist@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PROCESSING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'export.zip',
+        fileChecksum: 'checksum-refresh-counters-persist',
+        totalRecords: 5,
+      });
+      await createRecordWithStatus(job.id, 'RESOLVED', { rowNumber: 1 });
+      await createRecordWithStatus(job.id, 'RESOLVED', { rowNumber: 2 });
+      await createRecordWithStatus(job.id, 'UNRESOLVED', { rowNumber: 3 });
+
+      await repository.refreshCounters(job.id);
+
+      const row = await prisma.importJob.findUniqueOrThrow({ where: { id: job.id } });
+      expect(row.processedRecords).toBe(2);
+      expect(row.unresolvedRecords).toBe(1);
+    });
+
+    it('returns zero counts for a job with no RESOLVED/UNRESOLVED records at all', async () => {
+      const user = await createUser('import-refresh-counters-empty@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PENDING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'export.zip',
+        fileChecksum: 'checksum-refresh-counters-empty',
+        totalRecords: 0,
+      });
+
+      const counters = await repository.refreshCounters(job.id);
+
+      expect(counters).toEqual({ processedRecords: 0, unresolvedRecords: 0 });
+      const row = await prisma.importJob.findUniqueOrThrow({ where: { id: job.id } });
+      expect(row.processedRecords).toBe(0);
+      expect(row.unresolvedRecords).toBe(0);
+    });
+
+    it('is idempotent — calling refreshCounters twice in a row yields the exact same stable result (no double counting)', async () => {
+      const user = await createUser('import-refresh-counters-idempotent@bingelog.test');
+      const job = await repository.create({
+        userId: user.id,
+        status: 'PROCESSING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'export.zip',
+        fileChecksum: 'checksum-refresh-counters-idempotent',
+        totalRecords: 3,
+      });
+      await createRecordWithStatus(job.id, 'RESOLVED', { rowNumber: 1 });
+      await createRecordWithStatus(job.id, 'UNRESOLVED', { rowNumber: 2 });
+
+      const first = await repository.refreshCounters(job.id);
+      const second = await repository.refreshCounters(job.id);
+
+      expect(second).toEqual(first);
+      expect(second).toEqual({ processedRecords: 1, unresolvedRecords: 1 });
+    });
+
+    it("does not leak a sibling job's record counts into this job's refreshCounters result (scoped by jobId)", async () => {
+      const user = await createUser('import-refresh-counters-isolation@bingelog.test');
+      const jobA = await repository.create({
+        userId: user.id,
+        status: 'PROCESSING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'a.zip',
+        fileChecksum: 'checksum-refresh-counters-isolation-a',
+        totalRecords: 1,
+      });
+      const jobB = await repository.create({
+        userId: user.id,
+        status: 'PROCESSING',
+        sourceFormat: 'v2-consolidated',
+        fileName: 'b.zip',
+        fileChecksum: 'checksum-refresh-counters-isolation-b',
+        totalRecords: 5,
+      });
+      await createRecordWithStatus(jobA.id, 'RESOLVED', { rowNumber: 1 });
+      for (let i = 0; i < 5; i += 1) {
+        await createRecordWithStatus(jobB.id, 'RESOLVED', { rowNumber: i + 1 });
+      }
+
+      const countersA = await repository.refreshCounters(jobA.id);
+
+      expect(countersA).toEqual({ processedRecords: 1, unresolvedRecords: 0 });
     });
   });
 
