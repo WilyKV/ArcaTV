@@ -11,6 +11,7 @@
     "search": "Search",
     "favorites": "Favorites",
     "lists": "Lists",
+    "import": "Import",
     "logout": "Log out"
   },
   "home": {
@@ -54,6 +55,38 @@
     "emptyTitle": "You have no favorites yet",
     "emptyDescription": "Add shows or movies from search to find them here.",
     "emptyCta": "Search for a title"
+  },
+  "import": {
+    "title": "Import your data",
+    "intro": "Import your TV Time personal data export (.zip archive) to bring back your shows, movies, favorites, ratings and lists.",
+    "selectFile": "Export file (.zip)",
+    "upload": "Import",
+    "uploadDisabledActive": "An import is already running. Wait for it to finish before starting a new one.",
+    "empty": "No imports yet.",
+    "history": {
+      "title": "Import history"
+    },
+    "errors": {
+      "invalidType": "The file must be a .zip archive.",
+      "fileTooLarge": "The file is too large (maximum {{maxMb}} MB)."
+    },
+    "status": {
+      "PENDING": "Pending",
+      "PROCESSING": "Processing",
+      "COMPLETED": "Completed",
+      "COMPLETED_WITH_ERRORS": "Completed with errors",
+      "FAILED": "Failed"
+    },
+    "progress": {
+      "records": "{{done}} / {{total}} records processed"
+    },
+    "report": {
+      "success": "Import completed successfully.",
+      "withErrors": "Import finished, but some items could not be resolved.",
+      "failed": "The import failed.",
+      "processed": "{{count}} records processed",
+      "unresolved": "{{count}} unresolved records"
+    }
   },
   "ratings": {
     "title": "Your rating",

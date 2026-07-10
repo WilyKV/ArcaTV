@@ -115,6 +115,17 @@ describe('AppShell', () => {
     expect(link).toHaveAttribute('href', '/search');
   });
 
+  // RED — M1 import T-g.7: AppShell must gain a nav link to the /import
+  // screen (i18n key `nav.import`). Green wires the <a href="/import"> into
+  // src/components/AppShell.tsx and adds `nav.import` to both locales. This
+  // new test fails until then; the existing nav tests above stay green.
+  it('should render a nav link to the import screen', async () => {
+    renderAppShell();
+
+    const link = await screen.findByRole('link', { name: i18n.t('nav.import') });
+    expect(link).toHaveAttribute('href', '/import');
+  });
+
   it('should render the routed child content via the Outlet', async () => {
     renderAppShell('/search');
 

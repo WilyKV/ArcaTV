@@ -11,6 +11,7 @@
     "search": "Recherche",
     "favorites": "Favoris",
     "lists": "Listes",
+    "import": "Import",
     "logout": "Déconnexion"
   },
   "home": {
@@ -54,6 +55,38 @@
     "emptyTitle": "Vous n'avez aucun favori",
     "emptyDescription": "Ajoutez des séries ou des films depuis la recherche pour les retrouver ici.",
     "emptyCta": "Rechercher un titre"
+  },
+  "import": {
+    "title": "Importer vos données",
+    "intro": "Importez l'export de vos données personnelles TV Time (archive .zip) pour retrouver vos séries, films, favoris, notes et listes.",
+    "selectFile": "Fichier d'export (.zip)",
+    "upload": "Importer",
+    "uploadDisabledActive": "Un import est en cours. Patientez qu'il se termine avant d'en lancer un nouveau.",
+    "empty": "Aucun import pour le moment.",
+    "history": {
+      "title": "Historique des imports"
+    },
+    "errors": {
+      "invalidType": "Le fichier doit être une archive .zip.",
+      "fileTooLarge": "Le fichier est trop volumineux (maximum {{maxMb}} Mo)."
+    },
+    "status": {
+      "PENDING": "En attente",
+      "PROCESSING": "En cours",
+      "COMPLETED": "Terminé",
+      "COMPLETED_WITH_ERRORS": "Terminé avec des erreurs",
+      "FAILED": "Échoué"
+    },
+    "progress": {
+      "records": "{{done}} / {{total}} enregistrements traités"
+    },
+    "report": {
+      "success": "Import terminé avec succès.",
+      "withErrors": "Import terminé, mais certains éléments n'ont pas pu être résolus.",
+      "failed": "L'import a échoué.",
+      "processed": "{{count}} enregistrements traités",
+      "unresolved": "{{count}} enregistrements non résolus"
+    }
   },
   "ratings": {
     "title": "Votre note",

@@ -4,6 +4,7 @@ import { AppShell } from './components/AppShell.js';
 import { LoginPage } from './features/auth/LoginPage.js';
 import { RegisterPage } from './features/auth/RegisterPage.js';
 import { FavoritesPage } from './features/favorites/FavoritesPage.js';
+import { ImportPage } from './features/import/ImportPage.js';
 import { LibraryPage } from './features/library/LibraryPage.js';
 import { ListDetailPage } from './features/lists/ListDetailPage.js';
 import { ListsPage } from './features/lists/ListsPage.js';
@@ -75,6 +76,12 @@ const listsRoute = createRoute({
   component: ListsPage,
 });
 
+const importRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: '/import',
+  component: ImportPage,
+});
+
 const listDetailRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: '/lists/$listId',
@@ -123,6 +130,7 @@ export const routeTree = rootRoute.addChildren([
     searchRoute,
     favoritesRoute,
     listsRoute,
+    importRoute,
     listDetailRoute,
     showFicheRoute,
     movieFicheRoute,
