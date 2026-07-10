@@ -1,0 +1,20 @@
+import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
+
+import type { BulkMarkWatchedResponse } from '@bingelog/shared';
+
+import { markSeasonWatched } from '../../../lib/api/endpoints/tracking.api.js';
+
+export function useMarkSeasonWatched(
+  trackedItemId: string,
+): UseMutationResult<BulkMarkWatchedResponse, Error, number> {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (seasonNumber: number) => markSeasonWatched(trackedItemId, seasonNumber),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['tracking', 'progress', trackedItemId] });
+      void queryClient.invalidateQueries({ queryKey: ['tracking', 'next-episode', trackedItemId] });
+      void queryClient.invalidateQueries({ queryKey: ['library'] });
+    },
+  });
+}

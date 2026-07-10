@@ -42,4 +42,5 @@ export const THROTTLER_CONFIG: ThrottlerModuleOptions = [
   { name: 'favorites-mutation', ttl: 60_000, limit: 120 },
   { name: 'lists-mutation', ttl: 60_000, limit: 120 },
   { name: 'ratings-mutation', ttl: 60_000, limit: 120 },
+  { name: 'import-mutation', ttl: 60_000, limit: 20 },
 ];

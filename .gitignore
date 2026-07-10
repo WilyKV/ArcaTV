@@ -49,3 +49,7 @@ playwright-report/
 # --- Misc ---
 *.local
 .cache/
+
+# GDPR export drop zone (personal data — never commit its contents)
+/data/export/*
+!/data/export/README.md

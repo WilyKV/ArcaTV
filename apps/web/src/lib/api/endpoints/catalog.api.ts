@@ -1,0 +1,39 @@
+import {
+  movieAggregateSchema,
+  searchCatalogResultSchema,
+  showAggregateSchema,
+  type CatalogSearchType,
+  type MovieAggregate,
+  type SearchCatalogResult,
+  type ShowAggregate,
+} from '@bingelog/shared';
+
+import { apiRequestParsed } from '../client.js';
+
+export interface SearchCatalogQuery {
+  readonly query: string;
+  readonly type?: CatalogSearchType;
+  readonly page?: number;
+}
+
+function buildSearchQuery(query: SearchCatalogQuery): Record<string, string | number | undefined> {
+  const params: Record<string, string | number | undefined> = { query: query.query };
+  if (query.type !== undefined) params['type'] = query.type;
+  if (query.page !== undefined) params['page'] = query.page;
+  return params;
+}
+
+export async function searchCatalog(query: SearchCatalogQuery): Promise<SearchCatalogResult> {
+  return apiRequestParsed(searchCatalogResultSchema, '/catalog/search', {
+    auth: true,
+    query: buildSearchQuery(query),
+  });
+}
+
+export async function getShow(tmdbId: number): Promise<ShowAggregate> {
+  return apiRequestParsed(showAggregateSchema, `/catalog/shows/${tmdbId}`, { auth: true });
+}
+
+export async function getMovie(tmdbId: number): Promise<MovieAggregate> {
+  return apiRequestParsed(movieAggregateSchema, `/catalog/movies/${tmdbId}`, { auth: true });
+}

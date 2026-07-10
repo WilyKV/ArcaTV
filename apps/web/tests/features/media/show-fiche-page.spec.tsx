@@ -1,0 +1,701 @@
+/**
+ * RED phase — T4b (Module C, front, fiches média + ajout au suivi), EXTENDED
+ * in T5b (Module C, front, progression + marquage — intégration dans les
+ * fiches média).
+ *
+ * Production code under test does not exist yet:
+ *   - src/features/media/ShowFichePage.tsx
+ *   - src/features/media/components/NextEpisodePanel.tsx (see
+ *     next-episode-panel.spec.tsx for its own isolated coverage)
+ *   - src/features/media/hooks/{use-show,use-add-tracked-item}.ts (mocked
+ *     below — see use-show.spec.tsx / use-add-tracked-item.spec.tsx for
+ *     their own isolated coverage)
+ *   - src/features/tracking/hooks/{use-tracked-item,use-progress,
+ *     use-next-episode,use-mark-episode-watched,use-mark-season-watched}.ts
+ *     (T5a, already RED-then-Green'd on their own — see
+ *     tests/features/tracking/*.spec.tsx — mocked below one level above
+ *     their own TanStack Query wiring, same rationale as useShow/
+ *     useAddTrackedItem)
+ *   - the following i18n keys (developer-added, copy not fixed by these
+ *     tests, only the keys and their interpolation variables):
+ *       media.notFound              — shown in the ErrorBanner on a 404
+ *       media.season                 — interpolated with {{ number }}
+ *       media.episodesCount           — interpolated with {{ count }}
+ *       media.addToLibrary            — the button's accessible name
+ *       media.addedToLibrary          — the post-success confirmation text
+ *       media.tmdbAttribution         — footer attribution text
+ *       tracking.markWatched          — see next-episode-panel.spec.tsx
+ *       tracking.upToDate             — see next-episode-panel.spec.tsx
+ *       tracking.markSeasonWatched    — ASSUMPTION (not fixed by the brief):
+ *                                       interpolated with {{ number }},
+ *                                       mirroring media.season's convention
+ *       errors.generic                 (already exists) — non-404 error banner
+ *
+ * Mocking strategy: mock `useShow`, `useAddTrackedItem` and the five T5a
+ * tracking hooks directly (one level above the network/query-cache concerns
+ * already covered by their own hook specs) — mirrors
+ * tests/features/library/library-page.spec.tsx. This lets each test set
+ * `{ data, isPending, isError, error }` / `{ mutate, isPending, isError,
+ * isSuccess }` directly without juggling QueryClient/fetch mocking, while
+ * still proving ShowFichePage (a) reads the `tmdbId` route param as a
+ * number and forwards it to useShow, (b) renders each of the three query
+ * states correctly (including the 404-vs-generic error distinction), (c)
+ * wires the "add to library" button to the mutation with the right input
+ * and reflects its pending/success/error states when the item is NOT
+ * tracked, and (d) — new in T5b — swaps that button for a progress bar, a
+ * NextEpisodePanel and per-season "mark watched" buttons, all wired to the
+ * T5a tracking hooks, when the item IS already tracked.
+ *
+ * A `beforeEach` gives every one of the five T5a tracking-hook mocks a
+ * benign default (not-tracked / idle) so the pre-existing T4b tests below
+ * — none of which are about tracking — keep passing unchanged once
+ * ShowFichePage calls these hooks unconditionally (Rules of Hooks: a
+ * component can't call a hook only when "tracked", it must always call it
+ * and vary the `enabled` option instead). Only the tests in the new "when
+ * the item is already tracked" describe block below override that default.
+ *
+ * Route mounting: a local TanStack memory router with its own
+ * `/shows/$tmdbId` route (not importing src/router.tsx), following the same
+ * "page-local router" convention as library-page.spec.tsx / login-page.spec.tsx —
+ * independent of when/how router.tsx wires in the real route (the
+ * developer's job for this tranche, per the task brief).
+ *
+ * IMPORTANT: RouterProvider resolves the initial route asynchronously, so
+ * the first DOM query in every test uses `findBy*`/`waitFor`.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  Outlet,
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { JSX } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  createProblemDetails,
+  TrackStatus,
+  type LibraryItem,
+  type NextEpisodeResponse,
+  type NextEpisodeSummary,
+  type ProgressResponse,
+  type ShowAggregate,
+} from '@bingelog/shared';
+
+import i18n from '../../../src/i18n/index.js';
+import { ApiError } from '../../../src/lib/api/errors.js';
+
+interface UseShowResult {
+  readonly data: ShowAggregate | undefined;
+  readonly isPending: boolean;
+  readonly isError: boolean;
+  readonly error: Error | null;
+}
+
+interface AddTrackedItemMutationInput {
+  readonly tmdbId: number;
+  readonly mediaType: 'show' | 'movie';
+}
+
+interface UseAddTrackedItemResult {
+  readonly mutate: (input: AddTrackedItemMutationInput) => void;
+  readonly isPending: boolean;
+  readonly isError: boolean;
+  readonly isSuccess: boolean;
+}
+
+interface UseTrackedItemByTmdbResult {
+  readonly data: LibraryItem | null | undefined;
+  readonly isPending: boolean;
+  readonly isSuccess: boolean;
+  readonly isError: boolean;
+  readonly error: Error | null;
+}
+
+interface UseTrackingQueryOptions {
+  readonly enabled?: boolean;
+}
+
+interface UseProgressResult {
+  readonly data: ProgressResponse | undefined;
+  readonly isPending: boolean;
+  readonly isError: boolean;
+  readonly error: Error | null;
+}
+
+interface UseNextEpisodeResult {
+  readonly data: NextEpisodeResponse | undefined;
+  readonly isPending: boolean;
+  readonly isError: boolean;
+  readonly error: Error | null;
+}
+
+interface MarkEpisodeWatchedVars {
+  readonly episodeId: string;
+  readonly watchedAt?: string;
+}
+
+interface UseMarkEpisodeWatchedResult {
+  readonly mutate: (vars: MarkEpisodeWatchedVars) => void;
+  readonly isPending: boolean;
+}
+
+interface UseMarkSeasonWatchedResult {
+  readonly mutate: (seasonNumber: number) => void;
+  readonly isPending: boolean;
+}
+
+const useShowMock = vi.hoisted(() => vi.fn<(tmdbId: number) => UseShowResult>());
+const useAddTrackedItemMock = vi.hoisted(() => vi.fn<() => UseAddTrackedItemResult>());
+const useTrackedItemByTmdbMock = vi.hoisted(() => vi.fn<(tmdbId: number) => UseTrackedItemByTmdbResult>());
+const useProgressMock = vi.hoisted(() =>
+  vi.fn<(trackedItemId: string, options?: UseTrackingQueryOptions) => UseProgressResult>(),
+);
+const useNextEpisodeMock = vi.hoisted(() =>
+  vi.fn<(trackedItemId: string, options?: UseTrackingQueryOptions) => UseNextEpisodeResult>(),
+);
+const useMarkEpisodeWatchedMock = vi.hoisted(() =>
+  vi.fn<(trackedItemId: string) => UseMarkEpisodeWatchedResult>(),
+);
+const useMarkSeasonWatchedMock = vi.hoisted(() =>
+  vi.fn<(trackedItemId: string) => UseMarkSeasonWatchedResult>(),
+);
+
+vi.mock('../../../src/features/media/hooks/use-show.js', () => ({ useShow: useShowMock }));
+vi.mock('../../../src/features/media/hooks/use-add-tracked-item.js', () => ({
+  useAddTrackedItem: useAddTrackedItemMock,
+}));
+vi.mock('../../../src/features/tracking/hooks/use-tracked-item.js', () => ({
+  useTrackedItemByTmdb: useTrackedItemByTmdbMock,
+}));
+vi.mock('../../../src/features/tracking/hooks/use-progress.js', () => ({ useProgress: useProgressMock }));
+vi.mock('../../../src/features/tracking/hooks/use-next-episode.js', () => ({
+  useNextEpisode: useNextEpisodeMock,
+}));
+vi.mock('../../../src/features/tracking/hooks/use-mark-episode-watched.js', () => ({
+  useMarkEpisodeWatched: useMarkEpisodeWatchedMock,
+}));
+vi.mock('../../../src/features/tracking/hooks/use-mark-season-watched.js', () => ({
+  useMarkSeasonWatched: useMarkSeasonWatchedMock,
+}));
+
+// T6a addition: ShowFichePage is expected to render the real FavoriteButton
+// (props { tmdbId, mediaType }). Its own behaviour (toggle, mutate wiring,
+// busy state) is covered in isolation by
+// tests/features/favorites/favorite-button.spec.tsx, so here the component
+// is mocked out to a simple stub — this spec only proves ShowFichePage
+// renders it (integration), without pulling in useFavoriteByTmdb/
+// useAddFavorite/useRemoveFavorite mocking concerns.
+vi.mock('../../../src/features/favorites/components/FavoriteButton.js', () => ({
+  FavoriteButton: (): JSX.Element => <div data-testid="favorite-button" />,
+}));
+
+// T6b addition: ShowFichePage is expected to render the real RatingWidget
+// (props { targetType, tmdbId }). Its own behaviour (star radios, upsert/
+// delete wiring, busy/loading states) is covered in isolation by
+// tests/features/ratings/rating-widget.spec.tsx, so here the component is
+// mocked out to a simple stub — this spec only proves ShowFichePage renders
+// it (integration), without pulling in useRatingByTarget/useUpsertRating/
+// useDeleteRating mocking concerns.
+vi.mock('../../../src/features/ratings/components/RatingWidget.js', () => ({
+  RatingWidget: (): JSX.Element => <div data-testid="rating-widget" />,
+}));
+
+// T6c-b addition: ShowFichePage is expected to render the real
+// AddToListButton (props { tmdbId, mediaType }). Its own behaviour (list
+// select population, busy/success states, mutate wiring) is covered in
+// isolation by tests/features/lists/add-to-list-button.spec.tsx, so here the
+// component is mocked out to a simple stub — this spec only proves
+// ShowFichePage renders it (integration), without pulling in useLists/
+// useAddListItem mocking concerns.
+vi.mock('../../../src/features/lists/components/AddToListButton.js', () => ({
+  AddToListButton: (): JSX.Element => <div data-testid="add-to-list-button" />,
+}));
+
+// Imported after the mocks above so ShowFichePage resolves the mocked hooks.
+import { ShowFichePage } from '../../../src/features/media/ShowFichePage.js';
+
+function createTestRouter(initialPath: string): ReturnType<typeof createRouter> {
+  const rootRoute = createRootRoute({ component: (): JSX.Element => <Outlet /> });
+  const showRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/shows/$tmdbId',
+    component: ShowFichePage,
+  });
+  const routeTree = rootRoute.addChildren([showRoute]);
+  const history = createMemoryHistory({ initialEntries: [initialPath] });
+  return createRouter({ routeTree, history });
+}
+
+function renderShowFichePage(tmdbId = 1399): ReturnType<typeof createTestRouter> {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const router = createTestRouter(`/shows/${tmdbId}`);
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+const sampleShow: ShowAggregate = {
+  show: {
+    tmdbId: 1399,
+    tvdbId: null,
+    imdbId: null,
+    title: 'Game of Thrones',
+    originalTitle: 'Game of Thrones',
+    overview: 'Nine noble families fight for control of the mythical land of Westeros.',
+    posterPath: '/poster.jpg',
+    firstAirDate: '2011-04-17',
+  },
+  seasons: [
+    {
+      season: {
+        tmdbId: 3624,
+        seasonNumber: 1,
+        title: 'Season 1',
+        overview: null,
+        posterPath: null,
+        airDate: '2011-04-17',
+      },
+      episodes: [
+        {
+          tmdbId: 63056,
+          episodeNumber: 1,
+          title: 'Winter Is Coming',
+          overview: null,
+          airDate: '2011-04-17',
+          runtimeMinutes: 62,
+        },
+        {
+          tmdbId: 63057,
+          episodeNumber: 2,
+          title: 'The Kingsroad',
+          overview: null,
+          airDate: '2011-04-24',
+          runtimeMinutes: 56,
+        },
+      ],
+    },
+    {
+      season: {
+        tmdbId: 3625,
+        seasonNumber: 2,
+        title: 'Season 2',
+        overview: null,
+        posterPath: null,
+        airDate: '2012-04-01',
+      },
+      episodes: [
+        {
+          tmdbId: 63100,
+          episodeNumber: 1,
+          title: 'The North Remembers',
+          overview: null,
+          airDate: '2012-04-01',
+          runtimeMinutes: 55,
+        },
+      ],
+    },
+  ],
+};
+
+function pendingState(): UseShowResult {
+  return { data: undefined, isPending: true, isError: false, error: null };
+}
+
+function successState(show: ShowAggregate): UseShowResult {
+  return { data: show, isPending: false, isError: false, error: null };
+}
+
+function notFoundErrorState(): UseShowResult {
+  return {
+    data: undefined,
+    isPending: false,
+    isError: true,
+    error: new ApiError(createProblemDetails({ title: 'Not Found', status: 404, code: 'MEDIA_NOT_FOUND' })),
+  };
+}
+
+function genericErrorState(): UseShowResult {
+  return {
+    data: undefined,
+    isPending: false,
+    isError: true,
+    error: new ApiError(createProblemDetails({ title: 'Internal Server Error', status: 500 })),
+  };
+}
+
+function idleMutation(mutate: (input: AddTrackedItemMutationInput) => void = vi.fn()): UseAddTrackedItemResult {
+  return { mutate, isPending: false, isError: false, isSuccess: false };
+}
+
+// --- T5b defaults for the five T5a tracking hooks ---------------------------
+//
+// Every existing (T4b) test below exercises the NOT-tracked path, so the
+// `beforeEach` wires all five tracking-hook mocks to a benign "not tracked /
+// idle" default. Only the "when the item is already tracked" describe block
+// further down overrides these with tracked-state values.
+
+function notTrackedState(): UseTrackedItemByTmdbResult {
+  return { data: null, isPending: false, isSuccess: true, isError: false, error: null };
+}
+
+function trackedState(item: LibraryItem): UseTrackedItemByTmdbResult {
+  return { data: item, isPending: false, isSuccess: true, isError: false, error: null };
+}
+
+function idleProgress(): UseProgressResult {
+  return { data: undefined, isPending: false, isError: false, error: null };
+}
+
+function showProgressState(percent: number, watchedEpisodes = 4, totalEpisodes = 10): UseProgressResult {
+  return {
+    data: { mediaType: 'show', watchedEpisodes, totalEpisodes, percent },
+    isPending: false,
+    isError: false,
+    error: null,
+  };
+}
+
+function idleNextEpisodeState(): UseNextEpisodeResult {
+  return { data: { episode: null }, isPending: false, isError: false, error: null };
+}
+
+function nextEpisodeState(episode: NextEpisodeSummary): UseNextEpisodeResult {
+  return { data: { episode }, isPending: false, isError: false, error: null };
+}
+
+function idleMarkEpisodeWatched(
+  mutate: (vars: MarkEpisodeWatchedVars) => void = vi.fn(),
+): UseMarkEpisodeWatchedResult {
+  return { mutate, isPending: false };
+}
+
+function idleMarkSeasonWatched(mutate: (seasonNumber: number) => void = vi.fn()): UseMarkSeasonWatchedResult {
+  return { mutate, isPending: false };
+}
+
+describe('ShowFichePage', () => {
+  beforeEach(() => {
+    useTrackedItemByTmdbMock.mockReturnValue(notTrackedState());
+    useProgressMock.mockReturnValue(idleProgress());
+    useNextEpisodeMock.mockReturnValue(idleNextEpisodeState());
+    useMarkEpisodeWatchedMock.mockReturnValue(idleMarkEpisodeWatched());
+    useMarkSeasonWatchedMock.mockReturnValue(idleMarkSeasonWatched());
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('should read the tmdbId route param as a number and pass it to useShow', async () => {
+    useShowMock.mockReturnValue(pendingState());
+    useAddTrackedItemMock.mockReturnValue(idleMutation());
+
+    renderShowFichePage(1399);
+
+    await waitFor(() => expect(useShowMock).toHaveBeenCalledWith(1399));
+  });
+
+  it('should show a spinner while the show query is pending', async () => {
+    useShowMock.mockReturnValue(pendingState());
+    useAddTrackedItemMock.mockReturnValue(idleMutation());
+
+    renderShowFichePage();
+
+    expect(await screen.findByRole('status')).toBeInTheDocument();
+  });
+
+  it('should render the "not found" ErrorBanner message when the show query fails with a 404 MEDIA_NOT_FOUND', async () => {
+    useShowMock.mockReturnValue(notFoundErrorState());
+    useAddTrackedItemMock.mockReturnValue(idleMutation());
+
+    renderShowFichePage();
+
+    const banner = await screen.findByRole('alert');
+    expect(banner).toHaveTextContent(i18n.t('media.notFound'));
+  });
+
+  it('should render the generic error message for a non-404 failure', async () => {
+    useShowMock.mockReturnValue(genericErrorState());
+    useAddTrackedItemMock.mockReturnValue(idleMutation());
+
+    renderShowFichePage();
+
+    const banner = await screen.findByRole('alert');
+    expect(banner).toHaveTextContent(i18n.t('errors.generic'));
+  });
+
+  it('should render the show title, overview, poster and first-air-date year on success', async () => {
+    useShowMock.mockReturnValue(successState(sampleShow));
+    useAddTrackedItemMock.mockReturnValue(idleMutation());
+
+    renderShowFichePage();
+
+    expect(await screen.findByText('Game of Thrones')).toBeInTheDocument();
+    expect(screen.getByText(/Nine noble families fight for control/)).toBeInTheDocument();
+    expect(screen.getByAltText('Game of Thrones')).toHaveAttribute('src', expect.stringContaining('/poster.jpg'));
+    expect(screen.getByText('2011')).toBeInTheDocument();
+  });
+
+  it('should render each season with its season number and episode count', async () => {
+    useShowMock.mockReturnValue(successState(sampleShow));
+    useAddTrackedItemMock.mockReturnValue(idleMutation());
+
+    renderShowFichePage();
+
+    await screen.findByText('Game of Thrones');
+    expect(screen.getByText(i18n.t('media.season', { number: 1 }))).toBeInTheDocument();
+    expect(screen.getByText(i18n.t('media.episodesCount', { count: 2 }))).toBeInTheDocument();
+    expect(screen.getByText(i18n.t('media.season', { number: 2 }))).toBeInTheDocument();
+    expect(screen.getByText(i18n.t('media.episodesCount', { count: 1 }))).toBeInTheDocument();
+  });
+
+  it('should render the TMDB attribution footer', async () => {
+    useShowMock.mockReturnValue(successState(sampleShow));
+    useAddTrackedItemMock.mockReturnValue(idleMutation());
+
+    renderShowFichePage();
+
+    expect(await screen.findByText(i18n.t('media.tmdbAttribution'))).toBeInTheDocument();
+  });
+
+  it('should render the FavoriteButton', async () => {
+    useShowMock.mockReturnValue(successState(sampleShow));
+    useAddTrackedItemMock.mockReturnValue(idleMutation());
+
+    renderShowFichePage();
+
+    expect(await screen.findByTestId('favorite-button')).toBeInTheDocument();
+  });
+
+  it('should render the RatingWidget', async () => {
+    useShowMock.mockReturnValue(successState(sampleShow));
+    useAddTrackedItemMock.mockReturnValue(idleMutation());
+
+    renderShowFichePage();
+
+    expect(await screen.findByTestId('rating-widget')).toBeInTheDocument();
+  });
+
+  it('should render the AddToListButton', async () => {
+    useShowMock.mockReturnValue(successState(sampleShow));
+    useAddTrackedItemMock.mockReturnValue(idleMutation());
+
+    renderShowFichePage();
+
+    expect(await screen.findByTestId('add-to-list-button')).toBeInTheDocument();
+  });
+
+  it('should render an "add to library" button with the i18n label', async () => {
+    useShowMock.mockReturnValue(successState(sampleShow));
+    useAddTrackedItemMock.mockReturnValue(idleMutation());
+
+    renderShowFichePage();
+
+    expect(await screen.findByRole('button', { name: i18n.t('media.addToLibrary') })).toBeInTheDocument();
+  });
+
+  it('should call mutate with the tmdbId and mediaType "show" when the add-to-library button is clicked', async () => {
+    const mutate = vi.fn();
+    useShowMock.mockReturnValue(successState(sampleShow));
+    useAddTrackedItemMock.mockReturnValue(idleMutation(mutate));
+    const user = userEvent.setup();
+
+    renderShowFichePage(1399);
+
+    await user.click(await screen.findByRole('button', { name: i18n.t('media.addToLibrary') }));
+
+    expect(mutate).toHaveBeenCalledWith({ tmdbId: 1399, mediaType: 'show' });
+  });
+
+  it('should show the add-to-library button as loading (aria-busy, disabled) while the mutation is pending', async () => {
+    useShowMock.mockReturnValue(successState(sampleShow));
+    useAddTrackedItemMock.mockReturnValue({ mutate: vi.fn(), isPending: true, isError: false, isSuccess: false });
+
+    renderShowFichePage();
+
+    const button = await screen.findByRole('button', { name: i18n.t('media.addToLibrary') });
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(button).toBeDisabled();
+  });
+
+  it('should show an accessible confirmation once the item has been added', async () => {
+    useShowMock.mockReturnValue(successState(sampleShow));
+    useAddTrackedItemMock.mockReturnValue({ mutate: vi.fn(), isPending: false, isError: false, isSuccess: true });
+
+    renderShowFichePage();
+
+    const confirmation = await screen.findByRole('status', { name: i18n.t('media.addedToLibrary') });
+    expect(confirmation).toBeInTheDocument();
+  });
+
+  it('should show an error message when the add-to-library mutation fails', async () => {
+    useShowMock.mockReturnValue(successState(sampleShow));
+    useAddTrackedItemMock.mockReturnValue({ mutate: vi.fn(), isPending: false, isError: true, isSuccess: false });
+
+    renderShowFichePage();
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+  });
+
+  it('should call useTrackedItemByTmdb with the tmdbId route param (not-tracked path)', async () => {
+    useShowMock.mockReturnValue(successState(sampleShow));
+    useAddTrackedItemMock.mockReturnValue(idleMutation());
+
+    renderShowFichePage(1399);
+
+    await waitFor(() => expect(useTrackedItemByTmdbMock).toHaveBeenCalledWith(1399));
+  });
+
+  describe('when the item is already tracked', () => {
+    const trackedItemId = '33333333-3333-4333-8333-333333333333';
+
+    const trackedItem: LibraryItem = {
+      trackedItemId,
+      mediaType: 'show',
+      tmdbId: 1399,
+      title: 'Game of Thrones',
+      posterPath: '/poster.jpg',
+      status: TrackStatus.WATCHING,
+      progress: { mediaType: 'show', watchedEpisodes: 4, totalEpisodes: 10, percent: 40 },
+      updatedAt: new Date().toISOString(),
+    };
+
+    const upcomingEpisode: NextEpisodeSummary = {
+      episodeId: '55555555-5555-4555-8555-555555555555',
+      seasonNumber: 1,
+      episodeNumber: 3,
+      title: 'Lord Snow',
+      airDate: '2011-05-01',
+    };
+
+    beforeEach(() => {
+      useShowMock.mockReturnValue(successState(sampleShow));
+      useAddTrackedItemMock.mockReturnValue(idleMutation());
+      useTrackedItemByTmdbMock.mockReturnValue(trackedState(trackedItem));
+      useProgressMock.mockReturnValue(showProgressState(40, 4, 10));
+      useNextEpisodeMock.mockReturnValue(nextEpisodeState(upcomingEpisode));
+    });
+
+    it('should query progress and next-episode with the resolved trackedItemId, enabled', async () => {
+      renderShowFichePage(1399);
+
+      await screen.findByText('Game of Thrones');
+      expect(useProgressMock).toHaveBeenCalledWith(trackedItemId, { enabled: true });
+      expect(useNextEpisodeMock).toHaveBeenCalledWith(trackedItemId, { enabled: true });
+    });
+
+    it('should render a progressbar reflecting the show percent from useProgress', async () => {
+      renderShowFichePage(1399);
+
+      const progressbar = await screen.findByRole('progressbar');
+      expect(progressbar).toHaveAttribute('aria-valuenow', '40');
+      expect(progressbar).toHaveAttribute('aria-valuemin', '0');
+      expect(progressbar).toHaveAttribute('aria-valuemax', '100');
+      expect(screen.getByText('40%')).toBeInTheDocument();
+    });
+
+    it('should NOT render the "add to library" button', async () => {
+      renderShowFichePage(1399);
+
+      await screen.findByText('Game of Thrones');
+      expect(screen.queryByRole('button', { name: i18n.t('media.addToLibrary') })).not.toBeInTheDocument();
+    });
+
+    it('should render the NextEpisodePanel wired to useNextEpisode', async () => {
+      renderShowFichePage(1399);
+
+      expect(await screen.findByRole('button', { name: i18n.t('tracking.markWatched') })).toBeInTheDocument();
+    });
+
+    it('should call useMarkEpisodeWatched().mutate with { episodeId } when "J\'ai regardé" is clicked', async () => {
+      const mutate = vi.fn();
+      useMarkEpisodeWatchedMock.mockReturnValue(idleMarkEpisodeWatched(mutate));
+      const user = userEvent.setup();
+
+      renderShowFichePage(1399);
+
+      await user.click(await screen.findByRole('button', { name: i18n.t('tracking.markWatched') }));
+
+      expect(mutate).toHaveBeenCalledWith({ episodeId: upcomingEpisode.episodeId });
+    });
+
+    it('should reflect useMarkEpisodeWatched().isPending as the panel\'s isMarking state', async () => {
+      useMarkEpisodeWatchedMock.mockReturnValue({ mutate: vi.fn(), isPending: true });
+
+      renderShowFichePage(1399);
+
+      const button = await screen.findByRole('button', { name: i18n.t('tracking.markWatched') });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('aria-busy', 'true');
+    });
+
+    it('should render a "mark season watched" button for each season of the show aggregate', async () => {
+      renderShowFichePage(1399);
+
+      await screen.findByText('Game of Thrones');
+      expect(
+        screen.getByRole('button', { name: i18n.t('tracking.markSeasonWatched', { number: 1 }) }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: i18n.t('tracking.markSeasonWatched', { number: 2 }) }),
+      ).toBeInTheDocument();
+    });
+
+    it('should call useMarkSeasonWatched().mutate with the season number when a "mark season watched" button is clicked', async () => {
+      const mutate = vi.fn();
+      useMarkSeasonWatchedMock.mockReturnValue(idleMarkSeasonWatched(mutate));
+      const user = userEvent.setup();
+
+      renderShowFichePage(1399);
+
+      await user.click(
+        await screen.findByRole('button', { name: i18n.t('tracking.markSeasonWatched', { number: 1 }) }),
+      );
+      expect(mutate).toHaveBeenCalledWith(1);
+
+      await user.click(screen.getByRole('button', { name: i18n.t('tracking.markSeasonWatched', { number: 2 }) }));
+      expect(mutate).toHaveBeenCalledWith(2);
+    });
+
+    it('should call useMarkSeasonWatched with the resolved trackedItemId', async () => {
+      renderShowFichePage(1399);
+
+      await screen.findByText('Game of Thrones');
+      expect(useMarkSeasonWatchedMock).toHaveBeenCalledWith(trackedItemId);
+    });
+
+    it('should call useMarkEpisodeWatched with the resolved trackedItemId', async () => {
+      renderShowFichePage(1399);
+
+      await screen.findByText('Game of Thrones');
+      expect(useMarkEpisodeWatchedMock).toHaveBeenCalledWith(trackedItemId);
+    });
+
+    it(
+      'should NOT render a progressbar (defensive guard) when useProgress unexpectedly resolves to a ' +
+        'movie-shaped payload for what the show fiche page treats as a show',
+      async () => {
+        useProgressMock.mockReturnValue({
+          data: { mediaType: 'movie', status: TrackStatus.WATCHING },
+          isPending: false,
+          isError: false,
+          error: null,
+        });
+
+        renderShowFichePage(1399);
+
+        await screen.findByText('Game of Thrones');
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      },
+    );
+  });
+});

@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   accessTokenResponseSchema,
+  deleteAccountRequestSchema,
   emailSchema,
   loginRequestSchema,
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
+  meResponseSchema,
   passwordSchema,
   registerRequestSchema,
   registerResponseSchema,
@@ -167,6 +169,143 @@ describe('accessTokenResponseSchema', () => {
     const result = accessTokenResponseSchema.safeParse({
       ...validResponse,
       refreshToken: 'should-only-ever-live-in-an-httpOnly-cookie',
+    });
+
+    expect(result.success).toBe(false);
+  });
+});
+
+/**
+ * Response contract for GET /api/v1/auth/me (Module C, tranche T0). Same
+ * public shape as registerResponseSchema — `PublicUser`
+ * (apps/api/src/account/domain/public-user.ts): `{ id, email, displayName,
+ * createdAt }` — since both endpoints hand back exactly the account's public
+ * representation, never anything sensitive (passwordHash, failedAttempts,
+ * lockedUntil, ...). Deliberately `.strict()` for the same regression-guard
+ * reason as registerResponseSchema: a future change accidentally spreading a
+ * raw Prisma `User` row into the response fails validation instead of
+ * leaking a field silently.
+ */
+describe('meResponseSchema', () => {
+  const validResponse = {
+    id: '018f5e3a-9c3e-7c3a-9c3e-9c3e9c3e9c3e',
+    email: 'existing-user@bingelog.test',
+    displayName: 'Jane Doe',
+    createdAt: '2026-07-05T12:00:00.000Z',
+  };
+
+  it('accepts the public shape of the currently authenticated user', () => {
+    expect(meResponseSchema.safeParse(validResponse).success).toBe(true);
+  });
+
+  it('rejects a payload missing the id field', () => {
+    const { id: _id, ...rest } = validResponse;
+    expect(meResponseSchema.safeParse(rest).success).toBe(false);
+  });
+
+  it('rejects a payload missing the email field', () => {
+    const { email: _email, ...rest } = validResponse;
+    expect(meResponseSchema.safeParse(rest).success).toBe(false);
+  });
+
+  it('rejects a payload missing the displayName field', () => {
+    const { displayName: _displayName, ...rest } = validResponse;
+    expect(meResponseSchema.safeParse(rest).success).toBe(false);
+  });
+
+  it('rejects a payload missing the createdAt field', () => {
+    const { createdAt: _createdAt, ...rest } = validResponse;
+    expect(meResponseSchema.safeParse(rest).success).toBe(false);
+  });
+
+  it('rejects a non-uuid id', () => {
+    const result = meResponseSchema.safeParse({ ...validResponse, id: 'not-a-uuid' });
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects an invalid email', () => {
+    const result = meResponseSchema.safeParse({ ...validResponse, email: 'not-an-email' });
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a payload carrying an unexpected extra key (.strict())', () => {
+    const result = meResponseSchema.safeParse({ ...validResponse, role: 'admin' });
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a payload leaking a passwordHash field', () => {
+    const result = meResponseSchema.safeParse({
+      ...validResponse,
+      passwordHash: '$argon2id$v=19$m=65536,t=3,p=4$...',
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a payload leaking a failedAttempts/lockedUntil field', () => {
+    const result = meResponseSchema.safeParse({
+      ...validResponse,
+      failedAttempts: 0,
+      lockedUntil: null,
+    });
+
+    expect(result.success).toBe(false);
+  });
+});
+
+/**
+ * Request contract for DELETE /api/v1/auth/me (Module D / RGPD, tranche D1
+ * — right to erasure). Deliberately requires only the *presence* of a
+ * non-empty password, exactly like loginRequestSchema: this schema's only
+ * job is "the caller typed something to re-confirm identity", never a
+ * strength check — an existing (possibly pre-policy, low-entropy) password
+ * must still be accepted here, since the real verification happens against
+ * the stored hash in DeleteAccountUseCase, not in zod. `.strict()` for the
+ * same regression-guard reason as every other request schema in this file:
+ * a stray extra field (e.g. a client-supplied `confirm` flag or `userId`)
+ * must fail validation instead of being silently ignored.
+ */
+describe('deleteAccountRequestSchema', () => {
+  it('accepts a payload carrying a non-empty password', () => {
+    const result = deleteAccountRequestSchema.safeParse({ password: 'x' });
+
+    expect(result.success).toBe(true);
+  });
+
+  it('accepts a low-entropy, pre-policy password (no strength check here — only presence is required)', () => {
+    const result = deleteAccountRequestSchema.safeParse({ password: 'legacy-weak-password' });
+
+    expect(result.success).toBe(true);
+  });
+
+  it('rejects an empty password', () => {
+    const result = deleteAccountRequestSchema.safeParse({ password: '' });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a payload missing the password field entirely', () => {
+    const result = deleteAccountRequestSchema.safeParse({});
+
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a non-string password', () => {
+    const result = deleteAccountRequestSchema.safeParse({ password: 12345 });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a payload carrying an unexpected extra key (.strict()), e.g. a client-supplied confirm flag', () => {
+    const result = deleteAccountRequestSchema.safeParse({ password: 'x', confirm: true });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a payload carrying a stray userId (IDOR guard: the target user always comes from the access token, never the body)', () => {
+    const result = deleteAccountRequestSchema.safeParse({
+      password: 'x',
+      userId: 'someone-elses-id',
     });
 
     expect(result.success).toBe(false);

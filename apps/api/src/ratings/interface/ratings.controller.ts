@@ -158,6 +158,7 @@ const MUTATION_SKIP_THROTTLE = {
   'tracking-mutation': true,
   'favorites-mutation': true,
   'lists-mutation': true,
+  'import-mutation': true,
 } as const;
 
 /**

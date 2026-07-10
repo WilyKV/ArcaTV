@@ -97,3 +97,42 @@ export const accessTokenResponseSchema = z
   .strict();
 
 export type AccessTokenResponse = z.infer<typeof accessTokenResponseSchema>;
+
+/**
+ * Response contract for GET /api/v1/auth/me (Module C, tranche T0). Same
+ * public shape as `registerResponseSchema` — both endpoints hand back
+ * exactly the account's public representation (`PublicUser`), never
+ * anything sensitive (passwordHash, failedAttempts, lockedUntil, ...).
+ * Deliberately `.strict()` for the same regression-guard reason as
+ * `registerResponseSchema`.
+ */
+export const meResponseSchema = z
+  .object({
+    id: z.string().uuid(),
+    email: emailSchema,
+    displayName: displayNameSchema,
+    createdAt: z.string().datetime(),
+  })
+  .strict();
+
+export type MeResponse = z.infer<typeof meResponseSchema>;
+
+/**
+ * Request contract for DELETE /api/v1/auth/me (Module D / RGPD, tranche D1
+ * — right to erasure). Only requires the *presence* of a non-empty
+ * password, exactly like `loginRequestSchema`: the real verification
+ * happens against the stored hash in `DeleteAccountUseCase`, not here — an
+ * existing (possibly pre-policy, low-entropy) password must still be
+ * accepted. `.strict()` for the same regression-guard reason as every other
+ * request schema in this file: a stray extra field (e.g. a client-supplied
+ * `confirm` flag or `userId`) must fail validation instead of being
+ * silently ignored — the target user always comes from the access token
+ * (ADR-0009), never the request body.
+ */
+export const deleteAccountRequestSchema = z
+  .object({
+    password: z.string().min(1, 'Password is required.'),
+  })
+  .strict();
+
+export type DeleteAccountRequest = z.infer<typeof deleteAccountRequestSchema>;

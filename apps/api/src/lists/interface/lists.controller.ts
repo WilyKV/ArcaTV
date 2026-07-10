@@ -91,7 +91,7 @@ export class ListsController {
   @Post()
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'lists-mutation': { limit: 120, ttl: 60_000 } })
-  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true, 'tracking-mutation': true, 'favorites-mutation': true, 'ratings-mutation': true })
+  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true, 'tracking-mutation': true, 'favorites-mutation': true, 'ratings-mutation': true, 'import-mutation': true })
   @ApiResponse({ status: 201, type: ListResponseDto, description: 'A new list was created.' })
   @ApiResponse({ status: 400, type: ListsProblemDetailsDto, description: 'Invalid name/description.' })
   @ApiResponse({ status: 409, type: ListsProblemDetailsDto, description: 'A list with this name already exists.' })
@@ -140,7 +140,7 @@ export class ListsController {
   @Patch(':listId')
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'lists-mutation': { limit: 120, ttl: 60_000 } })
-  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true, 'tracking-mutation': true, 'favorites-mutation': true, 'ratings-mutation': true })
+  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true, 'tracking-mutation': true, 'favorites-mutation': true, 'ratings-mutation': true, 'import-mutation': true })
   @ApiResponse({ status: 200, type: ListResponseDto, description: 'The list was renamed/redescribed.' })
   @ApiResponse({ status: 404, type: ListsProblemDetailsDto, description: 'No such list (code LIST_NOT_FOUND).' })
   @ApiResponse({ status: 409, type: ListsProblemDetailsDto, description: 'A DIFFERENT list already has this name.' })
@@ -162,7 +162,7 @@ export class ListsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'lists-mutation': { limit: 120, ttl: 60_000 } })
-  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true, 'tracking-mutation': true, 'favorites-mutation': true, 'ratings-mutation': true })
+  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true, 'tracking-mutation': true, 'favorites-mutation': true, 'ratings-mutation': true, 'import-mutation': true })
   @ApiResponse({ status: 204, description: 'The list (and its items, cascading) was deleted.' })
   @ApiResponse({ status: 404, type: ListsProblemDetailsDto, description: 'No such list (code LIST_NOT_FOUND).' })
   async deleteList(@CurrentUser() userId: string, @Param() params: ListIdParamDto): Promise<void> {
@@ -172,7 +172,7 @@ export class ListsController {
   @Post(':listId/items')
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'lists-mutation': { limit: 120, ttl: 60_000 } })
-  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true, 'tracking-mutation': true, 'favorites-mutation': true, 'ratings-mutation': true })
+  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true, 'tracking-mutation': true, 'favorites-mutation': true, 'ratings-mutation': true, 'import-mutation': true })
   @ApiResponse({ status: 201, description: 'A new item was added to the list.' })
   @ApiResponse({ status: 200, description: 'The item was already in the list — idempotent re-add.' })
   @ApiResponse({ status: 400, type: ListsProblemDetailsDto, description: 'Invalid tmdbId/mediaType.' })
@@ -210,7 +210,7 @@ export class ListsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'lists-mutation': { limit: 120, ttl: 60_000 } })
-  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true, 'tracking-mutation': true, 'favorites-mutation': true, 'ratings-mutation': true })
+  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true, 'tracking-mutation': true, 'favorites-mutation': true, 'ratings-mutation': true, 'import-mutation': true })
   @ApiResponse({ status: 204, description: 'The item was removed from the list.' })
   @ApiResponse({
     status: 404,
@@ -225,7 +225,7 @@ export class ListsController {
   @HttpCode(HttpStatus.OK)
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'lists-mutation': { limit: 120, ttl: 60_000 } })
-  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true, 'tracking-mutation': true, 'favorites-mutation': true, 'ratings-mutation': true })
+  @SkipThrottle({ default: true, 'catalog-search': true, 'catalog-detail': true, 'tracking-mutation': true, 'favorites-mutation': true, 'ratings-mutation': true, 'import-mutation': true })
   @ApiResponse({ status: 200, type: ListDetailResponseDto, description: 'The list, with items in the new order.' })
   @ApiResponse({
     status: 400,

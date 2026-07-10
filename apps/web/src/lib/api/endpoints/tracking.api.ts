@@ -1,0 +1,101 @@
+import {
+  trackedItemResponseSchema,
+  libraryResponseSchema,
+  progressResponseSchema,
+  nextEpisodeResponseSchema,
+  episodeWatchResponseSchema,
+  bulkMarkWatchedResponseSchema,
+  type LibraryQuery,
+  type LibraryResponse,
+  type TrackedItemResponse,
+  type TrackStatus,
+  type ProgressResponse,
+  type NextEpisodeResponse,
+  type MarkEpisodeWatchedBody,
+  type EpisodeWatchResponse,
+  type BulkMarkWatchedResponse,
+} from '@bingelog/shared';
+
+import { apiRequestParsed } from '../client.js';
+
+/**
+ * Input accepted by `addTrackedItem`. Deliberately narrower than the shared
+ * `AddTrackedItem` type (`z.infer<typeof addTrackedItemSchema>`): Zod's
+ * `.optional().default(...)` makes `status` a *required* key on the inferred
+ * TS type (its output is never `undefined`), even though callers may omit it
+ * and let the server apply `PLANNED`. The "Add to my library" button never
+ * offers a status choice, so it only ever supplies `{ tmdbId, mediaType }` —
+ * this local type keeps `status` genuinely optional for that call site while
+ * still accepting a full `AddTrackedItem` (a required key satisfies an
+ * optional one).
+ */
+export interface AddTrackedItemInput {
+  readonly tmdbId: number;
+  readonly mediaType: 'show' | 'movie';
+  readonly status?: TrackStatus;
+}
+
+function buildLibraryQuery(query: Partial<LibraryQuery>): Record<string, string | number | undefined> {
+  const params: Record<string, string | number | undefined> = {};
+  if (query.status !== undefined) params['status'] = query.status;
+  if (query.page !== undefined) params['page'] = query.page;
+  if (query.pageSize !== undefined) params['pageSize'] = query.pageSize;
+  return params;
+}
+
+export async function getLibrary(query: Partial<LibraryQuery>): Promise<LibraryResponse> {
+  return apiRequestParsed(libraryResponseSchema, '/tracking/library', {
+    auth: true,
+    query: buildLibraryQuery(query),
+  });
+}
+
+function buildAddTrackedItemBody(input: AddTrackedItemInput): Record<string, unknown> {
+  const body: Record<string, unknown> = { tmdbId: input.tmdbId, mediaType: input.mediaType };
+  if (input.status !== undefined) {
+    body['status'] = input.status;
+  }
+  return body;
+}
+
+export async function addTrackedItem(input: AddTrackedItemInput): Promise<TrackedItemResponse> {
+  return apiRequestParsed(trackedItemResponseSchema, '/tracking/items', {
+    auth: true,
+    method: 'POST',
+    body: buildAddTrackedItemBody(input),
+  });
+}
+
+export async function getProgress(trackedItemId: string): Promise<ProgressResponse> {
+  return apiRequestParsed(progressResponseSchema, `/tracking/items/${trackedItemId}/progress`, {
+    auth: true,
+  });
+}
+
+export async function getNextEpisode(trackedItemId: string): Promise<NextEpisodeResponse> {
+  return apiRequestParsed(nextEpisodeResponseSchema, `/tracking/items/${trackedItemId}/next-episode`, {
+    auth: true,
+  });
+}
+
+export async function markEpisodeWatched(
+  episodeId: string,
+  body?: MarkEpisodeWatchedBody,
+): Promise<EpisodeWatchResponse> {
+  return apiRequestParsed(episodeWatchResponseSchema, `/tracking/episodes/${episodeId}/watched`, {
+    auth: true,
+    method: 'POST',
+    body: body ?? {},
+  });
+}
+
+export async function markSeasonWatched(
+  trackedItemId: string,
+  seasonNumber: number,
+): Promise<BulkMarkWatchedResponse> {
+  return apiRequestParsed(
+    bulkMarkWatchedResponseSchema,
+    `/tracking/items/${trackedItemId}/seasons/${seasonNumber}/watched`,
+    { auth: true, method: 'POST' },
+  );
+}

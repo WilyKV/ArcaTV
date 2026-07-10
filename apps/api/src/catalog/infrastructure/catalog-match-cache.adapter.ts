@@ -63,6 +63,19 @@ export class CatalogMatchCacheAdapter {
     return null;
   }
 
+  /**
+   * Writes only an identity POINTER (`{tmdbId, title}`) learned from a
+   * title/external-id match — never full metadata (no season/episode sync
+   * for shows, no runtime/overview fetch for movies). `markMetadataSynced:
+   * false` is required here: `ResolveSeriesUseCase`/`ResolveMovieUseCase`
+   * call `GetOrSyncShowUseCase`/`GetMovieDetailsUseCase` right after this
+   * resolves, and those use-cases gate a real sync on `metadataSyncedAt`
+   * freshness. Stamping it here (as a plain `upsertShow`/`upsertMovie` call
+   * would) makes that immediately-following freshness check see a
+   * just-written "fresh" row and skip the real sync entirely, so a
+   * first-time match would never actually fetch season/episode (or movie)
+   * data.
+   */
   async upsertByTmdbId(input: {
     tmdbId: number;
     mediaType: CatalogMediaType;
@@ -70,10 +83,10 @@ export class CatalogMatchCacheAdapter {
   }): Promise<CachedMediaRecord> {
     const title = extractTitle(input.mediaType, input.data);
     if (input.mediaType === 'SHOW') {
-      const show = await this.repository.upsertShow({ tmdbId: input.tmdbId, title });
+      const show = await this.repository.upsertShow({ tmdbId: input.tmdbId, title, markMetadataSynced: false });
       return { entityId: show.id, tmdbId: show.tmdbId, mediaType: 'SHOW' };
     }
-    const movie = await this.repository.upsertMovie({ tmdbId: input.tmdbId, title });
+    const movie = await this.repository.upsertMovie({ tmdbId: input.tmdbId, title, markMetadataSynced: false });
     return { entityId: movie.id, tmdbId: movie.tmdbId, mediaType: 'MOVIE' };
   }
 }

@@ -20,12 +20,7 @@ export type GetMovieAggregateResult =
 
 export interface GetMovieAggregateUseCaseDeps {
   getMovieDetails: GetMovieDetailsPort;
-  // Narrowed to only the method actually used (mirrors GetMovieDetailsPort's
-  // own Pick<...> rationale above): the ratings module's addition of
-  // findSeasonByShowTmdbAndNumber/findEpisodeByShowTmdbSeasonEpisode to
-  // CatalogAggregateReaderPort must not force every unrelated consumer's
-  // test double to implement methods it never calls.
-  aggregateReader: Pick<CatalogAggregateReaderPort, 'findMovieFicheById'>;
+  aggregateReader: CatalogAggregateReaderPort;
 }
 
 export class GetMovieAggregateUseCase {

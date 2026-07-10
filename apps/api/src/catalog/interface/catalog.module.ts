@@ -8,6 +8,7 @@ import { GetMovieAggregateUseCase } from '../application/use-cases/get-movie-agg
 import { GetMovieDetailsUseCase } from '../application/use-cases/get-movie-details.use-case.js';
 import { GetOrSyncShowUseCase } from '../application/use-cases/get-or-sync-show.use-case.js';
 import { GetShowAggregateUseCase } from '../application/use-cases/get-show-aggregate.use-case.js';
+import { CATALOG_TARGET_LOCATOR } from '../application/ports/catalog-target-locator.port.js';
 import { ResolveMediaByExternalIdUseCase } from '../application/use-cases/resolve-media-by-external-id.use-case.js';
 import { ResolveMediaByTitleUseCase } from '../application/use-cases/resolve-media-by-title.use-case.js';
 import { SearchCatalogUseCase } from '../application/use-cases/search-catalog.use-case.js';
@@ -164,6 +165,15 @@ const DEFAULT_TMDB_API_BASE_URL = 'https://api.themoviedb.org/3';
         aggregateReader: PrismaCatalogCacheRepository,
       ): GetMovieAggregateUseCase => new GetMovieAggregateUseCase({ getMovieDetails, aggregateReader }),
     },
+    // review Major #2: exposes the SAME `PrismaCatalogCacheRepository`
+    // singleton above as `CatalogTargetLocatorPort`, via its DI token, for
+    // modules outside `catalog` (currently `ratings`) that need to resolve a
+    // show/movie/season/episode by tmdb identity. `useExisting` aliases the
+    // provider already registered two lines up — it does NOT create a second
+    // instance — so a consumer no longer has to `new PrismaCatalogCacheRepository(...)`
+    // itself (crossing the module boundary into another module's
+    // infrastructure) to get the same capability.
+    { provide: CATALOG_TARGET_LOCATOR, useExisting: PrismaCatalogCacheRepository },
   ],
   exports: [
     ResolveMediaByExternalIdUseCase,
@@ -171,6 +181,7 @@ const DEFAULT_TMDB_API_BASE_URL = 'https://api.themoviedb.org/3';
     GetOrSyncShowUseCase,
     GetMovieDetailsUseCase,
     SearchCatalogUseCase,
+    CATALOG_TARGET_LOCATOR,
   ],
 })
 export class CatalogModule {}

@@ -13,12 +13,15 @@ import type { AmbiguousMatchCandidate } from '../domain/errors.js';
  * must NOT retry (and must surface to the user as a hard failure) a
  * non-retryable one.
  */
+import type { CatalogMediaType } from './ports/catalog-media-type.js';
+
 export type { CatalogMediaType } from './ports/catalog-media-type.js';
 
 export interface MatchedResult {
   status: 'matched';
   tmdbId: number;
   entityId: string;
+  mediaType: CatalogMediaType;
 }
 
 export interface AmbiguousResult {

@@ -67,7 +67,7 @@ export class ResolveMediaByExternalIdUseCase {
   async execute(query: ExternalIdQuery): Promise<MatchResult> {
     const cached = await this.deps.cacheRepository.findByExternalId(query);
     if (cached !== null) {
-      return { status: 'matched', tmdbId: cached.tmdbId, entityId: cached.entityId };
+      return { status: 'matched', tmdbId: cached.tmdbId, entityId: cached.entityId, mediaType: cached.mediaType };
     }
 
     try {
@@ -77,7 +77,7 @@ export class ResolveMediaByExternalIdUseCase {
         mediaType: found.mediaType,
         data: found.data,
       });
-      return { status: 'matched', tmdbId: upserted.tmdbId, entityId: upserted.entityId };
+      return { status: 'matched', tmdbId: upserted.tmdbId, entityId: upserted.entityId, mediaType: upserted.mediaType };
     } catch (error) {
       return this.toProviderFailureResult(error);
     }

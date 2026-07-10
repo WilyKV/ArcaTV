@@ -48,6 +48,7 @@ export class FavoritesController {
     'tracking-mutation': true,
     'lists-mutation': true,
     'ratings-mutation': true,
+    'import-mutation': true,
   })
   @ApiResponse({ status: 201, type: FavoriteResponseDto, description: 'A new favorite was created.' })
   @ApiResponse({
@@ -114,6 +115,7 @@ export class FavoritesController {
     'tracking-mutation': true,
     'lists-mutation': true,
     'ratings-mutation': true,
+    'import-mutation': true,
   })
   @ApiResponse({ status: 204, description: 'The favorite was removed.' })
   @ApiResponse({

@@ -9,6 +9,7 @@ import {
   InvalidCredentialsError,
   RefreshTokenInvalidError,
   RefreshTokenReusedError,
+  UserNotFoundError,
 } from '../domain/errors.js';
 
 type AccountDomainError =
@@ -16,7 +17,8 @@ type AccountDomainError =
   | InvalidCredentialsError
   | AccountLockedError
   | RefreshTokenInvalidError
-  | RefreshTokenReusedError;
+  | RefreshTokenReusedError
+  | UserNotFoundError;
 
 function statusFor(exception: AccountDomainError): number {
   if (exception instanceof EmailAlreadyExistsError) {
@@ -25,7 +27,10 @@ function statusFor(exception: AccountDomainError): number {
   if (exception instanceof AccountLockedError) {
     return 423;
   }
-  // InvalidCredentialsError, RefreshTokenInvalidError, RefreshTokenReusedError
+  // InvalidCredentialsError, RefreshTokenInvalidError, RefreshTokenReusedError,
+  // UserNotFoundError: a valid token referencing a since-deleted account is
+  // treated as "not authenticated", not "not found" (anti-enumeration,
+  // InitialPrompt.md §10 — reveals nothing beyond any other auth failure).
   return 401;
 }
 
@@ -41,6 +46,7 @@ function statusFor(exception: AccountDomainError): number {
   AccountLockedError,
   RefreshTokenInvalidError,
   RefreshTokenReusedError,
+  UserNotFoundError,
 )
 export class AccountErrorFilter implements ExceptionFilter {
   private readonly logger = new Logger(AccountErrorFilter.name);

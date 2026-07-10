@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
@@ -8,8 +8,10 @@ import { AccountModule } from './account/interface/account.module.js';
 import { CatalogModule } from './catalog/interface/catalog.module.js';
 import { JwtAuthGuard } from './common/auth/jwt-auth.guard.js';
 import { validateEnv } from './common/config/env.schema.js';
+import { DefaultEmptyBodyMiddleware } from './common/http/default-empty-body.middleware.js';
 import { FavoritesModule } from './favorites/interface/favorites.module.js';
 import { HealthModule } from './health/health.module.js';
+import { ImportModule } from './import/interface/import.module.js';
 import { ListsModule } from './lists/interface/lists.module.js';
 import { RatingsModule } from './ratings/interface/ratings.module.js';
 import { TrackingModule } from './tracking/interface/tracking.module.js';
@@ -18,6 +20,17 @@ import { TrackingModule } from './tracking/interface/tracking.module.js';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      // The API always runs with `apps/api` as cwd (nest start, pnpm
+      // --filter dev, turbo), but the git-ignored `.env` lives at the repo
+      // root — see `make dev`, which only works today because it does
+      // `source .env` before spawning anything. `envFilePath` lets
+      // @nestjs/config find it directly so IDE/`nest start`/`pnpm dev`
+      // launches also pick up API_PORT_INTERNAL/CORS_ORIGIN/etc. dotenv
+      // (used internally) never overwrites a variable already present in
+      // `process.env`, so real env sources (CI, docker-compose, and test
+      // suites that set `process.env.DATABASE_URL` from a testcontainer
+      // before AppModule is compiled) stay authoritative — no regression.
+      envFilePath: ['.env', '../../.env'],
       validate: validateEnv,
     }),
     LoggerModule.forRoot({
@@ -43,6 +56,7 @@ import { TrackingModule } from './tracking/interface/tracking.module.js';
     FavoritesModule,
     ListsModule,
     RatingsModule,
+    ImportModule,
   ],
   providers: [
     // Plain JwtService instance (no JwtModule registration), mirroring
@@ -56,4 +70,8 @@ import { TrackingModule } from './tracking/interface/tracking.module.js';
     { provide: APP_GUARD, useClass: JwtAuthGuard },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(DefaultEmptyBodyMiddleware).forRoutes('*');
+  }
+}

@@ -73,7 +73,7 @@ export class ResolveMediaByTitleUseCase {
       mediaType: decision.candidate.mediaType,
       data: decision.candidate,
     });
-    return { status: 'matched', tmdbId: upserted.tmdbId, entityId: upserted.entityId };
+    return { status: 'matched', tmdbId: upserted.tmdbId, entityId: upserted.entityId, mediaType: upserted.mediaType };
   }
 
   private async searchOrFail(

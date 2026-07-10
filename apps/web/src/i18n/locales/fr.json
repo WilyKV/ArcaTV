@@ -1,6 +1,18 @@
 {
   "app": {
-    "name": "Bingelog"
+    "name": "Bingelog",
+    "loading": "Chargement de l'application…"
+  },
+  "common": {
+    "loading": "Chargement…"
+  },
+  "nav": {
+    "library": "Bibliothèque",
+    "search": "Recherche",
+    "favorites": "Favoris",
+    "lists": "Listes",
+    "import": "Import",
+    "logout": "Déconnexion"
   },
   "home": {
     "title": "Bienvenue sur Bingelog",
@@ -11,5 +23,154 @@
     "loading": "Vérification de la connexion à l'API…",
     "ok": "API opérationnelle",
     "error": "API indisponible"
+  },
+  "tracking": {
+    "status": {
+      "PLANNED": "À voir",
+      "WATCHING": "En cours",
+      "PAUSED": "En pause",
+      "COMPLETED": "Terminé",
+      "DROPPED": "Abandonné"
+    },
+    "episodeCode": "S{{s}}E{{e}}",
+    "nextEpisode": "Prochain épisode : {{code}} — {{title}}",
+    "untitledEpisode": "Épisode sans titre",
+    "markWatched": "J'ai regardé",
+    "upToDate": "Vous êtes à jour !",
+    "markSeasonWatched": "Marquer la saison {{number}} vue",
+    "inLibrary": "Dans votre bibliothèque"
+  },
+  "library": {
+    "title": "Bibliothèque",
+    "filterLabel": "Statut",
+    "filterAll": "Tous",
+    "emptyTitle": "Votre bibliothèque est vide",
+    "emptyDescription": "Ajoutez des séries ou des films depuis la recherche pour commencer à suivre votre progression.",
+    "emptyCta": "Rechercher un titre"
+  },
+  "favorites": {
+    "add": "Ajouter aux favoris",
+    "remove": "Retirer des favoris",
+    "title": "Favoris",
+    "emptyTitle": "Vous n'avez aucun favori",
+    "emptyDescription": "Ajoutez des séries ou des films depuis la recherche pour les retrouver ici.",
+    "emptyCta": "Rechercher un titre"
+  },
+  "import": {
+    "title": "Importer vos données",
+    "intro": "Importez l'export de vos données personnelles TV Time (archive .zip) pour retrouver vos séries, films, favoris, notes et listes.",
+    "selectFile": "Fichier d'export (.zip)",
+    "upload": "Importer",
+    "uploadDisabledActive": "Un import est en cours. Patientez qu'il se termine avant d'en lancer un nouveau.",
+    "empty": "Aucun import pour le moment.",
+    "history": {
+      "title": "Historique des imports"
+    },
+    "errors": {
+      "invalidType": "Le fichier doit être une archive .zip.",
+      "fileTooLarge": "Le fichier est trop volumineux (maximum {{maxMb}} Mo)."
+    },
+    "status": {
+      "PENDING": "En attente",
+      "PROCESSING": "En cours",
+      "COMPLETED": "Terminé",
+      "COMPLETED_WITH_ERRORS": "Terminé avec des erreurs",
+      "FAILED": "Échoué"
+    },
+    "progress": {
+      "records": "{{done}} / {{total}} enregistrements traités",
+      "label": "Progression de l'import",
+      "processedOnly": "{{done}} enregistrements traités"
+    },
+    "report": {
+      "success": "Import terminé avec succès.",
+      "withErrors": "Import terminé, mais certains éléments n'ont pas pu être résolus.",
+      "failed": "L'import a échoué.",
+      "processed": "{{count}} enregistrements traités",
+      "unresolved": "{{count}} enregistrements non résolus",
+      "summary": {
+        "shows": "Séries",
+        "episodes": "Épisodes vus",
+        "movies": "Films",
+        "favorites": "Favoris",
+        "ratings": "Notes",
+        "lists": "Listes"
+      }
+    }
+  },
+  "ratings": {
+    "title": "Votre note",
+    "rateLabel": "Noter {{n}}/10",
+    "remove": "Retirer ma note"
+  },
+  "lists": {
+    "title": "Listes",
+    "emptyTitle": "Vous n'avez aucune liste",
+    "emptyDescription": "Créez une liste pour regrouper des séries ou des films.",
+    "itemCount_one": "{{count}} élément",
+    "itemCount_other": "{{count}} éléments",
+    "delete": "Supprimer",
+    "create": "Créer",
+    "nameLabel": "Nom de la liste",
+    "descriptionLabel": "Description (optionnelle)",
+    "notFound": "Cette liste est introuvable.",
+    "removeItem": "Retirer",
+    "moveUp": "Monter",
+    "moveDown": "Descendre",
+    "rename": "Renommer",
+    "emptyItems": "Cette liste ne contient aucun élément.",
+    "chooseList": "Choisir une liste",
+    "addToList": "Ajouter à la liste",
+    "noListsYet": "Vous n'avez aucune liste. Créez-en une pour pouvoir y ajouter des éléments.",
+    "added": "Ajouté à la liste."
+  },
+  "login": {
+    "title": "Connexion"
+  },
+  "register": {
+    "title": "Inscription"
+  },
+  "search": {
+    "inputLabel": "Rechercher une série ou un film",
+    "emptyPrompt": "Commencez à taper pour rechercher une série ou un film.",
+    "noResults": "Aucun résultat pour cette recherche."
+  },
+  "media": {
+    "type": {
+      "show": "Série",
+      "movie": "Film"
+    },
+    "notFound": "Ce titre est introuvable.",
+    "season": "Saison {{number}}",
+    "episodesCount_one": "{{count}} épisode",
+    "episodesCount_other": "{{count}} épisodes",
+    "addToLibrary": "Ajouter à ma bibliothèque",
+    "addedToLibrary": "Ajouté à votre bibliothèque",
+    "tmdbAttribution": "Données fournies par TMDB"
+  },
+  "auth": {
+    "register": {
+      "title": "Créer un compte",
+      "displayNameLabel": "Nom affiché",
+      "emailLabel": "Adresse e-mail",
+      "passwordLabel": "Mot de passe",
+      "submit": "Créer mon compte",
+      "loginLink": "J'ai déjà un compte"
+    },
+    "login": {
+      "title": "Connexion",
+      "emailLabel": "Adresse e-mail",
+      "passwordLabel": "Mot de passe",
+      "submit": "Se connecter",
+      "registerLink": "Créer un compte"
+    }
+  },
+  "errors": {
+    "generic": "Une erreur est survenue. Réessayez.",
+    "auth": {
+      "EMAIL_ALREADY_EXISTS": "Cette adresse e-mail est déjà associée à un compte.",
+      "INVALID_CREDENTIALS": "Email ou mot de passe incorrect.",
+      "ACCOUNT_LOCKED": "Compte temporairement verrouillé, réessayez plus tard."
+    }
   }
 }

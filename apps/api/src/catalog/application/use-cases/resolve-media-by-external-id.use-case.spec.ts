@@ -4,6 +4,45 @@ import { AmbiguousMatchError, MediaNotFoundError, TmdbUnavailableError } from '.
 import { ResolveMediaByExternalIdUseCase } from './resolve-media-by-external-id.use-case.js';
 
 /**
+ * ============================================================================
+ * NOTE FOR THE GREEN-PHASE DEVELOPER — MatchedResult gains `mediaType`
+ * (prerequisite of import tranche T-e, "list-item resolver")
+ * ============================================================================
+ * `ResolveMediaByExternalIdUseCase` already knows the `mediaType` of every
+ * `matched` result it produces — `CachedMediaRecord.mediaType` on a cache hit
+ * (see `cached.mediaType` in `execute()`), `upserted.mediaType` on a cache
+ * miss (the `upsertByTmdbId` return value already carries it) — but currently
+ * discards it before returning `{ status: 'matched', tmdbId, entityId }`.
+ * This file's `matched` assertions below now REQUIRE that field (RED until
+ * production catches up). The exact points to touch in production:
+ *
+ *   1. `apps/api/src/catalog/application/match-result.ts` — add
+ *      `mediaType: CatalogMediaType` to `MatchedResult` (required, not
+ *      optional).
+ *   2. `apps/api/src/catalog/application/use-cases/resolve-media-by-external-id.use-case.ts`
+ *      — populate it in BOTH branches of `execute()`:
+ *        - cache-hit branch: `return { status: 'matched', tmdbId: cached.tmdbId, entityId: cached.entityId, mediaType: cached.mediaType };`
+ *        - cache-miss/provider branch: `return { status: 'matched', tmdbId: upserted.tmdbId, entityId: upserted.entityId, mediaType: upserted.mediaType };`
+ *   3. `apps/api/src/catalog/application/use-cases/resolve-media-by-title.use-case.ts`
+ *      — same gap, same fix: `execute()`'s `matched` return currently reads
+ *      `return { status: 'matched', tmdbId: upserted.tmdbId, entityId: upserted.entityId };`
+ *      and must become `return { status: 'matched', tmdbId: upserted.tmdbId, entityId: upserted.entityId, mediaType: upserted.mediaType };`
+ *      (`upserted.mediaType`, from `ResolveByTitleCacheRepositoryPort.upsertByTmdbId`'s
+ *      return value, mirrors `decision.candidate.mediaType`/`query.mediaType`
+ *      — see `resolve-media-by-title.use-case.spec.ts`'s updated assertions).
+ *   4. `resolve-media-by-external-id.wiring.spec.ts` (real `TmdbHttpClient` +
+ *      real `CatalogMatchCacheAdapter`) asserts the same full shape and has
+ *      been updated in this same RED change — no extra action needed there
+ *      beyond what this batch already covers.
+ *   5. `resolve-series.use-case.ts` / `resolve-movie.use-case.ts` (import
+ *      module) only ever read `match.tmdbId`/`match.status` off `MatchResult`
+ *      — this additive field does NOT require any change on their side. Their
+ *      specs' local `matched()` helpers were updated in this same RED change
+ *      purely to keep constructing a structurally valid `MatchResult` object
+ *      literal (TypeScript would otherwise reject the literal as missing the
+ *      now-required `mediaType` property) — not because the use-case itself
+ *      needs to change.
+ *
  * Pure use-case unit test with mocked ports — no network, no Prisma
  * (InitialPrompt.md §5 "Résolution des métadonnées": "faire correspondre
  * chaque entrée (IDs TVDB/IMDB...) aux identifiants TMDB internes"). This
@@ -112,7 +151,12 @@ describe('ResolveMediaByExternalIdUseCase', () => {
 
       const result = await useCase.execute({ tvdbId: 121361 });
 
-      expect(result).toEqual({ status: 'matched', tmdbId: 1399, entityId: 'entity-cached' });
+      expect(result).toEqual({
+        status: 'matched',
+        tmdbId: 1399,
+        entityId: 'entity-cached',
+        mediaType: 'SHOW',
+      });
       expect(deps.tmdbProvider.findByExternalId).not.toHaveBeenCalled();
     });
 
@@ -169,7 +213,12 @@ describe('ResolveMediaByExternalIdUseCase', () => {
         expect(deps.cacheRepository.upsertByTmdbId).toHaveBeenCalledWith(
           expect.objectContaining({ tmdbId: 1399, mediaType: 'SHOW' }),
         );
-        expect(result).toEqual({ status: 'matched', tmdbId: 1399, entityId: 'entity-new' });
+        expect(result).toEqual({
+          status: 'matched',
+          tmdbId: 1399,
+          entityId: 'entity-new',
+          mediaType: 'SHOW',
+        });
       });
     });
 
@@ -197,7 +246,12 @@ describe('ResolveMediaByExternalIdUseCase', () => {
         expect(deps.cacheRepository.upsertByTmdbId).toHaveBeenCalledWith(
           expect.objectContaining({ tmdbId: 438631, mediaType: 'MOVIE' }),
         );
-        expect(result).toEqual({ status: 'matched', tmdbId: 438631, entityId: 'entity-new' });
+        expect(result).toEqual({
+          status: 'matched',
+          tmdbId: 438631,
+          entityId: 'entity-new',
+          mediaType: 'MOVIE',
+        });
       });
     });
   });

@@ -6,6 +6,9 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { PrismaModule } from '../../common/prisma/prisma.module.js';
 import { THROTTLER_CONFIG } from '../../common/throttler/throttler.config.js';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
+import { DeleteAccountUseCase } from '../application/use-cases/delete-account.use-case.js';
+import { ExportAccountDataUseCase } from '../application/use-cases/export-account-data.use-case.js';
+import { GetMeUseCase } from '../application/use-cases/get-me.use-case.js';
 import { LoginUseCase } from '../application/use-cases/login.use-case.js';
 import { LogoutUseCase } from '../application/use-cases/logout.use-case.js';
 import { RefreshUseCase } from '../application/use-cases/refresh.use-case.js';
@@ -13,6 +16,7 @@ import { RegisterUseCase } from '../application/use-cases/register.use-case.js';
 import { Argon2PasswordHasher } from '../infrastructure/argon2-password-hasher.js';
 import { JwtTokenService } from '../infrastructure/jwt-token.service.js';
 import { NodeCryptoIdGenerator } from '../infrastructure/node-crypto-id-generator.js';
+import { PrismaAccountDataExporter } from '../infrastructure/prisma-account-data-exporter.js';
 import { PrismaRefreshTokenRepository } from '../infrastructure/prisma-refresh-token.repository.js';
 import { PrismaUserRepository } from '../infrastructure/prisma-user.repository.js';
 import { Sha256RefreshTokenHasher } from '../infrastructure/sha256-refresh-token-hasher.js';
@@ -55,6 +59,7 @@ const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
         }),
     },
     PrismaRefreshTokenRepository,
+    PrismaAccountDataExporter,
     { provide: Argon2PasswordHasher, useFactory: (): Argon2PasswordHasher => new Argon2PasswordHasher() },
     { provide: SystemClock, useFactory: (): SystemClock => new SystemClock() },
     {
@@ -137,6 +142,26 @@ const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
         refreshTokenRepository: PrismaRefreshTokenRepository,
         refreshTokenHasher: Sha256RefreshTokenHasher,
       ): LogoutUseCase => new LogoutUseCase({ refreshTokenRepository, refreshTokenHasher }),
+    },
+    {
+      provide: GetMeUseCase,
+      inject: [PrismaUserRepository],
+      useFactory: (userRepository: PrismaUserRepository): GetMeUseCase =>
+        new GetMeUseCase({ userRepository }),
+    },
+    {
+      provide: DeleteAccountUseCase,
+      inject: [PrismaUserRepository, Argon2PasswordHasher],
+      useFactory: (
+        userRepository: PrismaUserRepository,
+        passwordHasher: Argon2PasswordHasher,
+      ): DeleteAccountUseCase => new DeleteAccountUseCase({ userRepository, passwordHasher }),
+    },
+    {
+      provide: ExportAccountDataUseCase,
+      inject: [PrismaAccountDataExporter],
+      useFactory: (exporter: PrismaAccountDataExporter): ExportAccountDataUseCase =>
+        new ExportAccountDataUseCase({ exporter }),
     },
   ],
 })
