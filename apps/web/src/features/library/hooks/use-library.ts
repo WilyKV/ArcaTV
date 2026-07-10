@@ -1,4 +1,4 @@
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { LibraryResponse, TrackStatus } from '@bingelog/shared';
 
@@ -21,5 +21,6 @@ export function useLibrary(params: UseLibraryParams): UseQueryResult<LibraryResp
   return useQuery({
     queryKey: ['library', { status: query.status, page: query.page }],
     queryFn: () => getLibrary(query),
+    placeholderData: keepPreviousData,
   });
 }

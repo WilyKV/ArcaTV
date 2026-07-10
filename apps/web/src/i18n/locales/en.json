@@ -4,7 +4,12 @@
     "loading": "Loading the application…"
   },
   "common": {
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next",
+      "pageIndicator": "Page {{page}} of {{total}}"
+    }
   },
   "nav": {
     "library": "Library",

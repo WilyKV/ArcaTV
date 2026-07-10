@@ -4,7 +4,12 @@
     "loading": "Chargement de l'application…"
   },
   "common": {
-    "loading": "Chargement…"
+    "loading": "Chargement…",
+    "pagination": {
+      "previous": "Précédent",
+      "next": "Suivant",
+      "pageIndicator": "Page {{page}} / {{total}}"
+    }
   },
   "nav": {
     "library": "Bibliothèque",
