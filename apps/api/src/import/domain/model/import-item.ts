@@ -40,6 +40,15 @@ export type ImportItem =
       showTvdbId: number;
       seriesName: string;
     }
+  | { kind: 'rated-movie'; rowNumber: number; movieName: string; score: number }
+  | {
+      kind: 'rated-episode';
+      rowNumber: number;
+      seriesName: string;
+      seasonNumber: number;
+      episodeNumber: number;
+      score: number;
+    }
   | { kind: 'ignored'; rowNumber: number; reason: string }
   | { kind: 'unknown'; rowNumber: number; keyPrefix: string }
   | { kind: 'invalid'; rowNumber: number; reason: string };

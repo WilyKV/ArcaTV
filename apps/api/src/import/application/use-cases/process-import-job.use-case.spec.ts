@@ -6,6 +6,11 @@ import { mapTvTimeStatusToTrackStatus } from '../../domain/tvtime-status-to-trac
 import { CLOCK, type ClockPort } from '../ports/clock.port.js';
 import { EPISODE_LOCATOR, type EpisodeLocatorPort } from '../ports/episode-locator.port.js';
 import { IMPORT_FAVORITE_WRITER, type ImportFavoriteWriterPort } from '../ports/import-favorite-writer.port.js';
+// T-e2 (RED): `../ports/import-rating-writer.port.ts` does not exist yet —
+// see the NOTE block ahead of the "T-e2" describe blocks below. Same
+// deliberate red-until-created pattern as every other new port import in
+// this file (`ImportFavoriteWriterPort`, `MovieResolverPort`, ...).
+import type { ImportRatingWriterPort } from '../ports/import-rating-writer.port.js';
 import {
   IMPORT_JOB_REPOSITORY,
   type ImportJobRecord,
@@ -653,16 +658,27 @@ const TRACKING_V2_TAG = 'tracking-prod-records-v2.csv';
 const MOVIE_TAG = 'tracking-prod-records.csv';
 const FAVORITE_TAG = 'user_tv_show_data.csv';
 /**
- * Placeholder for a fileTag T-d still does NOT dispatch (ratings/lists,
- * reserved for T-e/T-f) — NOT a confirmed real TV Time export filename, it
- * only needs to differ from `TRACKING_V2_TAG`/`MOVIE_TAG`/`FAVORITE_TAG` to
- * exercise the R5 "leave unhandled fileTags PENDING" rule against a smaller,
- * post-T-d out-of-scope set. Replaces the pre-T-d4 `OUT_OF_SCOPE_TAG`
- * constant, which used to point at `'user_tv_show_data.csv'` — that file is
- * now IN scope (dispatched as `favorited-series`), so it can no longer serve
- * as an "out of scope" fixture.
+ * T-e2 — the two real TV Time GDPR-export ratings files (confirmed exact
+ * literals, copied verbatim from `RELEVANT_FILE_NAMES` in
+ * `infrastructure/zip-archive.reader.ts` — do not retype either from
+ * memory). See the dedicated "T-e2 — dispatch: rated-movie / rated-episode
+ * items" describe block below for the full contract these constants back.
  */
-const STILL_OUT_OF_SCOPE_TAG = 'user_show_ratings.csv';
+const RATINGS_MOVIE_TAG = 'ratings-live-votes.csv';
+const RATINGS_EPISODE_TAG = 'ratings-3-prod-episode_votes.csv';
+/**
+ * Placeholder for a fileTag still NOT dispatched as of T-e2 (lists —
+ * reserved for a later tranche, T-f) — NOT a confirmed real TV Time export
+ * filename, it only needs to differ from every now-handled tag to exercise
+ * the R5 "leave unhandled fileTags PENDING" rule against the smaller,
+ * post-T-e2 out-of-scope set. Originally named for ratings (pre-T-e2, when
+ * ratings were still out of scope) — ratings moved IN scope this tranche
+ * (dispatched as `rated-movie`/`rated-episode` via `RATINGS_MOVIE_TAG`/
+ * `RATINGS_EPISODE_TAG` above), so this placeholder now stands in for the
+ * one remaining out-of-scope family (lists), same rename discipline T-d4
+ * already applied once to this same constant for favorites.
+ */
+const STILL_OUT_OF_SCOPE_TAG = 'lists-prod-lists.csv';
 
 /**
  * T-e0 — the three GDPR-export files confirmed complementary/metadata-only
@@ -763,6 +779,43 @@ function movieResolutionKey(title: string, year: number | null): string {
   return `${title}::${year === null ? 'null' : String(year)}`;
 }
 
+/**
+ * T-e2 — `ratings-live-votes.csv` columns (docs/import-schema.md, confirmed
+ * against a real export): `uuid, episode_id, movie_name, user_id, vote_key`.
+ * NO release-year column — this is why `resolveByTitle` must be called with
+ * an explicit `null` year for every `rated-movie` item (see the dedicated
+ * test below).
+ */
+function ratingMovieColumns(overrides: Partial<Record<string, string>> = {}): Record<string, string> {
+  return {
+    uuid: 'rating-uuid-1',
+    episode_id: '',
+    movie_name: DEFAULT_MOVIE_TITLE,
+    user_id: '99999999',
+    vote_key: 'rating-uuid-1-99999999-8',
+    ...overrides,
+  };
+}
+
+/**
+ * T-e2 — `ratings-3-prod-episode_votes.csv` columns (docs/import-schema.md,
+ * confirmed against a real export): `episode_id, vote_key, series_name,
+ * season_number, episode_number, user_id`. NO show-TVDB-id column at all —
+ * this is why every `rated-episode` item is unconditionally UNRESOLVED in
+ * M1 (see the dedicated describe block below).
+ */
+function ratingEpisodeColumns(overrides: Partial<Record<string, string>> = {}): Record<string, string> {
+  return {
+    episode_id: '999',
+    vote_key: 'rating-uuid-2-99999999-6',
+    series_name: 'Breaking Bad',
+    season_number: '2',
+    episode_number: '5',
+    user_id: '99999999',
+    ...overrides,
+  };
+}
+
 function buildRecordRow(overrides: Partial<ImportRecordRow> = {}): ImportRecordRow {
   return {
     id: 'record-1',
@@ -856,6 +909,16 @@ function createDeps() {
     movieId: DEFAULT_MOVIE_ID,
     movieTmdbId: DEFAULT_MOVIE_TMDB_ID,
   });
+  // T-e2: `ratings-live-votes.csv` carries no release year at all, so every
+  // rated-movie resolution attempt uses an explicit `null` year — a SEPARATE
+  // cache entry from the `DEFAULT_MOVIE_YEAR` one above (movieResolutionKey
+  // discriminates on year), configured here so the T-e2 dispatch tests below
+  // resolve successfully by default without each test re-seeding it.
+  movieResolutions.set(movieResolutionKey(DEFAULT_MOVIE_TITLE, null), {
+    outcome: 'resolved',
+    movieId: DEFAULT_MOVIE_ID,
+    movieTmdbId: DEFAULT_MOVIE_TMDB_ID,
+  });
 
   const movieResolver = {
     resolveByTitle: jest.fn<MovieResolverPort['resolveByTitle']>((title: string, year: number | null) =>
@@ -901,6 +964,15 @@ function createDeps() {
     ),
   };
 
+  // T-e2: new ProcessImportJobDeps member, single-method port — mirrors
+  // `favoriteWriter` exactly (no per-run memoization state, singleton-safe,
+  // no factory needed).
+  const ratingWriter = {
+    upsertMovieRating: jest.fn<ImportRatingWriterPort['upsertMovieRating']>((_userId, _movieId, _score) =>
+      Promise.resolve(),
+    ),
+  };
+
   const clock = {
     now: jest.fn<ClockPort['now']>(() => new Date(NOW_ISO)),
   };
@@ -915,6 +987,7 @@ function createDeps() {
     episodeLocator,
     watchWriter,
     favoriteWriter,
+    ratingWriter,
     clock,
     seriesResolutions,
     episodeIds,
@@ -931,6 +1004,7 @@ function createUseCase(deps: ReturnType<typeof createDeps>): ProcessImportJobUse
     episodeLocator: deps.episodeLocator,
     watchWriter: deps.watchWriter,
     favoriteWriter: deps.favoriteWriter,
+    ratingWriter: deps.ratingWriter,
     clock: deps.clock,
   });
 }
@@ -1355,13 +1429,13 @@ describe('ProcessImportJobUseCase', () => {
       });
     });
 
-    it('never finalizes when a still-unhandled-fileTag record remains PENDING (R5: ratings/notes/lists are out of scope for T-d — films/favorites moved IN scope this tranche)', async () => {
+    it('never finalizes when a still-unhandled-fileTag record remains PENDING (R5: lists are out of scope until T-f — films/favorites/ratings are all IN scope as of T-e2)', async () => {
       const deps = createDeps();
       const trackingRow = buildRecordRow({ id: 'record-in-scope', rowNumber: 1 });
       const outOfScopeRow = buildRecordRow({
         id: 'record-out-of-scope',
         rowNumber: 2,
-        rawPayload: { fileTag: STILL_OUT_OF_SCOPE_TAG, columns: { some: 'rating-or-list-data' } },
+        rawPayload: { fileTag: STILL_OUT_OF_SCOPE_TAG, columns: { some: 'list-data' } },
       });
       deps.recordRepository.findByJobAndStatus.mockResolvedValue([trackingRow, outOfScopeRow]);
       const useCase = createUseCase(deps);
@@ -2038,11 +2112,11 @@ describe('ProcessImportJobUseCase', () => {
       expect(deps.movieResolver.resolveByTitle).not.toHaveBeenCalled();
     });
 
-    it('leaves a row whose fileTag is still unhandled (e.g. ratings/lists) PENDING, no updateStatus call — R5 out-of-scope rule now applies to a smaller set', async () => {
+    it('leaves a row whose fileTag is still unhandled (e.g. lists) PENDING, no updateStatus call — R5 out-of-scope rule now applies to a smaller set', async () => {
       const deps = createDeps();
       const row = buildRecordRow({
         id: 'record-still-out-of-scope',
-        rawPayload: { fileTag: STILL_OUT_OF_SCOPE_TAG, columns: { some: 'rating-or-list-data' } },
+        rawPayload: { fileTag: STILL_OUT_OF_SCOPE_TAG, columns: { some: 'list-data' } },
       });
       deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
       const useCase = createUseCase(deps);
@@ -2220,6 +2294,448 @@ describe('ProcessImportJobUseCase', () => {
       expect(deps.recordRepository.findByJobAndStatus).not.toHaveBeenCalled();
       expect(deps.movieResolverFactory).not.toHaveBeenCalled();
       expect(deps.favoriteWriter.upsertFavoriteShow).not.toHaveBeenCalled();
+    });
+  });
+
+  /**
+   * ============================================================================
+   * NOTE FOR THE GREEN-PHASE DEVELOPER — T-e2 "Orchestrateur : brancher les
+   * notes (ratings films + épisodes)" (integration point of the T-e1
+   * (`convertTvTimeScore`/`extractScoreFromVoteKey`, ALREADY GREEN) and the
+   * two new ratings parsers into T-c4/T-d4's dispatch loop)
+   * ============================================================================
+   * Everything above this block is the ALREADY-GREEN T-c4/T-d4/T-e0 contract.
+   * This block documents ONLY the delta this tranche adds. Every test in the
+   * two describe blocks below is RED right now: they will not even
+   * type-check until `ProcessImportJobDeps`, `parseRecord`, `dispatchItem`
+   * and a new `processRatedMovie` method exist as described here.
+   *
+   * ----------------------------------------------------------------------------
+   * 1. TWO NEW PRODUCTION FILES REQUIRED BEFORE THIS FILE EVEN TYPE-CHECKS
+   * ----------------------------------------------------------------------------
+   *   - `apps/api/src/import/domain/parsing/ratings-movie.parser.ts`
+   *     (`parseMovieRatingRow`) — see its own spec,
+   *     `ratings-movie.parser.spec.ts`, for the full pinned-down contract.
+   *   - `apps/api/src/import/domain/parsing/ratings-episode.parser.ts`
+   *     (`parseEpisodeRatingRow`) — see its own spec,
+   *     `ratings-episode.parser.spec.ts`.
+   *   - `apps/api/src/import/domain/model/import-item.ts` gains TWO new
+   *     `ImportItem` union members (append only, do not touch the existing
+   *     seven):
+   *       | { kind: 'rated-movie'; rowNumber: number; movieName: string; score: number }
+   *       | {
+   *           kind: 'rated-episode';
+   *           rowNumber: number;
+   *           seriesName: string;
+   *           seasonNumber: number;
+   *           episodeNumber: number;
+   *           score: number;
+   *         }
+   *   - `apps/api/src/import/domain/parsing/source-format.ts` gains two more
+   *     exported literal constants alongside the existing ones (same
+   *     "do not re-declare a fourth time" discipline as every prior tranche):
+   *       export const RATINGS_MOVIE_FILE_NAME = 'ratings-live-votes.csv';
+   *       export const RATINGS_EPISODE_FILE_NAME = 'ratings-3-prod-episode_votes.csv';
+   *     (Names verified character-for-character against this spec's
+   *     `RATINGS_MOVIE_TAG`/`RATINGS_EPISODE_TAG` constants above, themselves
+   *     copied verbatim from `zip-archive.reader.ts`'s `RELEVANT_FILE_NAMES`
+   *     — do not retype either from memory.)
+   *   - `apps/api/src/import/application/ports/import-rating-writer.port.ts`
+   *     and `apps/api/src/import/infrastructure/prisma-import-rating-writer.repository.ts`
+   *     — see `apps/api/test/import-rating-writer.integration-spec.ts` for
+   *     the full pinned-down contract (`ImportRatingWriterPort.upsertMovieRating(userId, movieId, score): Promise<void>`,
+   *     `IMPORT_RATING_WRITER` DI token).
+   *
+   * ----------------------------------------------------------------------------
+   * 2. `ProcessImportJobDeps` GAINS ONE NEW MEMBER
+   * ----------------------------------------------------------------------------
+   *   export interface ProcessImportJobDeps {
+   *     // ...unchanged from T-d4...
+   *     ratingWriter: ImportRatingWriterPort;   // NEW — single method, no Pick needed, no factory (no per-run memoization state, same as favoriteWriter).
+   *   }
+   *
+   * ----------------------------------------------------------------------------
+   * 3. `parseRecord`'s fileTag switch gains two new cases
+   * ----------------------------------------------------------------------------
+   *   - `fileTag === RATINGS_MOVIE_FILE_NAME` ('ratings-live-votes.csv')
+   *     -> `parseMovieRatingRow({ rowNumber: record.rowNumber ?? 0, columns: payload.columns })`
+   *     (pure domain function, T-e2, NOT mocked — same pattern as
+   *     `parseMovieRow`/`parseTrackingV2Row`).
+   *   - `fileTag === RATINGS_EPISODE_FILE_NAME` ('ratings-3-prod-episode_votes.csv')
+   *     -> `parseEpisodeRatingRow({ rowNumber: record.rowNumber ?? 0, columns: payload.columns })`
+   *     (pure domain function, T-e2, NOT mocked).
+   *   - Any OTHER fileTag (lists — still genuinely out of scope, reserved for
+   *     T-f) -> UNCHANGED R5 behavior: leave the record untouched,
+   *     `pendingRemaining += 1`, no `updateStatus` call. See
+   *     `STILL_OUT_OF_SCOPE_TAG` above (now pointing at the real
+   *     `'lists-prod-lists.csv'` literal, since ratings moved in scope this
+   *     tranche).
+   *
+   * `dispatchItem`'s `switch (item.kind)` gains two new cases,
+   * `'rated-movie'` and `'rated-episode'`, alongside the seven existing ones
+   * — the union is now 9 variants total, still exhaustive at compile time,
+   * `default: return assertNever(item);` untouched (same "defensive-only,
+   * not separately unit-tested here" rationale already documented in the
+   * T-d4 NOTE block above — forging an invalid `item.kind` still requires an
+   * `as` cast that defeats the exhaustiveness check, and every code path
+   * that produces an `ImportItem` still goes through an exhaustive,
+   * well-tested parser).
+   *
+   * ----------------------------------------------------------------------------
+   * 4. `processRatedMovie` — mirrors `processWatchedMovie` structurally,
+   *    EXCEPT the resolution call always passes an explicit `null` year
+   * ----------------------------------------------------------------------------
+   *   `resolution = await movieResolver.resolveByTitle(item.movieName, null)`
+   *   (the SAME movieResolver instance obtained ONCE per `execute()` via
+   *   `movieResolverFactory()` — reused across `watched-movie` AND
+   *   `rated-movie` items in the same pass, exactly like `seriesResolver` is
+   *   shared across `followed-series`/`watched-episode`/`favorited-series`).
+   *   `ratings-live-votes.csv` has NO release-year column at all (confirmed,
+   *   see `ratingMovieColumns()` above) — passing `null` here is not a
+   *   fallback for a missing value, it is the ONLY value this file can ever
+   *   supply, so the parser's `ImportItem` shape (`rated-movie`) does not
+   *   even carry a `releaseYear` field to begin with. See the dedicated
+   *   "resolves with an explicit null year" test below.
+   *   - `'transient'` -> no `updateStatus` call, `pendingRemaining += 1`.
+   *   - `'unresolved'` -> `updateStatus(record.id, 'UNRESOLVED', resolution.reason)`;
+   *     `unresolvedRecords += 1`. `upsertMovieRating` NOT called.
+   *   - `'resolved'` -> flush-before-mark ordering (same FIX 1 discipline as
+   *     `processWatchedMovie`'s own per-record upsert — `Rating` upsert is
+   *     already idempotent at the repository level, T-e2, so a synchronous
+   *     per-record write carries no data-loss risk):
+   *     `await ratingWriter.upsertMovieRating(userId, resolution.movieId, item.score)`;
+   *     THEN `updateStatus(record.id, 'RESOLVED', null)`; `processedRecords += 1`.
+   *     NOT batched (single-method port, per-record upsert, same as
+   *     `favoriteWriter`/the movie-track-status path).
+   *
+   * ----------------------------------------------------------------------------
+   * 5. `rated-episode` — VALIDATED DECISION: always UNRESOLVED in M1, no
+   *    resolver call at all
+   * ----------------------------------------------------------------------------
+   * `ratings-3-prod-episode_votes.csv` carries NO show-TVDB-id column
+   * (confirmed, see `ratingEpisodeColumns()` above and
+   * `ratings-episode.parser.spec.ts`'s own NOTE) — there is no way to locate
+   * WHICH show/season/episode a `rated-episode` item belongs to against the
+   * catalog in M1 (matching purely on `seriesName`/`seasonNumber`/
+   * `episodeNumber` text is explicitly OUT of scope: too fragile/ambiguous
+   * for a reliability-first import, CLAUDE.md priority #1). The
+   * `dispatchItem` case for `'rated-episode'` is therefore a ONE-LINER, no
+   * new `process*` method needed:
+   *
+   *   case 'rated-episode':
+   *     await this.markUnresolved(
+   *       record.id,
+   *       'episode ratings not resolvable in M1: ratings-3-prod-episode_votes.csv has no show identifier',
+   *       state,
+   *     );
+   *     return;
+   *
+   * NEITHER `seriesResolver` NOR `movieResolver` NOR `episodeLocator` NOR
+   * `ratingWriter` is ever touched for a `rated-episode` item — see the
+   * dedicated test below asserting none of the four are called. The exact
+   * `reason` wording is the green-phase developer's call (test asserts
+   * `expect.any(String)`), but it should be genuinely explanatory (an
+   * operator reading `ImportRecord.resolution_note` should understand this
+   * is a known M1 limitation, not a data error).
+   *
+   * ----------------------------------------------------------------------------
+   * 6. DI WIRING (import.module.ts — NOT part of this spec file, but
+   *    required for the fix to be real; noted here per T-e2's own scope)
+   * ----------------------------------------------------------------------------
+   *   - `ratingWriter: ImportRatingWriterPort` — register/reuse
+   *     `PrismaImportRatingWriterRepository` (T-e2, `IMPORT_RATING_WRITER`
+   *     token) as an ordinary singleton provider (no per-run memoization
+   *     state, same as `favoriteWriter`/`IMPORT_FAVORITE_WRITER` wiring) and
+   *     inject it into the `ProcessImportJobUseCase` provider factory.
+   *   - No new resolver factory needed — `rated-movie` reuses
+   *     `movieResolverFactory`, `rated-episode` calls no resolver at all.
+   * ============================================================================
+   */
+
+  describe('T-e2 — dispatch: rated-movie items (ratings-live-votes.csv)', () => {
+    it('resolves the movie by title with an EXPLICIT null year, upserts the rating, then marks the record RESOLVED', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-rated-movie',
+        rawPayload: { fileTag: RATINGS_MOVIE_TAG, columns: ratingMovieColumns({ vote_key: 'uuid-99999999-8' }) },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.movieResolver.resolveByTitle).toHaveBeenCalledWith(DEFAULT_MOVIE_TITLE, null);
+      expect(deps.ratingWriter.upsertMovieRating).toHaveBeenCalledWith(USER_ID, DEFAULT_MOVIE_ID, 8);
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-rated-movie', 'RESOLVED', null);
+    });
+
+    it('never passes a non-null year to resolveByTitle for a rated-movie item — ratings-live-votes.csv has no release-year column', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-rated-movie-year-check',
+        rawPayload: { fileTag: RATINGS_MOVIE_TAG, columns: ratingMovieColumns() },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.movieResolver.resolveByTitle).toHaveBeenCalledWith(expect.any(String), null);
+    });
+
+    it('marks the record UNRESOLVED with the resolver reason, and never upserts a rating, when the movie resolver reports unresolved', async () => {
+      const deps = createDeps();
+      deps.movieResolutions.set(movieResolutionKey(DEFAULT_MOVIE_TITLE, null), {
+        outcome: 'unresolved',
+        reason: 'No TMDB match found for title "Dune".',
+      });
+      const row = buildRecordRow({
+        id: 'record-rated-movie-unresolved',
+        rawPayload: { fileTag: RATINGS_MOVIE_TAG, columns: ratingMovieColumns() },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-rated-movie-unresolved',
+        'UNRESOLVED',
+        'No TMDB match found for title "Dune".',
+      );
+      expect(deps.ratingWriter.upsertMovieRating).not.toHaveBeenCalled();
+    });
+
+    it('leaves a rated-movie record PENDING (no updateStatus call) when the movie resolver reports transient, and withholds finalize', async () => {
+      const deps = createDeps();
+      deps.movieResolutions.set(movieResolutionKey(DEFAULT_MOVIE_TITLE, null), {
+        outcome: 'transient',
+        reason: 'TMDB provider error during match.',
+      });
+      const row = buildRecordRow({
+        id: 'record-rated-movie-transient',
+        rawPayload: { fileTag: RATINGS_MOVIE_TAG, columns: ratingMovieColumns() },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.updateStatus).not.toHaveBeenCalled();
+      expect(deps.ratingWriter.upsertMovieRating).not.toHaveBeenCalled();
+      expect(deps.jobRepository.finalize).not.toHaveBeenCalled();
+    });
+
+    it('marks a vote_key="...-0" row IGNORED via the real parseMovieRatingRow (TV Time "not rated" sentinel), never touching the movie resolver', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-rated-movie-not-rated',
+        rawPayload: { fileTag: RATINGS_MOVIE_TAG, columns: ratingMovieColumns({ vote_key: 'uuid-99999999-0' }) },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-rated-movie-not-rated',
+        'IGNORED',
+        expect.any(String),
+      );
+      expect(deps.movieResolver.resolveByTitle).not.toHaveBeenCalled();
+    });
+
+    it('marks a row with an out-of-range vote_key score ("...-11") UNRESOLVED via the real parseMovieRatingRow (parser kind "invalid"), never touching the resolver', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-rated-movie-invalid-score',
+        rawPayload: { fileTag: RATINGS_MOVIE_TAG, columns: ratingMovieColumns({ vote_key: 'uuid-99999999-11' }) },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.movieResolver.resolveByTitle).not.toHaveBeenCalled();
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-rated-movie-invalid-score',
+        'UNRESOLVED',
+        expect.any(String),
+      );
+    });
+
+    it('marks a row with an empty movie_name UNRESOLVED via the real parseMovieRatingRow (parser kind "invalid"), never touching the resolver', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-rated-movie-no-title',
+        rawPayload: { fileTag: RATINGS_MOVIE_TAG, columns: ratingMovieColumns({ movie_name: '' }) },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.movieResolver.resolveByTitle).not.toHaveBeenCalled();
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-rated-movie-no-title',
+        'UNRESOLVED',
+        expect.any(String),
+      );
+    });
+
+    it('does not batch rated-movie writes — upserts one-by-one (per-record, synchronous), same discipline as watched-movie', async () => {
+      const deps = createDeps();
+      deps.movieResolutions.set(movieResolutionKey('Rated Film A', null), {
+        outcome: 'resolved',
+        movieId: 'movie-rated-a',
+        movieTmdbId: 11,
+      });
+      deps.movieResolutions.set(movieResolutionKey('Rated Film B', null), {
+        outcome: 'resolved',
+        movieId: 'movie-rated-b',
+        movieTmdbId: 12,
+      });
+      const rowA = buildRecordRow({
+        id: 'record-rated-movie-a',
+        rowNumber: 1,
+        rawPayload: {
+          fileTag: RATINGS_MOVIE_TAG,
+          columns: ratingMovieColumns({ movie_name: 'Rated Film A', vote_key: 'uuid-99999999-4' }),
+        },
+      });
+      const rowB = buildRecordRow({
+        id: 'record-rated-movie-b',
+        rowNumber: 2,
+        rawPayload: {
+          fileTag: RATINGS_MOVIE_TAG,
+          columns: ratingMovieColumns({ movie_name: 'Rated Film B', vote_key: 'uuid-99999999-9' }),
+        },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([rowA, rowB]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.ratingWriter.upsertMovieRating).toHaveBeenCalledTimes(2);
+      expect(deps.ratingWriter.upsertMovieRating).toHaveBeenNthCalledWith(1, USER_ID, 'movie-rated-a', 4);
+      expect(deps.ratingWriter.upsertMovieRating).toHaveBeenNthCalledWith(2, USER_ID, 'movie-rated-b', 9);
+    });
+
+    it('scopes upsertMovieRating to the exact userId given to execute(), never something derived from the record/job', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-rated-movie-isolation',
+        rawPayload: { fileTag: RATINGS_MOVIE_TAG, columns: ratingMovieColumns({ vote_key: 'uuid-99999999-6' }) },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      const DISTINCT_USER_ID = 'user-distinct-rated-movie';
+      await useCase.execute(JOB_ID, DISTINCT_USER_ID);
+
+      expect(deps.ratingWriter.upsertMovieRating).toHaveBeenCalledWith(DISTINCT_USER_ID, DEFAULT_MOVIE_ID, 6);
+    });
+  });
+
+  describe('T-e2 — dispatch: rated-episode items (ratings-3-prod-episode_votes.csv) — always UNRESOLVED in M1', () => {
+    it('marks a rated-episode record UNRESOLVED, touching NEITHER the series resolver NOR the movie resolver NOR the episode locator NOR the rating writer', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-rated-episode',
+        rawPayload: { fileTag: RATINGS_EPISODE_TAG, columns: ratingEpisodeColumns() },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-rated-episode',
+        'UNRESOLVED',
+        expect.any(String),
+      );
+      expect(deps.seriesResolver.resolveByTvdbId).not.toHaveBeenCalled();
+      expect(deps.movieResolver.resolveByTitle).not.toHaveBeenCalled();
+      expect(deps.episodeLocator.findEpisodeId).not.toHaveBeenCalled();
+      expect(deps.ratingWriter.upsertMovieRating).not.toHaveBeenCalled();
+    });
+
+    it('is UNRESOLVED even for a genuinely valid, well-formed rated-episode row (score 1-10, numeric season/episode) — this is a scope limitation, not a data-quality rejection', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-rated-episode-well-formed',
+        rawPayload: {
+          fileTag: RATINGS_EPISODE_TAG,
+          columns: ratingEpisodeColumns({ series_name: 'Breaking Bad', season_number: '2', episode_number: '5', vote_key: 'uuid-99999999-9' }),
+        },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-rated-episode-well-formed',
+        'UNRESOLVED',
+        expect.any(String),
+      );
+    });
+
+    it('marks a vote_key="...-0" episode-rating row IGNORED via the real parseEpisodeRatingRow (TV Time "not rated" sentinel) — NOT UNRESOLVED, since it was never a genuine rating to begin with', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-rated-episode-not-rated',
+        rawPayload: { fileTag: RATINGS_EPISODE_TAG, columns: ratingEpisodeColumns({ vote_key: 'uuid-99999999-0' }) },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-rated-episode-not-rated',
+        'IGNORED',
+        expect.any(String),
+      );
+    });
+
+    it('marks a row with a non-numeric season_number UNRESOLVED via the real parseEpisodeRatingRow (parser kind "invalid", a DIFFERENT reason than the M1-scope UNRESOLVED above, but the same terminal status)', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-rated-episode-bad-season',
+        rawPayload: { fileTag: RATINGS_EPISODE_TAG, columns: ratingEpisodeColumns({ season_number: 'not-a-number' }) },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-rated-episode-bad-season',
+        'UNRESOLVED',
+        expect.any(String),
+      );
+    });
+
+    it('contributes to unresolvedRecords and still allows the job to finalize COMPLETED_WITH_ERRORS once every other record is terminal', async () => {
+      const deps = createDeps();
+      const ratedEpisodeRow = buildRecordRow({
+        id: 'record-rated-episode-finalize',
+        rowNumber: 1,
+        rawPayload: { fileTag: RATINGS_EPISODE_TAG, columns: ratingEpisodeColumns() },
+      });
+      const okRow = buildRecordRow({ id: 'record-ok-finalize', rowNumber: 2 });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([ratedEpisodeRow, okRow]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.jobRepository.finalize).toHaveBeenCalledWith(JOB_ID, {
+        status: 'COMPLETED_WITH_ERRORS',
+        processedRecords: 1,
+        unresolvedRecords: 1,
+        completedAt: NOW_ISO,
+      });
     });
   });
 

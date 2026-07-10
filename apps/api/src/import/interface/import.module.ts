@@ -22,6 +22,7 @@ import type { SeriesResolverPort } from '../application/ports/series-resolver.po
 import { CatalogEpisodeLocatorAdapter } from '../infrastructure/catalog-episode-locator.adapter.js';
 import { PrismaImportRepository } from '../infrastructure/prisma-import.repository.js';
 import { PrismaImportFavoriteWriterRepository } from '../infrastructure/prisma-import-favorite-writer.repository.js';
+import { PrismaImportRatingWriterRepository } from '../infrastructure/prisma-import-rating-writer.repository.js';
 import { PrismaImportWatchWriterRepository } from '../infrastructure/prisma-import-watch-writer.repository.js';
 import { Sha256FileHasher } from '../infrastructure/sha256-file-hasher.js';
 import { SystemClock } from '../infrastructure/system-clock.js';
@@ -90,6 +91,12 @@ import { ImportController } from './import.controller.js';
       useFactory: (prisma: PrismaService): PrismaImportFavoriteWriterRepository =>
         new PrismaImportFavoriteWriterRepository(prisma),
     },
+    {
+      provide: PrismaImportRatingWriterRepository,
+      inject: [PrismaService],
+      useFactory: (prisma: PrismaService): PrismaImportRatingWriterRepository =>
+        new PrismaImportRatingWriterRepository(prisma),
+    },
     { provide: CLOCK, useFactory: (): SystemClock => new SystemClock() },
     {
       provide: CatalogEpisodeLocatorAdapter,
@@ -108,6 +115,7 @@ import { ImportController } from './import.controller.js';
         CatalogEpisodeLocatorAdapter,
         PrismaImportWatchWriterRepository,
         PrismaImportFavoriteWriterRepository,
+        PrismaImportRatingWriterRepository,
         CLOCK,
       ],
       useFactory: (
@@ -119,6 +127,7 @@ import { ImportController } from './import.controller.js';
         episodeLocator: CatalogEpisodeLocatorAdapter,
         watchWriter: PrismaImportWatchWriterRepository,
         favoriteWriter: PrismaImportFavoriteWriterRepository,
+        ratingWriter: PrismaImportRatingWriterRepository,
         clock: SystemClock,
       ): ProcessImportJobUseCase =>
         new ProcessImportJobUseCase({
@@ -137,6 +146,7 @@ import { ImportController } from './import.controller.js';
           episodeLocator,
           watchWriter,
           favoriteWriter,
+          ratingWriter,
           clock,
         }),
     },

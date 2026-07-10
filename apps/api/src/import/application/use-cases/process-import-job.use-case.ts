@@ -4,11 +4,15 @@ import {
   FOLLOWED_TV_SHOW_FILE_NAME,
   FOLLOWED_TV_SHOW_SOURCE_FILE_NAME,
   LEGACY_FILE_NAME,
+  RATINGS_EPISODE_FILE_NAME,
+  RATINGS_MOVIE_FILE_NAME,
   SHOW_SEEN_EPISODE_LATEST_FILE_NAME,
   USER_TV_SHOW_DATA_FILE_NAME,
   V2_CONSOLIDATED_FILE_NAME,
 } from '../../domain/parsing/source-format.js';
 import { parseMovieRow } from '../../domain/parsing/movie.parser.js';
+import { parseEpisodeRatingRow } from '../../domain/parsing/ratings-episode.parser.js';
+import { parseMovieRatingRow } from '../../domain/parsing/ratings-movie.parser.js';
 import { parseTrackingV2Row } from '../../domain/parsing/tracking-v2.parser.js';
 import { parseUserTvShowDataRow } from '../../domain/parsing/user-tv-show-data.parser.js';
 import type { ImportItem } from '../../domain/model/import-item.js';
@@ -18,6 +22,7 @@ import type { ClockPort } from '../ports/clock.port.js';
 import type { EpisodeLocatorPort } from '../ports/episode-locator.port.js';
 import type { ImportFavoriteWriterPort } from '../ports/import-favorite-writer.port.js';
 import type { ImportJobRecord, ImportJobRepositoryPort } from '../ports/import-job-repository.port.js';
+import type { ImportRatingWriterPort } from '../ports/import-rating-writer.port.js';
 import type { ImportRecordRepositoryPort, ImportRecordRow } from '../ports/import-record-repository.port.js';
 import type { ImportWatchWriterPort } from '../ports/import-watch-writer.port.js';
 import type { MovieResolverPort } from '../ports/movie-resolver.port.js';
@@ -27,6 +32,10 @@ type FollowedSeriesItem = Extract<ImportItem, { kind: 'followed-series' }>;
 type WatchedEpisodeItem = Extract<ImportItem, { kind: 'watched-episode' }>;
 type WatchedMovieItem = Extract<ImportItem, { kind: 'watched-movie' }>;
 type FavoritedSeriesItem = Extract<ImportItem, { kind: 'favorited-series' }>;
+type RatedMovieItem = Extract<ImportItem, { kind: 'rated-movie' }>;
+
+const EPISODE_RATING_NOT_RESOLVABLE_REASON =
+  'episode ratings not resolvable in M1: ratings-3-prod-episode_votes.csv has no show identifier';
 
 /**
  * FIX 3: only a job in one of these statuses may still legitimately be
@@ -43,6 +52,7 @@ export interface ProcessImportJobDeps {
   episodeLocator: EpisodeLocatorPort;
   watchWriter: Pick<ImportWatchWriterPort, 'markManyWatched' | 'upsertTrackedShow' | 'upsertTrackedMovie'>;
   favoriteWriter: ImportFavoriteWriterPort;
+  ratingWriter: ImportRatingWriterPort;
   clock: ClockPort;
 }
 
@@ -140,6 +150,10 @@ export class ProcessImportJobUseCase {
         return parseMovieRow({ rowNumber: record.rowNumber ?? 0, columns: payload.columns });
       case USER_TV_SHOW_DATA_FILE_NAME:
         return parseUserTvShowDataRow({ rowNumber: record.rowNumber ?? 0, columns: payload.columns });
+      case RATINGS_MOVIE_FILE_NAME:
+        return parseMovieRatingRow({ rowNumber: record.rowNumber ?? 0, columns: payload.columns });
+      case RATINGS_EPISODE_FILE_NAME:
+        return parseEpisodeRatingRow({ rowNumber: record.rowNumber ?? 0, columns: payload.columns });
       case FOLLOWED_TV_SHOW_FILE_NAME:
       case SHOW_SEEN_EPISODE_LATEST_FILE_NAME:
       case FOLLOWED_TV_SHOW_SOURCE_FILE_NAME:
@@ -188,9 +202,37 @@ export class ProcessImportJobUseCase {
       case 'favorited-series':
         await this.processFavoritedSeries(item, record, userId, seriesResolver, state);
         return;
+      case 'rated-movie':
+        await this.processRatedMovie(item, record, movieResolver, userId, state);
+        return;
+      case 'rated-episode':
+        await this.markUnresolved(record.id, EPISODE_RATING_NOT_RESOLVABLE_REASON, state);
+        return;
       default:
         return assertNever(item);
     }
+  }
+
+  private async processRatedMovie(
+    item: RatedMovieItem,
+    record: ImportRecordRow,
+    movieResolver: MovieResolverPort,
+    userId: string,
+    state: PassState,
+  ): Promise<void> {
+    const resolution = await movieResolver.resolveByTitle(item.movieName, null);
+    if (resolution.outcome === 'transient') {
+      state.pendingRemaining += 1;
+      return;
+    }
+    if (resolution.outcome === 'unresolved') {
+      await this.markUnresolved(record.id, resolution.reason, state);
+      return;
+    }
+
+    await this.deps.ratingWriter.upsertMovieRating(userId, resolution.movieId, item.score);
+    await this.deps.recordRepository.updateStatus(record.id, 'RESOLVED', null);
+    state.processedRecords += 1;
   }
 
   private async processWatchedMovie(
