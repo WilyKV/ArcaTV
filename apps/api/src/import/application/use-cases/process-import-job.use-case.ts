@@ -61,8 +61,15 @@ const EPISODE_RATING_NOT_RESOLVABLE_REASON =
  */
 const RUNNABLE_JOB_STATUSES: ReadonlySet<ImportJobRecord['status']> = new Set(['PENDING', 'PROCESSING']);
 
+/**
+ * T-f4: bounded page size for the keyset-paginated resolution loop —
+ * `execute()` never loads more than this many `PENDING` records into memory
+ * at once, regardless of how large the import is.
+ */
+export const RESOLUTION_CHUNK_SIZE = 1000;
+
 export interface ProcessImportJobDeps {
-  jobRepository: Pick<ImportJobRepositoryPort, 'findById' | 'markProcessing' | 'finalize'>;
+  jobRepository: Pick<ImportJobRepositoryPort, 'findById' | 'markProcessing' | 'finalize' | 'refreshCounters'>;
   recordRepository: Pick<ImportRecordRepositoryPort, 'findByJobAndStatus' | 'updateStatus'>;
   seriesResolverFactory: () => SeriesResolverPort;
   movieResolverFactory: () => MovieResolverPort;
@@ -126,7 +133,6 @@ export class ProcessImportJobUseCase {
     const seriesResolver = this.deps.seriesResolverFactory();
     const movieResolver = this.deps.movieResolverFactory();
     const listItemResolver = this.deps.listItemResolverFactory();
-    const records = await this.deps.recordRepository.findByJobAndStatus(jobId, 'PENDING');
     const state: PassState = {
       processedRecords: 0,
       unresolvedRecords: 0,
@@ -134,12 +140,59 @@ export class ProcessImportJobUseCase {
       watchBuckets: new Map(),
     };
 
-    for (const record of records) {
-      await this.processRecord(record, userId, seriesResolver, movieResolver, listItemResolver, state);
+    let cursor: string | undefined;
+    for (;;) {
+      const options =
+        cursor === undefined ? { take: RESOLUTION_CHUNK_SIZE } : { afterId: cursor, take: RESOLUTION_CHUNK_SIZE };
+      const chunk = await this.deps.recordRepository.findByJobAndStatus(jobId, 'PENDING', options);
+      for (const record of chunk) {
+        await this.processRecordSafely(record, userId, seriesResolver, movieResolver, listItemResolver, state);
+      }
+      await this.flushWatches(userId, state);
+      await this.deps.jobRepository.refreshCounters(jobId);
+
+      if (chunk.length === 0 || chunk.length < RESOLUTION_CHUNK_SIZE) {
+        break;
+      }
+      cursor = chunk[chunk.length - 1]!.id;
     }
 
-    await this.flushWatches(userId, state);
     await this.finalizeIfComplete(jobId, state);
+  }
+
+  /**
+   * T-f4: per-record error isolation. Wraps `processRecord` so a genuinely
+   * unexpected exception (bug in a resolver/writer, malformed payload, a
+   * synchronously-throwing client) marks ONLY the offending record
+   * UNRESOLVED and lets the chunk/pass continue, instead of aborting the
+   * entire `execute()` call. Modeled outcomes (`'transient'`/`'unresolved'`)
+   * are ordinary return values from `processRecord`'s collaborators, never
+   * exceptions, so they never reach this `catch`.
+   */
+  private async processRecordSafely(
+    record: ImportRecordRow,
+    userId: string,
+    seriesResolver: SeriesResolverPort,
+    movieResolver: MovieResolverPort,
+    listItemResolver: ListItemResolverPort,
+    state: PassState,
+  ): Promise<void> {
+    try {
+      await this.processRecord(record, userId, seriesResolver, movieResolver, listItemResolver, state);
+    } catch (err) {
+      await this.markUnresolvedUnexpected(record.id, err, state);
+    }
+  }
+
+  /**
+   * PII-safe: persists only the error's CLASS NAME, never `err.message` or
+   * `err.stack` — a raw exception message from a third-party client could
+   * echo request payload fragments or internals into a field the importing
+   * user can read via the per-record import report.
+   */
+  private async markUnresolvedUnexpected(recordId: string, err: unknown, state: PassState): Promise<void> {
+    const errorClassName = err instanceof Error ? err.constructor.name : 'UnknownError';
+    await this.markUnresolved(recordId, `Unexpected error during processing: ${errorClassName}`, state);
   }
 
   private async processRecord(
@@ -468,16 +521,26 @@ export class ProcessImportJobUseCase {
         await this.markResolved(recordId, state);
       }
     }
+    state.watchBuckets.clear();
   }
 
+  /**
+   * T-f4: counters are sourced from `refreshCounters` (authoritative,
+   * DB-computed across every pass), not from the local `state` tally —
+   * closes the cross-pass accumulation gap flagged in FIX 3. The
+   * `pendingRemaining` gate stays local/per-pass (R5): it is the only signal
+   * that distinguishes "this pass finished everything it could" from "this
+   * pass left something behind" (transient outcomes, out-of-scope fileTags).
+   */
   private async finalizeIfComplete(jobId: string, state: PassState): Promise<void> {
     if (state.pendingRemaining > 0) {
       return;
     }
+    const { processedRecords, unresolvedRecords } = await this.deps.jobRepository.refreshCounters(jobId);
     await this.deps.jobRepository.finalize(jobId, {
-      status: state.unresolvedRecords > 0 ? 'COMPLETED_WITH_ERRORS' : 'COMPLETED',
-      processedRecords: state.processedRecords,
-      unresolvedRecords: state.unresolvedRecords,
+      status: unresolvedRecords > 0 ? 'COMPLETED_WITH_ERRORS' : 'COMPLETED',
+      processedRecords,
+      unresolvedRecords,
       completedAt: this.deps.clock.now().toISOString(),
     });
   }

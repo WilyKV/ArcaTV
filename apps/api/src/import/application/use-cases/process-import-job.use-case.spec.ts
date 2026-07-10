@@ -25,6 +25,7 @@ import {
   IMPORT_RECORD_REPOSITORY,
   type ImportRecordRepositoryPort,
   type ImportRecordRow,
+  type ImportRecordStatus,
 } from '../ports/import-record-repository.port.js';
 import { IMPORT_WATCH_WRITER, type ImportWatchWriterPort } from '../ports/import-watch-writer.port.js';
 // T-e3 (RED): `../ports/list-item-resolver.port.ts` does not exist yet —
@@ -32,7 +33,7 @@ import { IMPORT_WATCH_WRITER, type ImportWatchWriterPort } from '../ports/import
 import type { ListItemResolution, ListItemResolverPort } from '../ports/list-item-resolver.port.js';
 import { MOVIE_RESOLVER, type MovieResolution, type MovieResolverPort } from '../ports/movie-resolver.port.js';
 import { SERIES_RESOLVER, type SeriesResolution, type SeriesResolverPort } from '../ports/series-resolver.port.js';
-import { ProcessImportJobUseCase } from './process-import-job.use-case.js';
+import { ProcessImportJobUseCase, RESOLUTION_CHUNK_SIZE } from './process-import-job.use-case.js';
 
 /**
  * ============================================================================
@@ -910,7 +911,71 @@ function buildJobRecord(overrides: Partial<ImportJobRecord> = {}): ImportJobReco
   };
 }
 
+/**
+ * T-f4 — builds `count` distinct followed-series `ImportRecordRow`s, ids
+ * `${idPrefix}-${startIndex}` .. `${idPrefix}-${startIndex + count - 1}`.
+ * followed-series is the cheapest resolvable dispatch kind in this file (one
+ * resolver call + one unbatched upsert, no per-item buffering) — ideal filler
+ * for chunk-boundary tests that need `RESOLUTION_CHUNK_SIZE`-sized pages
+ * without dragging in batching/dedup concerns that belong to
+ * `buildWatchedEpisodeRows` below instead.
+ */
+function buildFollowedSeriesRows(count: number, startIndex: number, idPrefix: string): ImportRecordRow[] {
+  return Array.from({ length: count }, (_, offset) => {
+    const index = startIndex + offset;
+    return buildRecordRow({
+      id: `${idPrefix}-${index}`,
+      rowNumber: index,
+      rawPayload: { fileTag: TRACKING_V2_TAG, columns: followedSeriesColumns() },
+    });
+  });
+}
+
+/**
+ * T-f4 — builds `count` distinct watched-episode `ImportRecordRow`s, all for
+ * `DEFAULT_SHOW_TVDB_ID`/season 1, with a distinct `episode_number` per row
+ * (`startIndex` .. `startIndex + count - 1`) so they do NOT dedup into a
+ * single watch bucket (`bufferWatch`'s key is `showTvdbId:season:episode`).
+ * Relies on `createDeps()`'s `episodeLocator` mock default fallback
+ * (`DEFAULT_EPISODE_ID` for any (showTmdbId, season, episode) combo not
+ * explicitly seeded into `episodeIds`) — every row here resolves without any
+ * per-test `deps.episodeIds.set(...)` bookkeeping. Used by the T-f4
+ * flush-per-chunk tests, which need `RESOLUTION_CHUNK_SIZE`-sized batches of
+ * genuinely-batchable (markManyWatched) records.
+ */
+function buildWatchedEpisodeRows(count: number, startIndex: number, idPrefix: string): ImportRecordRow[] {
+  return Array.from({ length: count }, (_, offset) => {
+    const index = startIndex + offset;
+    return buildRecordRow({
+      id: `${idPrefix}-${index}`,
+      rowNumber: index,
+      rawPayload: {
+        fileTag: TRACKING_V2_TAG,
+        columns: watchEpisodeColumns({ season_number: '1', episode_number: String(index) }),
+      },
+    });
+  });
+}
+
 function createDeps() {
+  // T-f4: tracks the LATEST status written for each recordId via
+  // recordRepository.updateStatus below, so jobRepository.refreshCounters can
+  // compute {processedRecords, unresolvedRecords} the same way the REAL
+  // Prisma-backed `refreshCounters` does (COUNT of RESOLVED / UNRESOLVED rows
+  // for the job — PENDING and IGNORED excluded from both counts, matching
+  // import-job-repository.port.ts's own doc comment on `refreshCounters`).
+  // This dynamic computation — not a static `{processedRecords:0,
+  // unresolvedRecords:0}` default — is what keeps EVERY PRE-EXISTING
+  // `finalize` assertion in this file passing unmodified even though
+  // `finalizeIfComplete` now sources its counters from `refreshCounters`
+  // instead of from `PassState` (see the T-f4 NOTE block near the end of
+  // this file, §6, for the full rationale). Individual T-f4 tests override
+  // `jobRepository.refreshCounters`'s return value directly (via
+  // `mockResolvedValueOnce`/`mockResolvedValue`) whenever they need to prove
+  // `finalizeIfComplete` actually uses THIS call's result rather than
+  // recomputing something itself.
+  const recordStatuses = new Map<string, ImportRecordStatus>();
+
   const seriesResolutions = new Map<number, SeriesResolution>();
   seriesResolutions.set(DEFAULT_SHOW_TVDB_ID, {
     outcome: 'resolved',
@@ -941,15 +1006,40 @@ function createDeps() {
       Promise.resolve(true),
     ),
     finalize: jest.fn<ImportJobRepositoryPort['finalize']>((_jobId, _input) => Promise.resolve()),
+    // T-f4 (RED): new member of `ImportJobRepositoryPort` this use-case now
+    // depends on (see `ProcessImportJobDeps['jobRepository']`'s `Pick` in the
+    // T-f4 NOTE block below — it widens to include `'refreshCounters'`).
+    // Dynamic default: recomputes from `recordStatuses` above on every call,
+    // so it always reflects exactly what `recordRepository.updateStatus` has
+    // recorded so far in THIS test — see the comment on `recordStatuses`
+    // above for why.
+    refreshCounters: jest.fn<ImportJobRepositoryPort['refreshCounters']>((_jobId: string) => {
+      let processedRecords = 0;
+      let unresolvedRecords = 0;
+      for (const status of recordStatuses.values()) {
+        if (status === 'RESOLVED') {
+          processedRecords += 1;
+        } else if (status === 'UNRESOLVED') {
+          unresolvedRecords += 1;
+        }
+      }
+      return Promise.resolve({ processedRecords, unresolvedRecords });
+    }),
   };
 
   const recordRepository = {
-    findByJobAndStatus: jest.fn<ImportRecordRepositoryPort['findByJobAndStatus']>((_jobId, _status) =>
+    // T-f4 (RED): third `options` parameter (`{ afterId?, take }`) is new —
+    // the default here still resolves `[]` regardless of `options`, matching
+    // every pre-T-f4 test's expectation of an empty PENDING batch by default.
+    findByJobAndStatus: jest.fn<ImportRecordRepositoryPort['findByJobAndStatus']>((_jobId, _status, _options) =>
       Promise.resolve([]),
     ),
-    updateStatus: jest.fn<ImportRecordRepositoryPort['updateStatus']>((_recordId, _status, _note) =>
-      Promise.resolve(),
-    ),
+    updateStatus: jest.fn<ImportRecordRepositoryPort['updateStatus']>((recordId, status, _note) => {
+      // T-f4: side effect feeds `recordStatuses` (see above), which
+      // `jobRepository.refreshCounters`'s dynamic default reads from.
+      recordStatuses.set(recordId, status);
+      return Promise.resolve();
+    }),
   };
 
   const seriesResolver = {
@@ -1117,6 +1207,10 @@ function createDeps() {
     episodeIds,
     movieResolutions,
     listItemResolutions,
+    // T-f4: exposed so a test can directly inspect what refreshCounters'
+    // dynamic default would compute, without re-deriving it from
+    // updateStatus.mock.calls by hand.
+    recordStatuses,
   };
 }
 
@@ -1158,7 +1252,18 @@ describe('ProcessImportJobUseCase', () => {
 
       await useCase.execute(JOB_ID, USER_ID);
 
-      expect(deps.recordRepository.findByJobAndStatus).toHaveBeenCalledWith(JOB_ID, 'PENDING');
+      // T-f4 (RED, adapted): `findByJobAndStatus` is now called with a third
+      // keyset-pagination `options` argument — `afterId: undefined` on the
+      // very first page, `take: RESOLUTION_CHUNK_SIZE`. A single short page
+      // (below `RESOLUTION_CHUNK_SIZE`) still ends the pass after exactly one
+      // call — see the dedicated "T-f4 — keyset chunk pagination" describe
+      // block below for the multi-chunk cases this file's OLD two-argument
+      // assertion (`toHaveBeenCalledWith(JOB_ID, 'PENDING')`) could not
+      // express at all.
+      expect(deps.recordRepository.findByJobAndStatus).toHaveBeenCalledWith(JOB_ID, 'PENDING', {
+        afterId: undefined,
+        take: RESOLUTION_CHUNK_SIZE,
+      });
       expect(deps.recordRepository.findByJobAndStatus).toHaveBeenCalledTimes(1);
       expect(deps.recordRepository.updateStatus).toHaveBeenCalledTimes(1);
       expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-pending-only', 'RESOLVED', null);
@@ -3606,6 +3711,567 @@ describe('ProcessImportJobUseCase', () => {
       );
       expect(deps.listWriter.findOrCreateListByName).not.toHaveBeenCalled();
       expect(deps.listItemResolver.resolveByTvdbId).not.toHaveBeenCalled();
+    });
+  });
+
+  /**
+   * ============================================================================
+   * NOTE FOR THE GREEN-PHASE DEVELOPER — T-f4 "Refonte de la boucle : passage
+   * à l'échelle + progression + robustesse" (large-scale processing loop
+   * rewrite — preconditions T-f1/T-f2/T-f3 already GREEN and in production:
+   * `ImportJobRepositoryPort.markProcessing` returns `Promise<boolean>`,
+   * `ImportJobRepositoryPort.refreshCounters(jobId)` exists, and
+   * `ImportRecordRepositoryPort.findByJobAndStatus` accepts an optional
+   * third `{ afterId?, take }` keyset-pagination argument.)
+   * ============================================================================
+   * Everything above this block is the ALREADY-GREEN T-c4/T-d4/T-e0/T-e2/T-e3
+   * contract. This block documents ONLY the delta this tranche adds. Every
+   * test in the six describe blocks below is RED right now: this file will
+   * not even type-check until `RESOLUTION_CHUNK_SIZE` is exported from
+   * `process-import-job.use-case.ts` and `ProcessImportJobDeps['jobRepository']`
+   * widens its `Pick` to include `'refreshCounters'` (see §1/§2). No
+   * migration is needed — every repository method this tranche depends on
+   * already exists (T-f1/T-f2/T-f3).
+   *
+   * ----------------------------------------------------------------------------
+   * 1. NEW EXPORTED CONSTANT
+   * ----------------------------------------------------------------------------
+   *   export const RESOLUTION_CHUNK_SIZE = 1000;
+   * A module-level constant (not part of `ProcessImportJobDeps` — this is a
+   * batching/tuning knob, not a collaborator to swap in tests; every test
+   * below imports it directly from `process-import-job.use-case.js` instead
+   * of hardcoding the literal `1000` a second time, so the tests stay correct
+   * if this value is ever retuned).
+   *
+   * ----------------------------------------------------------------------------
+   * 2. `ProcessImportJobDeps['jobRepository']` WIDENS
+   * ----------------------------------------------------------------------------
+   *   jobRepository: Pick<ImportJobRepositoryPort, 'findById' | 'markProcessing' | 'finalize' | 'refreshCounters'>;
+   * (everything else in `ProcessImportJobDeps` is UNCHANGED from T-e3).
+   *
+   * ----------------------------------------------------------------------------
+   * 3. `execute()` REWRITE — keyset-paginated chunk loop (pseudo-code)
+   * ----------------------------------------------------------------------------
+   *   async execute(jobId, userId): Promise<void> {
+   *     const job = await jobRepository.findById(jobId, userId);          // UNCHANGED (FIX 2)
+   *     if (job === null) throw new ImportJobNotFoundError();             // UNCHANGED (FIX 2)
+   *     if (!RUNNABLE_JOB_STATUSES.has(job.status)) return;               // UNCHANGED (FIX 3)
+   *
+   *     const startedAt = clock.now();
+   *     await jobRepository.markProcessing(jobId, startedAt.toISOString()); // return value STILL ignored (FIX 3 resume, §7 below)
+   *
+   *     const seriesResolver = seriesResolverFactory();                  // UNCHANGED (FIX 4) — ONCE for the whole execute() call, reused across every chunk.
+   *     const movieResolver = movieResolverFactory();                    // UNCHANGED (T-d4)  — same.
+   *     const listItemResolver = listItemResolverFactory();              // UNCHANGED (T-e3)  — same.
+   *
+   *     const state: PassState = { processedRecords: 0, unresolvedRecords: 0, pendingRemaining: 0, watchBuckets: new Map() };
+   *     let cursor: string | undefined = undefined;
+   *
+   *     for (;;) {
+   *       const chunk = await recordRepository.findByJobAndStatus(jobId, 'PENDING', { afterId: cursor, take: RESOLUTION_CHUNK_SIZE });
+   *       for (const record of chunk) {
+   *         await this.processRecordSafely(record, userId, seriesResolver, movieResolver, listItemResolver, state); // §5 — NEW wrapper, see below
+   *       }
+   *       await this.flushWatches(userId, state);                        // NOW called once PER CHUNK (was: once for the whole pass) — §4
+   *       await jobRepository.refreshCounters(jobId);                    // NEW — live progression, §3b below. Return value not otherwise used here.
+   *
+   *       if (chunk.length === 0 || chunk.length < RESOLUTION_CHUNK_SIZE) break; // §3a — stop condition
+   *       cursor = chunk[chunk.length - 1]!.id;                          // §3a — advance the keyset cursor to the LAST id of this chunk
+   *     }
+   *
+   *     await this.finalizeIfComplete(jobId, state);                     // REWRITTEN — §6
+   *   }
+   *
+   * 3a. STOP CONDITION: `chunk.length === 0 || chunk.length < RESOLUTION_CHUNK_SIZE`.
+   *     Note `chunk.length === 0` is strictly subsumed by `chunk.length <
+   *     RESOLUTION_CHUNK_SIZE` for any positive `RESOLUTION_CHUNK_SIZE` — it
+   *     is written out separately here only for readability/defensiveness
+   *     (a future `RESOLUTION_CHUNK_SIZE` retuned to `0` would be a bug
+   *     elsewhere, not something this loop should hang on). `cursor` starts
+   *     `undefined` (first page, `afterId: undefined` — see the "keyset chunk
+   *     pagination" tests below) and is advanced to the LAST record's `id`
+   *     of a chunk that was NOT the terminal one.
+   * 3b. LIVE PROGRESSION: `refreshCounters(jobId)` is called after EVERY
+   *     chunk's `flushWatches` — including the LAST chunk, right before the
+   *     loop's stop check. This means `finalizeIfComplete` (§6) can safely
+   *     make its OWN `refreshCounters` call (or, at the green-phase
+   *     developer's discretion, reuse the value from this last per-chunk
+   *     call instead of re-fetching — both are valid, see §6's note on this;
+   *     no test below distinguishes between the two strategies, both are
+   *     observably identical since `refreshCounters` is idempotent/pure-read
+   *     from the caller's perspective).
+   *
+   * ----------------------------------------------------------------------------
+   * 4. `flushWatches` — now called ONCE PER CHUNK, buffer cleared after
+   * ----------------------------------------------------------------------------
+   * TODAY'S SHAPE (T-c4/FIX 1): `flushWatches` is called ONCE, after the
+   * whole `for (const record of records)` loop, for the ENTIRE pass. Under
+   * T-f4's chunked loop, keeping that single-call-at-the-very-end shape would
+   * mean `state.watchBuckets` grows UNBOUNDED across every chunk of a
+   * multi-million-row import — defeating the whole point of chunking
+   * (bounded memory). REQUIRED CHANGE: `flushWatches` is called at the end of
+   * EVERY chunk iteration (see the pseudo-code above), and — this is the
+   * important part beyond just "call it more often" — it must CLEAR the
+   * buffer it just flushed:
+   *   private async flushWatches(userId: string, state: PassState): Promise<void> {
+   *     if (state.watchBuckets.size === 0) return;
+   *     const buckets = Array.from(state.watchBuckets.values());
+   *     const watches = buckets.map(({ episodeId, watchedAt }) => ({ episodeId, watchedAt }));
+   *     await this.deps.watchWriter.markManyWatched(userId, watches);
+   *     for (const bucket of buckets) {
+   *       for (const recordId of bucket.recordIds) {
+   *         await this.markResolved(recordId, state);
+   *       }
+   *     }
+   *     state.watchBuckets.clear();   // NEW — bounds memory, and ensures chunk N+1's flush only ever contains chunk N+1's own watches.
+   *   }
+   * The FIX 1 invariant (flush-before-mark: `markManyWatched` awaited BEFORE
+   * any contributing record's `updateStatus('RESOLVED', ...)`, and if it
+   * rejects NO contributing record from that chunk is marked RESOLVED) is
+   * UNCHANGED — it now simply applies PER CHUNK instead of per whole pass.
+   * If a chunk's `markManyWatched` rejects, the error propagates out of
+   * `execute()` exactly as before (uncaught — this is a batched-write
+   * failure, not a per-record concern, so it deliberately does NOT go through
+   * §5's per-record `try`/`catch`), leaving that chunk's contributing records
+   * `PENDING` for a safe retry and any ALREADY-flushed EARLIER chunk's writes
+   * intact (they already committed).
+   *
+   * ----------------------------------------------------------------------------
+   * 5. PER-RECORD ERROR ISOLATION — `processRecordSafely` (NEW wrapper) +
+   *    `markUnresolvedUnexpected` (NEW method)
+   * ----------------------------------------------------------------------------
+   * TODAY'S BUG: `processRecord` (called directly, unwrapped, inside the
+   * per-record loop) has no `try`/`catch` of its own. Any genuinely
+   * unexpected exception — a bug in a resolver adapter, a malformed payload
+   * that slips past `isTrackingV2Payload`'s structural check, a network
+   * client throwing synchronously instead of rejecting — propagates straight
+   * out of `execute()`, aborting the ENTIRE pass (including every record
+   * after the failing one, in this chunk AND every later chunk) and leaving
+   * the job stuck `PROCESSING` (no `finalize` ever runs) until a human
+   * intervenes. One bad row can freeze an entire large-scale import.
+   *
+   * REQUIRED FIX — wrap EACH record's processing in its own `try`/`catch`:
+   *   private async processRecordSafely(record, userId, seriesResolver, movieResolver, listItemResolver, state): Promise<void> {
+   *     try {
+   *       await this.processRecord(record, userId, seriesResolver, movieResolver, listItemResolver, state);
+   *     } catch (err) {
+   *       await this.markUnresolvedUnexpected(record.id, err, state);
+   *     }
+   *   }
+   *
+   *   private async markUnresolvedUnexpected(recordId: string, err: unknown, state: PassState): Promise<void> {
+   *     const errorClassName = err instanceof Error ? err.constructor.name : 'UnknownError';
+   *     await this.markUnresolved(recordId, `Unexpected error during processing: ${errorClassName}`, state);
+   *   }
+   *
+   * CRITICAL — PII-SAFE, NO RAW MESSAGE/STACK: the persisted
+   * `resolutionNote` MUST contain ONLY the error's CLASS NAME (e.g.
+   * `TypeError`, `RangeError`), NEVER `err.message` or `err.stack` — a raw
+   * exception message from a third-party client (TMDB, a DB driver) could
+   * echo back request payload fragments, connection strings, or other
+   * operator-only internals into a field the IMPORTING USER can read via
+   * `GetImportJobUseCase`'s per-record report (T-g). This mirrors the same
+   * "never leak internals to the user" discipline already implicit in every
+   * OTHER `markUnresolved` reason in this file (all of them are
+   * domain-crafted strings, never raw driver errors). Full `err` (message +
+   * stack) SHOULD still reach structured logs (pino) for operator
+   * debugging — that is a LOGGING concern, orthogonal to this use-case's pure
+   * unit tests, and is NOT asserted here (no logger port exists in
+   * `ProcessImportJobDeps` — out of this tranche's scope, flagged for a
+   * later observability tranche if not already covered elsewhere).
+   *
+   * SCOPE — genuinely UNEXPECTED exceptions only, NOT modeled outcomes: this
+   * `try`/`catch` must NOT change behavior for the existing, already-modeled
+   * `'transient'` resolver outcome (`state.pendingRemaining += 1`, record
+   * stays `PENDING`, no exception involved at all — resolvers report
+   * `transient` as a normal RETURN VALUE, `{ outcome: 'transient', reason }`,
+   * never by throwing). Only a resolver/writer that THROWS (or returns a
+   * rejected Promise) synchronously-unexpectedly is caught here. See the
+   * dedicated non-regression test below proving a `'transient'` outcome is
+   * NOT routed through this new path.
+   *
+   * WHERE THIS SITS RELATIVE TO FIX 1's BATCHED FLUSH: `processRecordSafely`
+   * wraps `processRecord` ONLY — a `watched-episode` item that resolves
+   * successfully still just BUFFERS its watch (no exception, no early
+   * markResolved); it is `flushWatches`' OWN `markManyWatched` call (§4
+   * above) that is deliberately left OUTSIDE any per-record `try`/`catch`
+   * (a batched-write failure is not a "this one record is broken" situation,
+   * it legitimately means retry the whole chunk).
+   *
+   * ----------------------------------------------------------------------------
+   * 6. `finalizeIfComplete` REWRITE — authoritative counters from `refreshCounters`
+   * ----------------------------------------------------------------------------
+   * TODAY'S SHAPE: `finalizeIfComplete` gates on `state.pendingRemaining ===
+   * 0` and, when finalizing, sources BOTH `processedRecords` and
+   * `unresolvedRecords` from `state` — counters LOCAL to this one `execute()`
+   * call. This is already flagged as a known gap in the FIX 3 addendum above
+   * ("cross-pass accumulation gap") for a job resumed across two separate
+   * non-empty passes. T-f4 closes that gap now that `refreshCounters` exists:
+   *
+   *   private async finalizeIfComplete(jobId: string, state: PassState): Promise<void> {
+   *     if (state.pendingRemaining > 0) return;                          // UNCHANGED gate — still computed locally, per this pass (R5).
+   *     const counters = await this.deps.jobRepository.refreshCounters(jobId); // NEW — authoritative, DB-computed, works across multiple passes.
+   *     await this.deps.jobRepository.finalize(jobId, {
+   *       status: counters.unresolvedRecords > 0 ? 'COMPLETED_WITH_ERRORS' : 'COMPLETED',
+   *       processedRecords: counters.processedRecords,                   // SOURCED FROM refreshCounters, not state.processedRecords.
+   *       unresolvedRecords: counters.unresolvedRecords,                 // SOURCED FROM refreshCounters, not state.unresolvedRecords.
+   *       completedAt: this.deps.clock.now().toISOString(),
+   *     });
+   *   }
+   *
+   * DECISION (validated, documented here per the task's request — "tranche
+   * et documente"): use `refreshCounters`'s values for BOTH counters, not a
+   * mix of `state` and `refreshCounters`. Rationale: `state` only ever
+   * reflects what THIS `execute()` call itself touched; a job resumed across
+   * N passes (some records transient in pass 1, resolved in pass 2) would
+   * have pass 2's `state.processedRecords` under-report the job's TRUE
+   * total — exactly the gap flagged in the FIX 3 addendum. `refreshCounters`
+   * recomputes from the `ImportRecord` table itself (COUNT of RESOLVED /
+   * UNRESOLVED rows for the job), so it is correct regardless of how many
+   * prior passes contributed. `state.pendingRemaining` is NOT replaced by
+   * anything from `refreshCounters` — it remains the local, per-pass "did
+   * this pass leave anything genuinely unfinished" gate (R5), since
+   * `refreshCounters` has no notion of "still PENDING because of a transient
+   * error this pass" versus "still PENDING because a later tranche's fileTag
+   * hasn't landed yet" — both are just absent from its COUNT, and `state`
+   * is what already correctly distinguishes "this pass is done" from "this
+   * pass left something behind" (untouched from FIX 3/R5).
+   * Practical consequence for THIS FILE's existing tests: because every
+   * EXISTING single-`execute()`-call test's `recordRepository.updateStatus`
+   * calls are the ONLY source of truth `refreshCounters`'s test-double
+   * default reads from (see `createDeps()`'s `recordStatuses` map above),
+   * and that default recomputes the exact same tallies `state` would have
+   * held for a single, non-resumed pass, EVERY pre-existing `finalize`
+   * assertion in this file continues to pass completely unmodified — only
+   * the T-f4 tests below that explicitly override
+   * `deps.jobRepository.refreshCounters`'s return value exercise the
+   * "authoritative, possibly different from this pass alone" behavior this
+   * rewrite actually adds.
+   *
+   * ----------------------------------------------------------------------------
+   * 7. RESUME — `markProcessing`'s boolean return stays ignored (unchanged from T-f1)
+   * ----------------------------------------------------------------------------
+   * T-f1 already widened `markProcessing` to `Promise<boolean>` (`true` only
+   * when THIS call won the PENDING -> PROCESSING transition). T-f4 does NOT
+   * change how `execute()` uses it: the return value is still discarded
+   * (`await this.deps.jobRepository.markProcessing(...)`, no `if`). A job
+   * already `PROCESSING` (picked up again by a retry/resume trigger, or by
+   * the boot-time `findAllRunnable` sweep documented on
+   * `ImportJobRepositoryPort`) still runs the FULL normal flow — chunked
+   * loop, per-chunk flush/refreshCounters, final `finalizeIfComplete` — no
+   * special-casing, no double-finalize risk (finalize is still gated purely
+   * on `pendingRemaining === 0` for THIS pass, same as always). See the
+   * dedicated "resume" test below.
+   * ============================================================================
+   */
+
+  describe('T-f4 — keyset chunk pagination (RESOLUTION_CHUNK_SIZE)', () => {
+    it('keyset-paginates across chunks with an ascending afterId cursor set to the previous chunk\'s LAST record id, and processes every record from every chunk', async () => {
+      const deps = createDeps();
+      const firstChunk = buildFollowedSeriesRows(RESOLUTION_CHUNK_SIZE, 1, 'record-page1');
+      const secondChunk = buildFollowedSeriesRows(5, RESOLUTION_CHUNK_SIZE + 1, 'record-page2');
+      deps.recordRepository.findByJobAndStatus.mockResolvedValueOnce(firstChunk).mockResolvedValueOnce(secondChunk);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.findByJobAndStatus).toHaveBeenCalledTimes(2);
+      expect(deps.recordRepository.findByJobAndStatus).toHaveBeenNthCalledWith(1, JOB_ID, 'PENDING', {
+        afterId: undefined,
+        take: RESOLUTION_CHUNK_SIZE,
+      });
+      expect(deps.recordRepository.findByJobAndStatus).toHaveBeenNthCalledWith(2, JOB_ID, 'PENDING', {
+        afterId: firstChunk[firstChunk.length - 1]!.id,
+        take: RESOLUTION_CHUNK_SIZE,
+      });
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledTimes(RESOLUTION_CHUNK_SIZE + 5);
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(firstChunk[0]!.id, 'RESOLVED', null);
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        secondChunk[secondChunk.length - 1]!.id,
+        'RESOLVED',
+        null,
+      );
+      expect(deps.jobRepository.finalize).toHaveBeenCalledWith(JOB_ID, {
+        status: 'COMPLETED',
+        processedRecords: RESOLUTION_CHUNK_SIZE + 5,
+        unresolvedRecords: 0,
+        completedAt: NOW_ISO,
+      });
+    });
+
+    it('does not issue a second findByJobAndStatus call when the first page is already shorter than RESOLUTION_CHUNK_SIZE', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({ id: 'record-single-chunk' });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValueOnce([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.findByJobAndStatus).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops the pass as soon as a page comes back empty, even right after a full-size preceding chunk', async () => {
+      const deps = createDeps();
+      const firstChunk = buildFollowedSeriesRows(RESOLUTION_CHUNK_SIZE, 1, 'record-full');
+      deps.recordRepository.findByJobAndStatus.mockResolvedValueOnce(firstChunk).mockResolvedValueOnce([]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.findByJobAndStatus).toHaveBeenCalledTimes(2);
+      expect(deps.recordRepository.findByJobAndStatus).toHaveBeenNthCalledWith(2, JOB_ID, 'PENDING', {
+        afterId: firstChunk[firstChunk.length - 1]!.id,
+        take: RESOLUTION_CHUNK_SIZE,
+      });
+      expect(deps.jobRepository.finalize).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('T-f4 — live progression: refreshCounters called after each chunk', () => {
+    it('calls jobRepository.refreshCounters(jobId) after each chunk is processed and flushed, BEFORE the next page is even fetched — progress is visible mid-pass, not only at the very end', async () => {
+      const deps = createDeps();
+      const firstChunk = buildFollowedSeriesRows(RESOLUTION_CHUNK_SIZE, 1, 'record-progress1');
+      const secondChunk = buildFollowedSeriesRows(3, RESOLUTION_CHUNK_SIZE + 1, 'record-progress2');
+      deps.recordRepository.findByJobAndStatus.mockResolvedValueOnce(firstChunk).mockResolvedValueOnce(secondChunk);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      // At least once per chunk (2 chunks here); whether finalizeIfComplete
+      // ALSO makes its own extra call at the end (§6 of the NOTE above
+      // deliberately leaves this an implementation detail) is not asserted —
+      // only the lower bound and the mid-pass ordering are.
+      expect(deps.jobRepository.refreshCounters).toHaveBeenCalledWith(JOB_ID);
+      expect(deps.jobRepository.refreshCounters.mock.calls.length).toBeGreaterThanOrEqual(2);
+      const firstRefreshOrder = deps.jobRepository.refreshCounters.mock.invocationCallOrder[0]!;
+      const secondPageFetchOrder = deps.recordRepository.findByJobAndStatus.mock.invocationCallOrder[1]!;
+      expect(firstRefreshOrder).toBeLessThan(secondPageFetchOrder);
+    });
+  });
+
+  describe('T-f4 — flush per chunk (bounded memory) with FIX 1 ordering preserved', () => {
+    it('flushes markManyWatched once PER chunk — the watch buffer does not accumulate across chunk boundaries, and each chunk\'s flush is fetched/awaited BEFORE the next page is requested', async () => {
+      const deps = createDeps();
+      const firstChunk = buildWatchedEpisodeRows(RESOLUTION_CHUNK_SIZE, 1, 'record-watch-chunk1');
+      const secondChunk = buildWatchedEpisodeRows(3, RESOLUTION_CHUNK_SIZE + 1, 'record-watch-chunk2');
+      deps.recordRepository.findByJobAndStatus.mockResolvedValueOnce(firstChunk).mockResolvedValueOnce(secondChunk);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.watchWriter.markManyWatched).toHaveBeenCalledTimes(2);
+      const [, firstFlushedWatches] = deps.watchWriter.markManyWatched.mock.calls[0]!;
+      const [, secondFlushedWatches] = deps.watchWriter.markManyWatched.mock.calls[1]!;
+      expect(firstFlushedWatches).toHaveLength(RESOLUTION_CHUNK_SIZE);
+      expect(secondFlushedWatches).toHaveLength(3);
+
+      const firstFlushOrder = deps.watchWriter.markManyWatched.mock.invocationCallOrder[0]!;
+      const secondPageFetchOrder = deps.recordRepository.findByJobAndStatus.mock.invocationCallOrder[1]!;
+      expect(firstFlushOrder).toBeLessThan(secondPageFetchOrder);
+    });
+
+    it('still marks every contributing record RESOLVED only AFTER its own chunk\'s markManyWatched flush succeeds (FIX 1 invariant, now scoped per-chunk)', async () => {
+      const deps = createDeps();
+      const chunk = buildWatchedEpisodeRows(5, 1, 'record-watch-order');
+      deps.recordRepository.findByJobAndStatus.mockResolvedValueOnce(chunk);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      const flushOrder = deps.watchWriter.markManyWatched.mock.invocationCallOrder[0]!;
+      const updateStatusOrders = deps.recordRepository.updateStatus.mock.invocationCallOrder;
+      expect(updateStatusOrders.length).toBe(5);
+      expect(updateStatusOrders.every((order) => order > flushOrder)).toBe(true);
+    });
+  });
+
+  describe('T-f4 — per-record error isolation (unexpected exceptions vs modeled transient outcomes)', () => {
+    it('isolates a per-record unexpected exception: marks ONLY the failing record UNRESOLVED with a PII-safe reason naming the error CLASS (not its raw message), and still processes the other records in the same chunk', async () => {
+      const deps = createDeps();
+      const boomTitle = 'Boom Movie (throws)';
+      const rawMessage = 'Simulated unexpected TMDB client crash with a raw stack trace nobody outside ops should see';
+      deps.movieResolutions.set(movieResolutionKey('Movie A', DEFAULT_MOVIE_YEAR), {
+        outcome: 'resolved',
+        movieId: 'movie-a',
+        movieTmdbId: 1,
+      });
+      deps.movieResolutions.set(movieResolutionKey('Movie C', DEFAULT_MOVIE_YEAR), {
+        outcome: 'resolved',
+        movieId: 'movie-c',
+        movieTmdbId: 3,
+      });
+      const defaultResolveByTitle = deps.movieResolver.resolveByTitle.getMockImplementation()!;
+      deps.movieResolver.resolveByTitle.mockImplementation((title, year) => {
+        if (title === boomTitle) {
+          throw new TypeError(rawMessage);
+        }
+        return defaultResolveByTitle(title, year);
+      });
+
+      const rowA = buildRecordRow({
+        id: 'record-a',
+        rowNumber: 1,
+        rawPayload: { fileTag: MOVIE_TAG, columns: movieColumns({ movie_name: 'Movie A' }) },
+      });
+      const rowBoom = buildRecordRow({
+        id: 'record-boom',
+        rowNumber: 2,
+        rawPayload: { fileTag: MOVIE_TAG, columns: movieColumns({ movie_name: boomTitle }) },
+      });
+      const rowC = buildRecordRow({
+        id: 'record-c',
+        rowNumber: 3,
+        rawPayload: { fileTag: MOVIE_TAG, columns: movieColumns({ movie_name: 'Movie C' }) },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValueOnce([rowA, rowBoom, rowC]);
+      const useCase = createUseCase(deps);
+
+      await expect(useCase.execute(JOB_ID, USER_ID)).resolves.toBeUndefined();
+
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-a', 'RESOLVED', null);
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-c', 'RESOLVED', null);
+      const boomCall = deps.recordRepository.updateStatus.mock.calls.find((call) => call[0] === 'record-boom');
+      expect(boomCall).toBeDefined();
+      expect(boomCall![1]).toBe('UNRESOLVED');
+      expect(boomCall![2]).toContain('TypeError');
+      expect(boomCall![2]).not.toContain(rawMessage);
+      // The pass is not aborted: finalize still fires, and the failing
+      // record's UNRESOLVED status is reflected in the authoritative count.
+      expect(deps.jobRepository.finalize).toHaveBeenCalledWith(JOB_ID, {
+        status: 'COMPLETED_WITH_ERRORS',
+        processedRecords: 2,
+        unresolvedRecords: 1,
+        completedAt: NOW_ISO,
+      });
+    });
+
+    it('does NOT route a modeled transient resolver outcome through the unexpected-error path — a transient still leaves the record PENDING with no updateStatus call at all', async () => {
+      const deps = createDeps();
+      deps.seriesResolutions.set(DEFAULT_SHOW_TVDB_ID, {
+        outcome: 'transient',
+        reason: 'TMDB provider error during match.',
+      });
+      const row = buildRecordRow({
+        id: 'record-transient-not-exception',
+        rawPayload: { fileTag: TRACKING_V2_TAG, columns: followedSeriesColumns() },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValueOnce([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.updateStatus).not.toHaveBeenCalled();
+      expect(deps.jobRepository.finalize).not.toHaveBeenCalled();
+    });
+
+    it('continues to the NEXT chunk after an unexpected exception in the current chunk — the per-chunk pagination loop is not aborted', async () => {
+      const deps = createDeps();
+      const boomTitle = 'Boom Movie (throws, chunk boundary)';
+      const defaultResolveByTitle = deps.movieResolver.resolveByTitle.getMockImplementation()!;
+      deps.movieResolver.resolveByTitle.mockImplementation((title, year) => {
+        if (title === boomTitle) {
+          throw new TypeError('Simulated unexpected TMDB client crash');
+        }
+        return defaultResolveByTitle(title, year);
+      });
+
+      const restOfFirstChunk = buildFollowedSeriesRows(RESOLUTION_CHUNK_SIZE - 1, 1, 'record-chunk1-ok');
+      const boomRow = buildRecordRow({
+        id: 'record-boom-chunk1',
+        rowNumber: RESOLUTION_CHUNK_SIZE,
+        rawPayload: { fileTag: MOVIE_TAG, columns: movieColumns({ movie_name: boomTitle }) },
+      });
+      const secondChunk = [buildRecordRow({ id: 'record-ok-chunk2' })];
+      deps.recordRepository.findByJobAndStatus
+        .mockResolvedValueOnce([...restOfFirstChunk, boomRow])
+        .mockResolvedValueOnce(secondChunk);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.recordRepository.findByJobAndStatus).toHaveBeenCalledTimes(2);
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith(
+        'record-boom-chunk1',
+        'UNRESOLVED',
+        expect.stringContaining('TypeError'),
+      );
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-ok-chunk2', 'RESOLVED', null);
+    });
+  });
+
+  describe('T-f4 — finalize derives its authoritative counters from refreshCounters, not the local PassState tally', () => {
+    it('finalizes using the processedRecords/unresolvedRecords returned by refreshCounters, even when they differ from what this single pass alone processed (cross-pass accumulation)', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({ id: 'record-single-pass' });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValueOnce([row]);
+      // This pass alone only touches ONE record (would locally tally
+      // processedRecords=1, unresolvedRecords=0), but the authoritative,
+      // DB-computed total (simulating two EARLIER passes' worth of already
+      // -persisted counters) reports far more — proving finalize sources
+      // its numbers from THIS call's return value, not from state.
+      deps.jobRepository.refreshCounters.mockResolvedValue({ processedRecords: 5, unresolvedRecords: 2 });
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.jobRepository.finalize).toHaveBeenCalledWith(JOB_ID, {
+        status: 'COMPLETED_WITH_ERRORS',
+        processedRecords: 5,
+        unresolvedRecords: 2,
+        completedAt: NOW_ISO,
+      });
+    });
+
+    it('finalizes COMPLETED (not COMPLETED_WITH_ERRORS) when refreshCounters reports zero unresolved records', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({ id: 'record-single-pass-clean' });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValueOnce([row]);
+      deps.jobRepository.refreshCounters.mockResolvedValue({ processedRecords: 5, unresolvedRecords: 0 });
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.jobRepository.finalize).toHaveBeenCalledWith(JOB_ID, {
+        status: 'COMPLETED',
+        processedRecords: 5,
+        unresolvedRecords: 0,
+        completedAt: NOW_ISO,
+      });
+    });
+
+    it('does NOT call finalize when this pass leaves pendingRemaining > 0, even if refreshCounters would report zero unresolved records', async () => {
+      const deps = createDeps();
+      deps.seriesResolutions.set(DEFAULT_SHOW_TVDB_ID, {
+        outcome: 'transient',
+        reason: 'TMDB provider error during match.',
+      });
+      const row = buildRecordRow({
+        id: 'record-still-pending',
+        rawPayload: { fileTag: TRACKING_V2_TAG, columns: followedSeriesColumns() },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValueOnce([row]);
+      deps.jobRepository.refreshCounters.mockResolvedValue({ processedRecords: 0, unresolvedRecords: 0 });
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.jobRepository.finalize).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('T-f4 — resume: markProcessing\'s boolean return value is still ignored', () => {
+    it('proceeds with the normal flow even when markProcessing resolves false (job already PROCESSING from a concurrent/prior call) — no throw, no double-finalize, no stuck job', async () => {
+      const deps = createDeps();
+      deps.jobRepository.markProcessing.mockResolvedValueOnce(false);
+      deps.jobRepository.findById.mockResolvedValue(buildJobRecord({ status: 'PROCESSING' }));
+      const row = buildRecordRow({ id: 'record-resume-false' });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValueOnce([row]);
+      const useCase = createUseCase(deps);
+
+      await expect(useCase.execute(JOB_ID, USER_ID)).resolves.toBeUndefined();
+
+      expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-resume-false', 'RESOLVED', null);
+      expect(deps.jobRepository.finalize).toHaveBeenCalledTimes(1);
     });
   });
 });
