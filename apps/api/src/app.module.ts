@@ -20,6 +20,17 @@ import { TrackingModule } from './tracking/interface/tracking.module.js';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      // The API always runs with `apps/api` as cwd (nest start, pnpm
+      // --filter dev, turbo), but the git-ignored `.env` lives at the repo
+      // root — see `make dev`, which only works today because it does
+      // `source .env` before spawning anything. `envFilePath` lets
+      // @nestjs/config find it directly so IDE/`nest start`/`pnpm dev`
+      // launches also pick up API_PORT_INTERNAL/CORS_ORIGIN/etc. dotenv
+      // (used internally) never overwrites a variable already present in
+      // `process.env`, so real env sources (CI, docker-compose, and test
+      // suites that set `process.env.DATABASE_URL` from a testcontainer
+      // before AppModule is compiled) stay authoritative — no regression.
+      envFilePath: ['.env', '../../.env'],
       validate: validateEnv,
     }),
     LoggerModule.forRoot({
