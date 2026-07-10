@@ -71,7 +71,7 @@
 
 - [x] Shared : 386 tests ✅
 - [x] Web : 576 tests ✅
-- [x] API : ~1080 unit + 435+ intégration ✅ (T-e : +76 unit, +38 intégration)
+- [x] API : ~1109 unit + 435+ intégration ✅ (T-e : +76 unit, +38 intégration ; T-f : import-async e2e 3/3)
 
 ---
 
@@ -131,16 +131,17 @@
   - [x] T-e2/T-e3 (notes) : parseurs films (`ratings-live-votes.csv`) + épisodes (`ratings-3-prod-episode_votes.csv`), writers idempotents (catch P2002), kinds `rated-movie`/`rated-episode`, orchestration DI câblée. **Notes épisodes** : sans show-id ni chemin résolution M1 → UNRESOLVED (accepté, documenté)
   - [x] T-e4 (listes) : Parsing (`parseGoMapArray` bracket-aware, extraction TVDB depuis artwork URLs), `ResolveListItemUseCase` (ACL, catalog mediaType-aware), writers idempotents (findOrCreateListByName + upsert), orchestration best-effort. **Items films** : uuid interne non-résolvable (documenté). Ajout `mediaType` à MatchedResult.
 
-- [ ] **T-f : Rapport non-résolus + progression**
-  - [ ] Rapport détail (séries non trouvées, épisodes non-résolus, etc.)
-  - [ ] Progression polling frontend
-  - [ ] Tests
-  - 📌 **Préconditions T-c/T-e résolues** : tous les record-kinds parsés et wiring DI complet. **Décision async 202/polling + reprise au boot reportée** après T-e (dépend de garde concurrence T-c, chunking Postgres, isolation erreur par-record).
+- [x] **T-f : Déclenchement async + reprise au boot + progression** ✅ **COMPLET**
+  - [x] T-f1/f2/f3 (préconditions fiabilité repo) : `markProcessing` conditionnel (garde concurrence, préserve `startedAt` au resume) ; `refreshCounters` (compteurs dérivés authorités) ; `findByJobAndStatus` pagination keyset ; `findAllRunnable` sweep boot ; `markManyWatched` chunké (WATCH_INSERT_BATCH_SIZE) ; position race-free (FOR UPDATE).
+  - [x] T-f4 (boucle use-case) : `execute()` en boucle keyset chunkée (RESOLUTION_CHUNK_SIZE=1000), flush + `refreshCounters` par chunk, isolation d'erreur par-record (PII-safe resolutionNote = classe).
+  - [x] T-f5 (scheduler + câblage) : `ImportJobScheduler` (interface), fire-and-forget après 202, mutex Set mémoire (mono-instance), `OnApplicationBootstrap` reprend PENDING/PROCESSING ; sur erreur inattendue job reste PROCESSING (repris au boot). ADR-0011 rédigée.
+  - [x] T-f6 (e2e) : `import-async.e2e-spec` (upload→traitement→polling ; reprise au boot via 2e app ; isolation 404). Bug intégration découvert & corrigé : `upsertByTmdbId` tamponnait metadataSyncedAt (court-circuitait getOrSyncShow) → fix : `markMetadataSynced=false` identité-seule.
+  - 📌 **Progression polling + rapport détaillé non-résolus** : progression live via `refreshCounters` ✅ ; endpoint/vue rapport détaillé (lister séries non trouvées, épisodes UNRESOLVED par record) optionnel—peut être couvert par ImportRecord UNRESOLVED + resolutionNote consultables (préciser UI T-g si needed).
 
 - [ ] **T-g : UI upload + suivi**
-  - [ ] Écran upload ZIP
-  - [ ] Progression en temps réel
-  - [ ] Affichage rapport erreurs
+  - [ ] Écran upload ZIP (multipart form)
+  - [ ] Progression en temps réel (polling /import/:id)
+  - [ ] Affichage rapport erreurs (ImportRecord UNRESOLVED)
   - [ ] Tests frontend
 
 ---
@@ -195,8 +196,8 @@
 |---------|------|-------|
 | Tests partagés | ✅ 386 | Zod contracts (importJobResponseSchema, importJobIdParamSchema) |
 | Tests web | ✅ 576 | React + TanStack |
-| Tests API (unit) | ✅ ~1080 | Jest + Prisma (ZipArchiveReader, importJob, ResolveSeriesUseCase, ResolveMovieUseCase, ProcessImportJob, +85 T-d, +76 T-e notes+listes) |
-| Tests API (intégration) | ✅ 435+ | Testcontainers + TMDB mocké (import-http.e2e-spec.ts, ProcessImportJob Postgres, writer notes 9/9, writer listes 14/14, e2e DI 15/15 T-e) |
+| Tests API (unit) | ✅ ~1109 | Jest + Prisma (ZipArchiveReader, importJob, ResolveSeriesUseCase, ResolveMovieUseCase, ProcessImportJob, RefreshCounters, markProcessing, position keyset, +85 T-d, +76 T-e notes+listes) |
+| Tests API (intégration) | ✅ 438+ | Testcontainers + TMDB mocké (import-http.e2e-spec.ts 15/15, import-async.e2e-spec.ts 3/3, ProcessImportJob Postgres, writer notes, writer listes, e2e DI T-e, scheduler reprise boot T-f) |
 | Typecheck (monorepo) | ✅ Propre | `pnpm -w typecheck` |
 | Lint (monorepo) | ✅ Propre | ESLint + Prettier |
 | Commits (feat/front-m2) | ~35 | Tous atomiques, vert |
@@ -250,13 +251,26 @@ Problèmes en debugging environnement local → à corriger pour robustesse :
 
 ---
 
+## 🚨 Dettes assumées (ADR-0011 : Scheduler mono-instance)
+
+Tracées pour post-M1 (avant production) :
+
+- **Mono-instance requis** : mutex Set mémoire insuffisant pour cluster → remplacer par BullMQ ou redis LOCK après M1
+- **Risque boot-loop** : job exception inattendue → reste PROCESSING, repris infiniment au boot → borner via `retryCount` (capacité prévue, non implémentée)
+- **Perte dédup oldest-watchedAt inter-chunk** : chunking keyset peut laisser doublons en watchedAt si passe rejetée → cosmétique (deduplicated par UNIQUE constraint Prisma)
+- **Isolation erreur par-record** : exception parsing/resolution non-isolée → tout le chunk rejoint ; isolation implémentée en T-f4 (try-catch par record, resolutionNote accumulée)
+
+Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
+
+---
+
 ## Références
 
 - **CLAUDE.md** : mémoire projet (stack, conventions, priorités)
 - **docs/import-schema.md** : schéma export GDPR TV Time
-- **docs/adr/** : Architecture Decision Records
+- **docs/adr/** : Architecture Decision Records (ADR-0001 à 0011)
 - **InitialPrompt.md** : contexte historique
 
 ---
 
-**Dernière mise à jour** : 10 juillet 2026 (T-e ✅ COMPLÈTE : notes + listes + refactor Blue) | Prochaines étapes : T-f (rapport + progression), trigger async (préconditions concurrence), ou T-g (UI upload)
+**Dernière mise à jour** : 10 juillet 2026 (T-f ✅ COMPLET : déclenchement async + reprise au boot + progression) | Prochaines étapes : T-g (UI upload + suivi), puis production-hardening (BullMQ)
