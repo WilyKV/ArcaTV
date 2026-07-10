@@ -39,6 +39,18 @@ type FavoritedSeriesItem = Extract<ImportItem, { kind: 'favorited-series' }>;
 type RatedMovieItem = Extract<ImportItem, { kind: 'rated-movie' }>;
 type ListCollectionItem = Extract<ImportItem, { kind: 'list-collection' }>;
 
+/**
+ * Shared shape of `SeriesResolution` / `MovieResolution` / `ListItemResolution`:
+ * a 'resolved' variant (whose extra fields are resolver-specific and opaque
+ * here) plus 'unresolved'/'transient' variants that both carry a `reason`.
+ * `resolveThenPersist` is generic over this so it can drive all three
+ * resolver kinds without knowing their resolved-variant fields.
+ */
+type OutcomeResolution =
+  | { outcome: 'resolved' }
+  | { outcome: 'unresolved'; reason: string }
+  | { outcome: 'transient'; reason: string };
+
 const EPISODE_RATING_NOT_RESOLVABLE_REASON =
   'episode ratings not resolvable in M1: ratings-3-prod-episode_votes.csv has no show identifier';
 
@@ -275,14 +287,21 @@ export class ProcessImportJobUseCase {
     await this.markResolved(record.id, state);
   }
 
-  private async processRatedMovie(
-    item: RatedMovieItem,
+  /**
+   * Template method (MAJEUR-1) for the four resolve-then-persist item kinds:
+   * try to resolve, then either buffer as still-pending (transient), mark
+   * UNRESOLVED with the resolver's reason, or run the caller's write and
+   * mark RESOLVED. `processWatchedEpisode` (buffer/flush across the whole
+   * pass) and `processListCollection` (N-item aggregation) do NOT fit this
+   * shape and are intentionally left out.
+   */
+  private async resolveThenPersist<R extends OutcomeResolution>(
     record: ImportRecordRow,
-    movieResolver: MovieResolverPort,
-    userId: string,
     state: PassState,
+    resolve: () => Promise<R>,
+    write: (resolution: Extract<R, { outcome: 'resolved' }>) => Promise<void>,
   ): Promise<void> {
-    const resolution = await movieResolver.resolveByTitle(item.movieName, null);
+    const resolution = await resolve();
     if (resolution.outcome === 'transient') {
       state.pendingRemaining += 1;
       return;
@@ -292,8 +311,23 @@ export class ProcessImportJobUseCase {
       return;
     }
 
-    await this.deps.ratingWriter.upsertMovieRating(userId, resolution.movieId, item.score);
+    await write(resolution as Extract<R, { outcome: 'resolved' }>);
     await this.markResolved(record.id, state);
+  }
+
+  private async processRatedMovie(
+    item: RatedMovieItem,
+    record: ImportRecordRow,
+    movieResolver: MovieResolverPort,
+    userId: string,
+    state: PassState,
+  ): Promise<void> {
+    await this.resolveThenPersist(
+      record,
+      state,
+      () => movieResolver.resolveByTitle(item.movieName, null),
+      (resolution) => this.deps.ratingWriter.upsertMovieRating(userId, resolution.movieId, item.score),
+    );
   }
 
   private async processWatchedMovie(
@@ -303,22 +337,13 @@ export class ProcessImportJobUseCase {
     userId: string,
     state: PassState,
   ): Promise<void> {
-    const resolution = await movieResolver.resolveByTitle(item.movieName, item.releaseYear);
-    if (resolution.outcome === 'transient') {
-      state.pendingRemaining += 1;
-      return;
-    }
-    if (resolution.outcome === 'unresolved') {
-      await this.markUnresolved(record.id, resolution.reason, state);
-      return;
-    }
-
-    await this.deps.watchWriter.upsertTrackedMovie(
-      userId,
-      resolution.movieId,
-      mapTvTimeMovieToTrackStatus(item.watchCount),
+    await this.resolveThenPersist(
+      record,
+      state,
+      () => movieResolver.resolveByTitle(item.movieName, item.releaseYear),
+      (resolution) =>
+        this.deps.watchWriter.upsertTrackedMovie(userId, resolution.movieId, mapTvTimeMovieToTrackStatus(item.watchCount)),
     );
-    await this.markResolved(record.id, state);
   }
 
   private async processFavoritedSeries(
@@ -328,18 +353,12 @@ export class ProcessImportJobUseCase {
     seriesResolver: SeriesResolverPort,
     state: PassState,
   ): Promise<void> {
-    const resolution = await seriesResolver.resolveByTvdbId(item.showTvdbId);
-    if (resolution.outcome === 'transient') {
-      state.pendingRemaining += 1;
-      return;
-    }
-    if (resolution.outcome === 'unresolved') {
-      await this.markUnresolved(record.id, resolution.reason, state);
-      return;
-    }
-
-    await this.deps.favoriteWriter.upsertFavoriteShow(userId, resolution.showId);
-    await this.markResolved(record.id, state);
+    await this.resolveThenPersist(
+      record,
+      state,
+      () => seriesResolver.resolveByTvdbId(item.showTvdbId),
+      (resolution) => this.deps.favoriteWriter.upsertFavoriteShow(userId, resolution.showId),
+    );
   }
 
   private async processFollowedSeries(
@@ -349,18 +368,13 @@ export class ProcessImportJobUseCase {
     seriesResolver: SeriesResolverPort,
     state: PassState,
   ): Promise<void> {
-    const resolution = await seriesResolver.resolveByTvdbId(item.showTvdbId);
-    if (resolution.outcome === 'transient') {
-      state.pendingRemaining += 1;
-      return;
-    }
-    if (resolution.outcome === 'unresolved') {
-      await this.markUnresolved(record.id, resolution.reason, state);
-      return;
-    }
-
-    await this.deps.watchWriter.upsertTrackedShow(userId, resolution.showId, mapTvTimeStatusToTrackStatus(item.status));
-    await this.markResolved(record.id, state);
+    await this.resolveThenPersist(
+      record,
+      state,
+      () => seriesResolver.resolveByTvdbId(item.showTvdbId),
+      (resolution) =>
+        this.deps.watchWriter.upsertTrackedShow(userId, resolution.showId, mapTvTimeStatusToTrackStatus(item.status)),
+    );
   }
 
   private async processWatchedEpisode(
