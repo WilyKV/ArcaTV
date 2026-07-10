@@ -125,16 +125,17 @@
   - [x] 📌 Durcissement post-review : borne movie_name, défense-en-profondeur résolveur, cache non-ambigüe, borne parsePositiveIntegerColumn
   - [x] Tests intégration Postgres (~85 tests supplémentaires, total API ~929)
 
-- [ ] **T-e : Notes + listes** (prochaine tranche)
-  - [ ] Conversion échelle notes TV Time → 1-10
-  - [ ] Upsert ratings
-  - [ ] Import listes + items
-  - [ ] Tests
+- [x] **T-e : Notes + listes** ✅ **EN COURS** — parseurs notes films (`ratings-live-votes.csv`) et épisodes (`ratings-3-prod-episode_votes.csv`) implémentés, `convertTvTimeScore` et `extractScoreFromVoteKey` pur ; writers idempotents `upsertMovieRating` (Prisma) ; orchestration notes intégrée avec dispatch multi-fileTag.
+  - [x] T-e0 : fichiers complémentaires (followed_tv_show.csv, show_seen_episode_latest.csv, followed_tv_show_source.csv) dispatched en IGNORED → débloque `finalize`
+  - [x] T-e1 : `convertTvTimeScore` (pur, échelle 1-10 confirmée sur export réel) + `extractScoreFromVoteKey` (dernier segment uuid-safe)
+  - [x] T-e2/T-e3 (notes) : parseurs films (`ratings-live-votes.csv`) + épisodes (`ratings-3-prod-episode_votes.csv`), writers idempotents (catch P2002), kinds `rated-movie`/`rated-episode`, orchestration DI câblée
+  - [ ] Listes (`lists-prod-lists.csv`) — **constat données réelles** : items pointent films/TVDB-id, aucun résolveur TVDB-movie en M1 → items resteraient non-résolus (coquilles, best-effort). **Décision de périmètre à trancher avant implémentation.**
 
 - [ ] **T-f : Rapport non-résolus + progression**
   - [ ] Rapport détail (séries non trouvées, épisodes non-résolus, etc.)
   - [ ] Progression polling frontend
   - [ ] Tests
+  - 📌 **Préconditions T-c/T-e résolues** : tous les record-kinds parsés et wiring DI complet. **Décision async 202/polling + reprise au boot reportée** après T-e (dépend de garde concurrence T-c, chunking Postgres, isolation erreur par-record).
 
 - [ ] **T-g : UI upload + suivi**
   - [ ] Écran upload ZIP
@@ -194,8 +195,8 @@
 |---------|------|-------|
 | Tests partagés | ✅ 386 | Zod contracts (importJobResponseSchema, importJobIdParamSchema) |
 | Tests web | ✅ 576 | React + TanStack |
-| Tests API (unit) | ✅ 929 | Jest + Prisma (ZipArchiveReader, importJob, ResolveSeriesUseCase, ResolveMovieUseCase, ProcessImportJob, +85 T-d) |
-| Tests API (intégration) | ✅ 397 | Testcontainers + TMDB mocké (import-http.e2e-spec.ts, ProcessImportJob Postgres, +10 T-d) |
+| Tests API (unit) | ✅ 1004 | Jest + Prisma (ZipArchiveReader, importJob, ResolveSeriesUseCase, ResolveMovieUseCase, ProcessImportJob, +85 T-d, +75 T-e notes) |
+| Tests API (intégration) | ✅ 397+ | Testcontainers + TMDB mocké (import-http.e2e-spec.ts, ProcessImportJob Postgres, writer notes 9/9, e2e DI 15/15 T-e) |
 | Typecheck (monorepo) | ✅ Propre | `pnpm -w typecheck` |
 | Lint (monorepo) | ✅ Propre | ESLint + Prettier |
 | Commits (feat/front-m2) | ~35 | Tous atomiques, vert |
@@ -221,6 +222,10 @@ Identifiées en review (sécurité/code), non bloquantes :
 - **Absence garde concurrence** : aucun verrou/état conditionnel ne prévient deux `ProcessImportJobUseCase` parallèles du même job → risque d'écrasement/duplication si déclenchement async
 - **Chunking paramètres Postgres** : `markManyWatched` et `findByJobAndStatus` non-paginés sur 200k max → limite paramètres Postgres (max ~50k par requête), test charge >30k watches requis
 - **Pas de garde dispatch extension** : switch `kind` dans orchestrateur sans `assertNever` → silencieux si T-d+ oublie branche (cosmétique mais lisibilité)
+
+### T-e (post-review — dettes techniques identifiées en intégration locale)
+
+- **Contention testcontainers en local** : run d'intégration complet en parallèle sujet à des timeouts testcontainers dus à la contention machine (pool Postgres saturé, env local limité). **Observation** : specs passent en isolation. **Remédier** : envisager `--runInBand` pour limiter la parallélisation ou configurer pool Postgres partagé pour les tests d'intégration.
 
 ### T-d (post-review — à valider / à refactorer)
 
@@ -251,4 +256,4 @@ Problèmes en debugging environnement local → à corriger pour robustesse :
 
 ---
 
-**Dernière mise à jour** : 10 juillet 2026 (T-d ✅ merge + durci + review sécurité) | Prochaine tranche : T-e (Notes + listes)
+**Dernière mise à jour** : 10 juillet 2026 (T-e ✅ EN COURS : notes films/épisodes + writers + orchestration) | Prochaine tranche : T-e (listes + constat TVDB-id) → T-f (rapport + progression polling)
