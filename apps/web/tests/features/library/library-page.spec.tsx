@@ -99,6 +99,9 @@ const showItem: LibraryItem = {
   title: 'A Great Show',
   posterPath: '/show-poster.jpg',
   status: TrackStatus.WATCHING,
+  // effectiveStatus mirrors status here (nothing to derive) — required field
+  // of the shared LibraryItem contract (derived "Terminé" status feature).
+  effectiveStatus: TrackStatus.WATCHING,
   progress: { mediaType: 'show', watchedEpisodes: 4, totalEpisodes: 10, percent: 40 },
   updatedAt: new Date().toISOString(),
 };
@@ -110,6 +113,7 @@ const movieItem: LibraryItem = {
   title: 'A Great Movie',
   posterPath: null,
   status: TrackStatus.COMPLETED,
+  effectiveStatus: TrackStatus.COMPLETED,
   progress: { mediaType: 'movie', status: TrackStatus.COMPLETED },
   updatedAt: new Date().toISOString(),
 };
@@ -246,5 +250,149 @@ describe('LibraryPage', () => {
       const lastCall = useLibraryMock.mock.calls.at(-1)?.[0];
       expect(lastCall?.status).toBe(TrackStatus.COMPLETED);
     });
+  });
+});
+
+/**
+ * RED phase — Library pagination.
+ *
+ * BUG under repair: LibraryPage renders only `data.items` (the first page of
+ * 20 = DEFAULT_LIBRARY_PAGE_SIZE) with NO pagination control, so a user with,
+ * say, 185 tracked shows can only ever see ~20 of them. The hook already takes
+ * a `page` param and the backend already returns `page`/`totalPages`; the fix
+ * is a `page` state on LibraryPage wired to a <Pagination> control.
+ *
+ * ────────────────────────────────────────────────────────────────────────
+ * NOTE FOR THE GREEN-PHASE DEVELOPER — LibraryPage changes required:
+ *
+ *   1. Hold a `page` state (useState<number>(1)) and pass it to the hook:
+ *        useLibrary(status === undefined ? { page } : { status, page })
+ *      (Keep the existing "omit status when 'All'" behaviour; just add page.)
+ *
+ *   2. Render the generic <Pagination page={data.page} totalPages={data.totalPages}
+ *      onPageChange={setPage} /> below the grid, on the SUCCESS branch only.
+ *      Pagination itself renders nothing when totalPages <= 1 (see
+ *      components/ui/pagination.spec.tsx), so no extra guard is needed here.
+ *
+ *   3. RESET page to 1 whenever the status filter changes — otherwise a user
+ *      on page 8 of "all" who filters to a status with only 2 pages would land
+ *      out of bounds. Do this in the status change handler (setStatus(next);
+ *      setPage(1)), NOT in a render-time effect.
+ *
+ *   4. RECOMMENDED (optional, UX only — does NOT affect these tests): add
+ *      `placeholderData: keepPreviousData` (TanStack Query v5, imported from
+ *      '@tanstack/react-query') to useLibrary so switching pages keeps the
+ *      previous page's items visible instead of flashing the Spinner between
+ *      pages. Safe to add: these tests mock useLibrary and never assert a
+ *      pending flash.
+ *
+ * Testable-navigation approach: useLibraryMock is given a mockImplementation
+ * that DERIVES its returned `page` from the params it receives, against a
+ * fixed totalPages. So when LibraryPage bumps its page state and re-invokes
+ * the hook, the mock reflects the new page — letting us assert both the
+ * params passed to useLibrary AND the updated on-screen page indicator.
+ * ────────────────────────────────────────────────────────────────────────
+ */
+describe('LibraryPage — pagination', () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function pagedState(
+    page: number,
+    totalPages: number,
+    items: readonly LibraryItem[] = [showItem],
+  ): UseLibraryResult {
+    return {
+      data: { page, pageSize: 20, totalItems: totalPages * 20, totalPages, items: [...items] },
+      isPending: false,
+      isError: false,
+      error: null,
+    };
+  }
+
+  const nextName = i18n.t('common.pagination.next');
+  const previousName = i18n.t('common.pagination.previous');
+
+  it('should request page 1 from useLibrary by default', async () => {
+    useLibraryMock.mockImplementation((params) => pagedState(params.page ?? 1, 10));
+
+    renderLibraryPage();
+
+    await waitFor(() => {
+      expect(useLibraryMock.mock.calls[0]?.[0]?.page).toBe(1);
+    });
+  });
+
+  it('should render pagination controls with the current page indicator when there are multiple pages', async () => {
+    useLibraryMock.mockImplementation((params) => pagedState(params.page ?? 1, 10));
+
+    renderLibraryPage();
+
+    expect(
+      await screen.findByText(i18n.t('common.pagination.pageIndicator', { page: 1, total: 10 })),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: nextName })).toBeInTheDocument();
+  });
+
+  it('should request the next page and advance the indicator when Next is clicked', async () => {
+    useLibraryMock.mockImplementation((params) => pagedState(params.page ?? 1, 10));
+    const user = userEvent.setup();
+
+    renderLibraryPage();
+
+    await user.click(await screen.findByRole('button', { name: nextName }));
+
+    await waitFor(() => {
+      expect(useLibraryMock.mock.calls.at(-1)?.[0]?.page).toBe(2);
+    });
+    expect(
+      await screen.findByText(i18n.t('common.pagination.pageIndicator', { page: 2, total: 10 })),
+    ).toBeInTheDocument();
+  });
+
+  it('should reset to page 1 when the status filter changes', async () => {
+    useLibraryMock.mockImplementation((params) => pagedState(params.page ?? 1, 10));
+    const user = userEvent.setup();
+
+    renderLibraryPage();
+
+    // Advance to page 2 first…
+    await user.click(await screen.findByRole('button', { name: nextName }));
+    await waitFor(() => {
+      expect(useLibraryMock.mock.calls.at(-1)?.[0]?.page).toBe(2);
+    });
+
+    // …then change the status filter: page must snap back to 1 so we never
+    // land on an out-of-bounds page of a smaller filtered result set.
+    await user.selectOptions(await screen.findByRole('combobox'), TrackStatus.COMPLETED);
+
+    await waitFor(() => {
+      const lastCall = useLibraryMock.mock.calls.at(-1)?.[0];
+      expect(lastCall?.status).toBe(TrackStatus.COMPLETED);
+      expect(lastCall?.page).toBe(1);
+    });
+  });
+
+  it('should not render pagination controls when there is only a single page', async () => {
+    useLibraryMock.mockImplementation((params) => pagedState(params.page ?? 1, 1));
+
+    renderLibraryPage();
+
+    expect(await screen.findByText('A Great Show')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: nextName })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: previousName })).not.toBeInTheDocument();
+  });
+
+  it('should render the EmptyState and no pagination controls when the library is empty', async () => {
+    useLibraryMock.mockImplementation(() => pagedState(1, 0, []));
+
+    renderLibraryPage();
+
+    await waitFor(() => {
+      const links = screen.getAllByRole('link');
+      expect(links.some((link) => link.getAttribute('href') === '/search')).toBe(true);
+    });
+    expect(screen.queryByRole('button', { name: nextName })).not.toBeInTheDocument();
   });
 });

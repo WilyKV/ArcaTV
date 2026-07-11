@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { ImportJobResponse } from '@bingelog/shared';
 
 import { StatusBadge } from './StatusBadge.js';
+import { UnresolvedRecordsList } from './UnresolvedRecordsList.js';
 
 export interface ImportReportProps {
   readonly job: ImportJobResponse;
@@ -67,6 +68,10 @@ export function ImportReport({ job }: ImportReportProps): JSX.Element {
             <dd>{job.summary.lists}</dd>
           </div>
         </dl>
+      )}
+
+      {job.status === 'COMPLETED_WITH_ERRORS' && job.unresolvedRecords > 0 && (
+        <UnresolvedRecordsList jobId={job.id} unresolvedCount={job.unresolvedRecords} />
       )}
     </div>
   );

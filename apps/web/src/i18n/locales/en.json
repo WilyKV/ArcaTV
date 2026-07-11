@@ -4,7 +4,12 @@
     "loading": "Loading the application…"
   },
   "common": {
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next",
+      "pageIndicator": "Page {{page}} of {{total}}"
+    }
   },
   "nav": {
     "library": "Library",
@@ -96,6 +101,18 @@
         "ratings": "Ratings",
         "lists": "Lists"
       }
+    },
+    "unresolved": {
+      "title": "{{count}} records to review",
+      "download": "Download (CSV)",
+      "retry": "Retry",
+      "retrying": "Retrying…",
+      "column": {
+        "row": "Row",
+        "file": "File",
+        "reason": "Reason"
+      },
+      "empty": "No unresolved records left."
     }
   },
   "ratings": {

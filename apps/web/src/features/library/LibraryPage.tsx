@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { EmptyState } from '../../components/ui/EmptyState.js';
 import { ErrorBanner } from '../../components/ui/ErrorBanner.js';
+import { Pagination } from '../../components/ui/Pagination.js';
 import { Spinner } from '../../components/ui/Spinner.js';
 import { LibraryCard } from './components/LibraryCard.js';
 import { useLibrary } from './hooks/use-library.js';
@@ -81,19 +82,30 @@ function LibraryGrid({ items }: { readonly items: readonly LibraryItem[] }): JSX
 export function LibraryPage(): JSX.Element {
   const { t } = useTranslation();
   const [status, setStatus] = useState<TrackStatus | undefined>(undefined);
-  const params = status === undefined ? {} : { status };
+  const [page, setPage] = useState<number>(1);
+  const params = status === undefined ? { page } : { status, page };
   const { data, isPending, isError } = useLibrary(params);
+
+  function handleStatusChange(next: TrackStatus | undefined): void {
+    setStatus(next);
+    setPage(1);
+  }
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-slate-100">{t('library.title')}</h1>
-        <StatusFilter value={status} onChange={setStatus} />
+        <StatusFilter value={status} onChange={handleStatusChange} />
       </div>
 
       {isPending && <Spinner />}
       {isError && <ErrorBanner message={t('errors.generic')} />}
-      {!isPending && !isError && <LibraryGrid items={data.items} />}
+      {!isPending && !isError && (
+        <>
+          <LibraryGrid items={data.items} />
+          <Pagination page={data.page} totalPages={data.totalPages} onPageChange={setPage} />
+        </>
+      )}
     </div>
   );
 }

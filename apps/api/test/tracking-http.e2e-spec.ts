@@ -69,6 +69,7 @@ const apiRootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
 const STRONG_PASSWORD = 'Correct-Horse-9!';
 const SHOW_TMDB_ID = 7001;
 const MOVIE_TMDB_ID = 7002;
+const DERIVED_SHOW_TMDB_ID = 7003;
 const NOT_FOUND_SHOW_TMDB_ID = 999999901;
 const UNAVAILABLE_SHOW_TMDB_ID = 999999902;
 
@@ -425,6 +426,115 @@ describe('tracking HTTP endpoints (e2e)', () => {
         .set(authed());
 
       expect(response.status).toBe(404);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // DERIVED effective status ("Terminé" derived, then "repasse en cours").
+  //
+  // This is the CORE acceptance for the derived-status feature: a WATCHING
+  // show with every KNOWN episode watched must READ as COMPLETED
+  // (`item.effectiveStatus`), while its persisted `item.status` stays the
+  // user's explicit WATCHING intent. Then, when a catalog resync GROWS the
+  // show's episode count (simulated here by inserting an extra Episode row
+  // straight into Postgres via `prisma`, exactly the shape a TMDB re-sync
+  // would produce), the SAME item must fall BACK to effectiveStatus WATCHING
+  // on the next GET — WITHOUT any write ever touching `tracked_items.status`.
+  //
+  // Inserting the extra episode: the show already exists in Postgres (created
+  // via the tracked-item POST above, which persists the TMDB show/season/
+  // episodes). We look the show up by its tmdbId, find its season 1, and
+  // `prisma.episode.create` a brand-new episodeNumber into it — no HTTP, no
+  // watch marked for it — so `totalEpisodes` grows while `watchedEpisodes`
+  // does not.
+  // ---------------------------------------------------------------------------
+  describe('derived effective status (COMPLETED when fully watched, back to WATCHING after a resync grows the total)', () => {
+    let derivedTrackedItemId: string;
+
+    function buildDerivedShowDetails() {
+      return {
+        show: {
+          tmdbId: DERIVED_SHOW_TMDB_ID,
+          tvdbId: null,
+          imdbId: null,
+          title: 'Derived Status Show',
+          originalTitle: null,
+          overview: null,
+          posterPath: null,
+          firstAirDate: null,
+        },
+        seasons: [
+          {
+            season: { tmdbId: null, seasonNumber: 1, title: 'Season 1', overview: null, posterPath: null, airDate: null },
+            episodes: [
+              { tmdbId: null, episodeNumber: 1, title: 'E1', overview: null, airDate: null, runtimeMinutes: null },
+              { tmdbId: null, episodeNumber: 2, title: 'E2', overview: null, airDate: null, runtimeMinutes: null },
+            ],
+          },
+        ],
+      };
+    }
+
+    it('sets up a WATCHING show with every known episode watched', async () => {
+      tmdbClient.getShowDetails.mockResolvedValue(buildDerivedShowDetails());
+
+      const created = await request(httpServer())
+        .post('/api/v1/tracking/items')
+        .set(authed())
+        .send({ tmdbId: DERIVED_SHOW_TMDB_ID, mediaType: 'show' });
+      expect(created.status).toBe(201);
+      derivedTrackedItemId = (created.body as TrackedItemResponse).id;
+
+      await request(httpServer())
+        .patch(`/api/v1/tracking/items/${derivedTrackedItemId}/status`)
+        .set(authed())
+        .send({ status: 'WATCHING' })
+        .expect(200);
+
+      // Mark all of season 1 (both known episodes) as watched.
+      await request(httpServer())
+        .post(`/api/v1/tracking/items/${derivedTrackedItemId}/seasons/1/watched`)
+        .set(authed())
+        .expect(200);
+    });
+
+    it('GET /tracking/library reports effectiveStatus COMPLETED while the persisted status stays WATCHING', async () => {
+      const response = await request(httpServer()).get('/api/v1/tracking/library').set(authed()).expect(200);
+
+      expect(libraryResponseSchema.safeParse(response.body).success).toBe(true);
+      const body = response.body as LibraryResponse;
+      const item = body.items.find((entry) => entry.trackedItemId === derivedTrackedItemId);
+
+      expect(item?.status).toBe('WATCHING');
+      expect(item?.effectiveStatus).toBe('COMPLETED');
+      expect(item?.progress).toMatchObject({ mediaType: 'show', watchedEpisodes: 2, totalEpisodes: 2 });
+    });
+
+    it('after a resync ADDS a new episode to the show, the SAME item reads back as effectiveStatus WATCHING — with NO write to tracked_items.status', async () => {
+      // Simulate the catalog resync growing the show: insert a 3rd episode
+      // straight into Postgres (never watched), so totalEpisodes 2 -> 3 while
+      // watchedEpisodes stays 2.
+      const show = await prisma.show.findUnique({ where: { tmdbId: DERIVED_SHOW_TMDB_ID } });
+      if (show === null) throw new Error('expected the resynced show to exist');
+      const season = await prisma.season.findFirst({ where: { showId: show.id, seasonNumber: 1 } });
+      if (season === null) throw new Error('expected season 1 of the resynced show to exist');
+      await prisma.episode.create({ data: { seasonId: season.id, episodeNumber: 3 } });
+
+      const response = await request(httpServer()).get('/api/v1/tracking/library').set(authed()).expect(200);
+
+      const body = response.body as LibraryResponse;
+      const item = body.items.find((entry) => entry.trackedItemId === derivedTrackedItemId);
+
+      // The item "repasse en cours": derived back to WATCHING now that a known
+      // episode is unwatched again.
+      expect(item?.effectiveStatus).toBe('WATCHING');
+      // The persisted, explicit user intent is UNTOUCHED — still WATCHING, and
+      // no read ever wrote to it.
+      expect(item?.status).toBe('WATCHING');
+      expect(item?.progress).toMatchObject({ mediaType: 'show', watchedEpisodes: 2, totalEpisodes: 3 });
+
+      const persisted = await prisma.trackedItem.findUnique({ where: { id: derivedTrackedItemId } });
+      expect(persisted?.status).toBe('WATCHING');
     });
   });
 

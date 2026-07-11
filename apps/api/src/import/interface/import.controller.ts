@@ -5,6 +5,7 @@ import {
   HttpStatus,
   Param,
   Post,
+  Query,
   Res,
   UnsupportedMediaTypeException,
   UseFilters,
@@ -14,7 +15,12 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
-import { importJobResponseSchema, type ImportJobResponse } from '@bingelog/shared';
+import {
+  importJobResponseSchema,
+  importRecordListResponseSchema,
+  type ImportJobResponse,
+  type ImportRecordListResponse,
+} from '@bingelog/shared';
 import type { Response } from 'express';
 
 import { CurrentUser } from '../../common/auth/current-user.decorator.js';
@@ -22,7 +28,10 @@ import type { ImportJobRecord } from '../application/ports/import-job-repository
 import { CreateImportJobUseCase } from '../application/use-cases/create-import-job.use-case.js';
 import { GetImportJobUseCase } from '../application/use-cases/get-import-job.use-case.js';
 import { ListImportJobsUseCase } from '../application/use-cases/list-import-jobs.use-case.js';
+import { ListImportRecordsUseCase } from '../application/use-cases/list-import-records.use-case.js';
+import { RetryUnresolvedRecordsUseCase } from '../application/use-cases/retry-unresolved-records.use-case.js';
 import { ImportJobIdParamDto } from './dto/import-job-id-param.dto.js';
+import { ImportRecordsQueryDto } from './dto/import-records-query.dto.js';
 import { ImportErrorFilter } from './import-error.filter.js';
 import { ImportJobScheduler } from './import-job.scheduler.js';
 import { MAX_IMPORT_FILE_NAME_LENGTH, MAX_IMPORT_FILE_SIZE_BYTES } from './import-limits.constants.js';
@@ -91,6 +100,8 @@ export class ImportController {
     private readonly getImportJobUseCase: GetImportJobUseCase,
     private readonly listImportJobsUseCase: ListImportJobsUseCase,
     private readonly scheduler: ImportJobScheduler,
+    private readonly listImportRecordsUseCase: ListImportRecordsUseCase,
+    private readonly retryUnresolvedRecordsUseCase: RetryUnresolvedRecordsUseCase,
   ) {}
 
   @Post()
@@ -128,5 +139,38 @@ export class ImportController {
   async listImportJobs(@CurrentUser() userId: string): Promise<ImportJobResponse[]> {
     const jobs = await this.listImportJobsUseCase.execute(userId);
     return jobs.map((job) => mapToResponse(job));
+  }
+
+  @Get(':importJobId/records')
+  async listImportRecords(
+    @CurrentUser() userId: string,
+    @Param() params: ImportJobIdParamDto,
+    @Query() query: ImportRecordsQueryDto,
+  ): Promise<ImportRecordListResponse> {
+    const result = await this.listImportRecordsUseCase.execute({
+      jobId: params.importJobId,
+      userId,
+      status: query.status,
+      ...(query.afterId !== undefined ? { afterId: query.afterId } : {}),
+      take: query.take,
+    });
+    return importRecordListResponseSchema.parse(result);
+  }
+
+  @Post(':importJobId/retry')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'import-mutation': { limit: 20, ttl: 60_000 } })
+  @SkipThrottle(SKIPPED_THROTTLER_BUCKETS)
+  async retryImport(
+    @CurrentUser() userId: string,
+    @Param() params: ImportJobIdParamDto,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<ImportJobResponse> {
+    const result = await this.retryUnresolvedRecordsUseCase.execute({ jobId: params.importJobId, userId });
+    if (result.requeued) {
+      this.scheduler.enqueue(params.importJobId, userId);
+    }
+    response.status(HttpStatus.ACCEPTED);
+    return mapToResponse(result.job);
   }
 }

@@ -1,8 +1,19 @@
 import { useMutation, useQuery, useQueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query';
 
-import type { ImportJobListResponse, ImportJobResponse } from '@bingelog/shared';
+import type {
+  ImportJobListResponse,
+  ImportJobResponse,
+  ImportRecordListResponse,
+  ImportRecordStatus,
+} from '@bingelog/shared';
 
-import { getImportJob, listImportJobs, uploadImport } from '../../../lib/api/endpoints/import.api.js';
+import {
+  getImportJob,
+  listImportJobs,
+  listImportRecords,
+  retryImport,
+  uploadImport,
+} from '../../../lib/api/endpoints/import.api.js';
 import { IMPORT_POLL_INTERVAL_MS, isImportTerminal } from '../import.constants.js';
 
 export function useImportJobs(): UseQueryResult<ImportJobListResponse> {
@@ -31,6 +42,30 @@ export function useUploadImport(): UseMutationResult<ImportJobResponse, Error, F
     onSuccess: (job) => {
       queryClient.setQueryData(['import', 'job', job.id], job);
       void queryClient.invalidateQueries({ queryKey: ['import', 'jobs'] });
+    },
+  });
+}
+
+export function useImportRecords(
+  jobId: string | undefined,
+  params?: { status?: ImportRecordStatus; afterId?: string },
+): UseQueryResult<ImportRecordListResponse> {
+  return useQuery({
+    queryKey: ['import', 'records', jobId, params?.status ?? 'UNRESOLVED'],
+    queryFn: () => listImportRecords(jobId as string, params),
+    enabled: jobId !== undefined,
+  });
+}
+
+export function useRetryImport(): UseMutationResult<ImportJobResponse, Error, string> {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (jobId: string) => retryImport(jobId),
+    onSuccess: (job) => {
+      queryClient.setQueryData(['import', 'job', job.id], job);
+      void queryClient.invalidateQueries({ queryKey: ['import', 'jobs'] });
+      void queryClient.invalidateQueries({ queryKey: ['import', 'records', job.id] });
     },
   });
 }

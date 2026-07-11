@@ -60,6 +60,19 @@ import { ListLibraryUseCase } from './list-library.use-case.js';
  * `GetProgressUseCase` uses (../../domain/progress-policy.ts); a movie row's
  * progress is `{ mediaType: 'movie', status: row.status }` — its
  * `watchedEpisodes`/`totalEpisodes` are ignored entirely.
+ *
+ * DERIVED effectiveStatus (RED — "Terminé" derived status):
+ * `LibraryItemResult` gains an `effectiveStatus: TrackStatus` field, and
+ * `toLibraryItem` computes it by calling the pure policy
+ * `deriveEffectiveStatus(../../domain/derive-effective-status.policy.ts)`
+ * with `{ status: row.status, mediaType: row.mediaType,
+ * watchedEpisodes: row.watchedEpisodes ?? 0, totalEpisodes: row.totalEpisodes ?? 0 }`.
+ * The persisted `status` is passed through UNCHANGED on the item; only the
+ * NEW `effectiveStatus` reflects the derivation (WATCHING <-> COMPLETED). No
+ * write ever happens here — this is a pure read-time projection, so a resync
+ * that grows `totalEpisodes` flips `effectiveStatus` back to WATCHING on the
+ * next call without any status write. See derive-effective-status.policy.spec.ts
+ * for the full truth table.
  * ============================================================================
  */
 
@@ -231,5 +244,75 @@ describe('ListLibraryUseCase', () => {
     const result = await useCase.execute({ userId: USER_ID, page: 1, pageSize: 20 });
 
     expect(result.items[0]?.progress).toEqual({ mediaType: 'movie', status: 'DROPPED' });
+  });
+
+  // ---------------------------------------------------------------------------
+  // DERIVED effectiveStatus — the persisted `status` is always echoed
+  // untouched; `effectiveStatus` is computed via deriveEffectiveStatus.
+  // ---------------------------------------------------------------------------
+
+  it('should derive effectiveStatus COMPLETED for a WATCHING show whose every known episode is watched, while echoing status WATCHING', async () => {
+    const deps = createDeps();
+    deps.libraryReader.findPage.mockResolvedValue({
+      items: [showRow({ status: 'WATCHING', watchedEpisodes: 24, totalEpisodes: 24 })],
+      totalItems: 1,
+    });
+    const useCase = createUseCase(deps);
+
+    const result = await useCase.execute({ userId: USER_ID, page: 1, pageSize: 20 });
+
+    expect(result.items[0]?.effectiveStatus).toBe('COMPLETED');
+    expect(result.items[0]?.status).toBe('WATCHING');
+  });
+
+  it('should derive effectiveStatus WATCHING for a COMPLETED show whose total grew past the watched count (resync), while echoing status COMPLETED', async () => {
+    const deps = createDeps();
+    deps.libraryReader.findPage.mockResolvedValue({
+      items: [showRow({ status: 'COMPLETED', watchedEpisodes: 24, totalEpisodes: 34 })],
+      totalItems: 1,
+    });
+    const useCase = createUseCase(deps);
+
+    const result = await useCase.execute({ userId: USER_ID, page: 1, pageSize: 20 });
+
+    expect(result.items[0]?.effectiveStatus).toBe('WATCHING');
+    expect(result.items[0]?.status).toBe('COMPLETED');
+  });
+
+  it('should keep a partially-watched WATCHING show as effectiveStatus WATCHING', async () => {
+    const deps = createDeps();
+    deps.libraryReader.findPage.mockResolvedValue({
+      items: [showRow({ status: 'WATCHING', watchedEpisodes: 4, totalEpisodes: 73 })],
+      totalItems: 1,
+    });
+    const useCase = createUseCase(deps);
+
+    const result = await useCase.execute({ userId: USER_ID, page: 1, pageSize: 20 });
+
+    expect(result.items[0]?.effectiveStatus).toBe('WATCHING');
+  });
+
+  it('should report a movie row\'s effectiveStatus as its status verbatim (movies are never derived)', async () => {
+    const deps = createDeps();
+    deps.libraryReader.findPage.mockResolvedValue({ items: [movieRow({ status: 'COMPLETED' })], totalItems: 1 });
+    const useCase = createUseCase(deps);
+
+    const result = await useCase.execute({ userId: USER_ID, page: 1, pageSize: 20 });
+
+    expect(result.items[0]?.effectiveStatus).toBe('COMPLETED');
+    expect(result.items[0]?.status).toBe('COMPLETED');
+  });
+
+  it('should NOT derive COMPLETED when a WATCHING show\'s total is unknown (0) — effectiveStatus stays the persisted status', async () => {
+    const deps = createDeps();
+    deps.libraryReader.findPage.mockResolvedValue({
+      items: [showRow({ status: 'WATCHING', watchedEpisodes: 0, totalEpisodes: 0 })],
+      totalItems: 1,
+    });
+    const useCase = createUseCase(deps);
+
+    const result = await useCase.execute({ userId: USER_ID, page: 1, pageSize: 20 });
+
+    expect(result.items[0]?.effectiveStatus).toBe('WATCHING');
   });
 });

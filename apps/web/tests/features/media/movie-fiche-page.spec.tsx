@@ -397,6 +397,8 @@ describe('MovieFichePage', () => {
       title: 'The Matrix',
       posterPath: '/matrix-poster.jpg',
       status: TrackStatus.COMPLETED,
+      // Required LibraryItem field (derived "Terminé" status); mirrors status.
+      effectiveStatus: TrackStatus.COMPLETED,
       progress: { mediaType: 'movie', status: TrackStatus.COMPLETED },
       updatedAt: new Date().toISOString(),
     };

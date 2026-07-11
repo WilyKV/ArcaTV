@@ -36,6 +36,14 @@
  *   import.history.title
  *   import.empty
  *   import.uploadDisabledActive
+ *   import.unresolved.title           (Feature B — {{count}} unresolved records)
+ *   import.unresolved.download        ("Download (CSV)" action)
+ *   import.unresolved.retry           ("Retry" action)
+ *   import.unresolved.retrying        (busy label while a retry is in flight)
+ *   import.unresolved.column.row      (per-field labels for the records list)
+ *   import.unresolved.column.file
+ *   import.unresolved.column.reason
+ *   import.unresolved.empty           (no unresolved records left)
  * ────────────────────────────────────────────────────────────────────────
  */
 import { describe, expect, it } from 'vitest';
@@ -72,6 +80,14 @@ const REQUIRED_KEYS = [
   'import.history.title',
   'import.empty',
   'import.uploadDisabledActive',
+  'import.unresolved.title',
+  'import.unresolved.download',
+  'import.unresolved.retry',
+  'import.unresolved.retrying',
+  'import.unresolved.column.row',
+  'import.unresolved.column.file',
+  'import.unresolved.column.reason',
+  'import.unresolved.empty',
 ] as const;
 
 function resolve(bundle: unknown, dottedKey: string): unknown {

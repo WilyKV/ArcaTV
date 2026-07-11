@@ -417,6 +417,7 @@ export class TrackingController {
         title: item.title,
         posterPath: item.posterPath,
         status: item.status,
+        effectiveStatus: item.effectiveStatus,
         progress: item.progress,
         updatedAt: item.updatedAt.toISOString(),
       })),

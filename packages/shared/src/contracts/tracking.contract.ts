@@ -333,6 +333,17 @@ export const libraryItemSchema = z
     title: z.string().min(1),
     posterPath: z.string().min(1).nullable(),
     status: trackStatusSchema,
+    /**
+     * DERIVED, read-time projection of `status` — NOT a second persisted
+     * column. Only the WATCHING <-> COMPLETED pair is ever derived (a WATCHING
+     * show whose every KNOWN episode is watched reads as COMPLETED; a COMPLETED
+     * show whose total grew past its watched count after a resync reads back as
+     * WATCHING — "repasse en cours"). PLANNED/PAUSED/DROPPED and movies always
+     * equal `status`. The persisted `status` above is the user's explicit
+     * intent and is never mutated by producing this field. See
+     * apps/api/src/tracking/domain/derive-effective-status.policy.ts.
+     */
+    effectiveStatus: trackStatusSchema,
     progress: progressResponseSchema,
     updatedAt: z.string().datetime(),
   })

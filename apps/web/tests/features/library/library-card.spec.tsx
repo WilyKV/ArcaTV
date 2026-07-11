@@ -21,6 +21,15 @@ import { TrackStatus, type LibraryItem } from '@bingelog/shared';
 import i18n from '../../../src/i18n/index.js';
 import { LibraryCard } from '../../../src/features/library/components/LibraryCard.js';
 
+// NOTE (RED — derived "Terminé" status): the status badge now reads
+// `item.effectiveStatus` (the read-time DERIVED status), NOT `item.status`
+// (the persisted, explicit user intent). `effectiveStatus` is a required
+// field of the shared `LibraryItem` contract (see
+// packages/shared/tests/tracking.contract.spec.ts), so these baseline
+// fixtures carry it too — here it matches `status` (nothing to derive), so the
+// pre-existing badge assertions below still hold. The two dedicated tests
+// further down pin the divergent WATCHING/COMPLETED cases the badge must
+// follow. No new i18n keys: tracking.status.COMPLETED / .WATCHING already exist.
 const showItem: LibraryItem = {
   trackedItemId: '11111111-1111-4111-8111-111111111111',
   mediaType: 'show',
@@ -28,6 +37,7 @@ const showItem: LibraryItem = {
   title: 'A Great Show',
   posterPath: '/show-poster.jpg',
   status: TrackStatus.WATCHING,
+  effectiveStatus: TrackStatus.WATCHING,
   progress: { mediaType: 'show', watchedEpisodes: 4, totalEpisodes: 10, percent: 40 },
   updatedAt: new Date().toISOString(),
 };
@@ -39,6 +49,7 @@ const movieItem: LibraryItem = {
   title: 'A Great Movie',
   posterPath: null,
   status: TrackStatus.COMPLETED,
+  effectiveStatus: TrackStatus.COMPLETED,
   progress: { mediaType: 'movie', status: TrackStatus.COMPLETED },
   updatedAt: new Date().toISOString(),
 };
@@ -71,5 +82,32 @@ describe('LibraryCard', () => {
     render(<LibraryCard item={movieItem} />);
 
     expect(screen.getByRole('link', { name: /A Great Movie/ })).toHaveAttribute('href', '/movies/200');
+  });
+
+  // The badge follows the DERIVED effectiveStatus, not the persisted status.
+  it('should render the DERIVED effectiveStatus on the badge (COMPLETED "Terminé") for a WATCHING show that is fully watched', () => {
+    const derivedComplete: LibraryItem = {
+      ...showItem,
+      status: TrackStatus.WATCHING,
+      effectiveStatus: TrackStatus.COMPLETED,
+    };
+
+    render(<LibraryCard item={derivedComplete} />);
+
+    expect(screen.getByText(i18n.t('tracking.status.COMPLETED'))).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t('tracking.status.WATCHING'))).not.toBeInTheDocument();
+  });
+
+  it('should render the DERIVED effectiveStatus on the badge (WATCHING "En cours") for a COMPLETED show whose total grew after a resync', () => {
+    const derivedWatching: LibraryItem = {
+      ...showItem,
+      status: TrackStatus.COMPLETED,
+      effectiveStatus: TrackStatus.WATCHING,
+    };
+
+    render(<LibraryCard item={derivedWatching} />);
+
+    expect(screen.getByText(i18n.t('tracking.status.WATCHING'))).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t('tracking.status.COMPLETED'))).not.toBeInTheDocument();
   });
 });

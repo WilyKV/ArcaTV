@@ -30,7 +30,7 @@ export function LibraryCard({ item }: LibraryCardProps): JSX.Element {
       <PosterImage posterPath={item.posterPath} alt={item.title} />
       <p className="text-sm font-medium text-slate-100">{item.title}</p>
       <span className="w-fit rounded-full bg-slate-800 px-2 py-0.5 text-xs text-slate-300">
-        {t(`tracking.status.${item.status}`)}
+        {t(`tracking.status.${item.effectiveStatus}`)}
       </span>
       {item.progress.mediaType === 'show' && (
         <div className="flex items-center gap-2">

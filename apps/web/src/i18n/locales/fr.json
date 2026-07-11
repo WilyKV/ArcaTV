@@ -4,7 +4,12 @@
     "loading": "Chargement de l'application…"
   },
   "common": {
-    "loading": "Chargement…"
+    "loading": "Chargement…",
+    "pagination": {
+      "previous": "Précédent",
+      "next": "Suivant",
+      "pageIndicator": "Page {{page}} / {{total}}"
+    }
   },
   "nav": {
     "library": "Bibliothèque",
@@ -96,6 +101,18 @@
         "ratings": "Notes",
         "lists": "Listes"
       }
+    },
+    "unresolved": {
+      "title": "{{count}} enregistrements à vérifier",
+      "download": "Télécharger (CSV)",
+      "retry": "Réessayer",
+      "retrying": "Nouvel essai…",
+      "column": {
+        "row": "Ligne",
+        "file": "Fichier",
+        "reason": "Raison"
+      },
+      "empty": "Aucun enregistrement non résolu."
     }
   },
   "ratings": {

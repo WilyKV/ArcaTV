@@ -883,6 +883,7 @@ function buildRecordRow(overrides: Partial<ImportRecordRow> = {}): ImportRecordR
     rowNumber: 1,
     rawPayload: { fileTag: TRACKING_V2_TAG, columns: watchEpisodeColumns() },
     createdAt: NOW_ISO,
+    resolutionNote: null,
     ...overrides,
   };
 }

@@ -565,6 +565,8 @@ describe('ShowFichePage', () => {
       title: 'Game of Thrones',
       posterPath: '/poster.jpg',
       status: TrackStatus.WATCHING,
+      // Required LibraryItem field (derived "Terminé" status); mirrors status.
+      effectiveStatus: TrackStatus.WATCHING,
       progress: { mediaType: 'show', watchedEpisodes: 4, totalEpisodes: 10, percent: 40 },
       updatedAt: new Date().toISOString(),
     };
