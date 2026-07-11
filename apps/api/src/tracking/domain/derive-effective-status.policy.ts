@@ -7,18 +7,43 @@ import { TrackStatus } from '@bingelog/shared';
  * `GET /api/v1/tracking/library` wire field `LibraryItem.effectiveStatus`.
  *
  * The persisted `TrackedItem.status` column is the user's EXPLICIT intent and
- * is NEVER rewritten by a read. This policy derives, at read time only, a
- * "Terminé" (COMPLETED) badge for a show the user left WATCHING once every
- * KNOWN episode is watched — and, symmetrically, flips a COMPLETED show back to
- * WATCHING ("repasse en cours") when a later TMDB resync GROWS the show's
- * episode count, all WITHOUT any write ever touching `tracked_items.status`.
+ * is NEVER rewritten by a read. This policy re-derives, at read time only, the
+ * effective status of a show from its watch PROGRESS — "progress-driven, 3
+ * buckets" (library overhaul v2, L1): for a show with a KNOWN episode count,
+ * the persisted PLANNED / WATCHING / COMPLETED intent is fully re-computed from
+ * how much has been watched, so the same progress always yields the same badge
+ * regardless of which of the three it started as. No write ever touches
+ * `tracked_items.status`.
  *
- * Product decision assumed for v1 (documented so it can be revisited): every
- * KNOWN episode counts toward "fully watched" (specials / not-yet-aired
- * included), consistent with the progress % bar; only the WATCHING <-> COMPLETED
- * pair is ever derived, PLANNED / PAUSED / DROPPED and movies pass through
- * unchanged, and the library status filter keeps operating on the persisted
- * status, not this derived one.
+ * Rule, evaluated top-to-bottom:
+ *
+ *   1. mediaType === 'movie'             -> status  (verbatim; movies have no
+ *                                                    episode concept)
+ *   2. totalEpisodes === 0               -> status  (verbatim; total unknown,
+ *                                                    e.g. right after add /
+ *                                                    before the first sync —
+ *                                                    "unknown", NOT "nothing
+ *                                                    watched" — so NEVER forced
+ *                                                    to PLANNED)
+ *   3. status ∈ { PAUSED, DROPPED }      -> status  (verbatim; an explicit pause
+ *                                                    / abandon is the user's
+ *                                                    choice and is NEVER
+ *                                                    progress-derived, at 0% or
+ *                                                    100%)
+ *   // otherwise (status ∈ {PLANNED,WATCHING,COMPLETED} AND totalEpisodes > 0):
+ *   4. watchedEpisodes === 0             -> PLANNED    ("À voir")
+ *   5. watchedEpisodes >= totalEpisodes  -> COMPLETED  ("Terminé"; defensive >=)
+ *   6. otherwise                         -> WATCHING   ("En cours")
+ *
+ * Pure function of the four inputs — same inputs always yield the same output,
+ * no clock, no I/O, no mutation of the argument.
+ *
+ * SQL parity (L3): this exact CASE ladder will ALSO be expressed in SQL in the
+ * library repository (a `CASE ... END` computing the effective status directly
+ * in the query so the status filter / sort operate on the derived value
+ * without loading every row). This TS policy stays the single source of truth;
+ * an e2e cross-check asserts SQL ≡ policy on a shared fixture matrix so the two
+ * encodings can never silently diverge.
  */
 export interface DeriveEffectiveStatusInput {
   /** The persisted, explicit user intent — passed through untouched by callers. */
@@ -29,18 +54,20 @@ export interface DeriveEffectiveStatusInput {
 }
 
 export function deriveEffectiveStatus(input: DeriveEffectiveStatusInput): TrackStatus {
-  // Only a show with a KNOWN episode count (totalEpisodes > 0) can be derived.
-  // A movie, or a show whose total is still unknown (0, e.g. right after add /
-  // before the first sync), always passes `status` through untouched — total 0
-  // is "unknown", never "no longer fully watched" (AC7/AC9).
-  const isKnownShow = input.mediaType === 'show' && input.totalEpisodes > 0;
-  const isFullyWatched = isKnownShow && input.watchedEpisodes >= input.totalEpisodes;
-
-  if (input.status === TrackStatus.WATCHING && isFullyWatched) {
+  if (input.mediaType === 'movie') {
+    return input.status;
+  }
+  if (input.totalEpisodes === 0) {
+    return input.status;
+  }
+  if (input.status === TrackStatus.PAUSED || input.status === TrackStatus.DROPPED) {
+    return input.status;
+  }
+  if (input.watchedEpisodes === 0) {
+    return TrackStatus.PLANNED;
+  }
+  if (input.watchedEpisodes >= input.totalEpisodes) {
     return TrackStatus.COMPLETED;
   }
-  if (input.status === TrackStatus.COMPLETED && isKnownShow && !isFullyWatched) {
-    return TrackStatus.WATCHING;
-  }
-  return input.status;
+  return TrackStatus.WATCHING;
 }
