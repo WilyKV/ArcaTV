@@ -237,6 +237,31 @@
 - [x] Review code : verdict GO
 - [x] Décision d'archi : rating dérivé par jointure (pas de dénormalisation)
 
+
+### L4 — UI bibliothèque (frontend) ✅ COMPLET
+
+**État** : Frontend TDD livré, 854/854 tests verts de bout en bout
+
+- [x] Affichage note utilisateur sur `LibraryCard` — champ `rating` 1–10 affiché en étoile (★ n), masqué si non noté
+- [x] Extension API client et hooks TanStack Query :
+  - `buildLibraryQuery` étendu : `search`, `mediaType`, `ratingMin`, `sort`, `order` propagés
+  - Hook `useLibrary` étendu : `queryKey` sensible à chaque param (invalidation granulaire)
+- [x] Contrôles interactifs sur `LibraryPage` :
+  - Barre de recherche debouncée (hook `useDebouncedValue` extrait dans `apps/web/src/lib/hooks/use-debounced-value.ts`, réutilisé par `SearchPage`)
+  - Filtre type de média : all / show / movie
+  - Filtre note minimale : ratingMin (select 1–10 ou vide)
+  - Sélecteurs tri : title / rating / progress / updatedAt / addedAt + ordre asc / desc
+  - Chaque changement reset page à 1
+  - `sort`/`order` omis du query tant que non choisis (défauts backend préservés)
+- [x] i18n fr/en symétrique :
+  - Clés `library.mediaType*` (all/show/movie)
+  - Clés `library.rating*` (label, min)
+  - Clés `library.sort.*` (title/rating/progress/updatedAt/addedAt)
+  - Clés `library.order.*` (asc/desc)
+  - Clé `library.searchLabel`
+- [x] Tests frontend : 854/854 suite web complète ✅ (accessibilité rôles/labels, debounce fake timers)
+- [x] Typecheck + lint monorepo : OK
+- [x] **Tranche « URL-sync des filtres » volontairement différée** — l'état recherche/filtres/tri/page en state local (pas de `validateSearch` sur `libraryRoute`) → vue non partageable/rechargeable via URL (pattern nouveau pour l'app). Tracée en dette technique (voir ci-dessous)
 ---
 
 ## 📋 Backlog — « App ultra complète » (post-M1)
@@ -297,7 +322,7 @@
 | Élément | État | Notes |
 |---------|------|-------|
 | Tests partagés | ✅ ~472 | Zod contracts (importJobResponseSchema, importJobListResponseSchema, importJobIdParamSchema, importRecord*, librarySortSchema, libraryQuerySchema, libraryItemSchema, et al.) |
-| Tests web | ✅ ~820 | React + TanStack (T-g UI import + hooks A/B : useImportRecords, useRetryImport, Pagination, UnresolvedRecordsList + Library v2) |
+| Tests web | ✅ ~854 | React + TanStack (T-g UI import + hooks A/B : useImportRecords, useRetryImport, Pagination, UnresolvedRecordsList + Library v2 : search debouncée, filtres type/note, tri/ordre, affichage note) |
 | Tests API (unit) | ✅ ~1186 | Jest + Prisma (+ unit A/B : deriveEffectiveStatus, retry logic, pagination query + list-library 26 tests) |
 | Tests API (intégration) | ✅ ~485 | Testcontainers + TMDB mocké (import-repositories 54, import-http 23, tracking-http 33, +4 parité statut effectif, +4 escape LIKE) |
 | Typecheck (monorepo) | ✅ Propre | `pnpm -w typecheck` (1 warning react-refresh connu/tracé) |
@@ -350,6 +375,10 @@ Identifiées en review (sécurité/code), non bloquantes :
 - **Lignes d'historique cliquables** : `ImportPage` liste les jobs mais chaque ligne n'est pas cliquable pour rouvrir le détail/rapport d'un job passé
 - **Peupler `summary` dans `mapToResponse`** : bloc summary ImportReport actuellement conditionnel côté UI, souvent vide — à enrichir avec contage par statut depuis backend (amélioration post-A livraison)
 
+
+### Library v2 (post-review — non bloquantes, feedback frontend)
+
+- **URL-sync des filtres bibliothèque différé** : l'état recherche/filtres/tri/page est en state local (pas de `validateSearch` sur `libraryRoute`) → vue non partageable/rechargeable via URL. Pattern nouveau pour l'app (aucun précédent sauf le param `redirect` du login). À traiter en tranche dédiée. Réf. `apps/web/src/router.tsx`, `LibraryPage.tsx`.
 ### Dette post-M1 consolidée (déjà tracée — rappel)
 
 - **Backend durcissement prod** : BullMQ multi-instance (remplacer scheduler mono-instance / mutex Set) + `retryCount` anti boot-loop (cf. ADR-0011 ci-dessous, Backlog « Durcissements production »)
@@ -398,4 +427,4 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 
 ---
 
-**Dernière mise à jour** : 11 juillet 2026 | **État** : M1 COMPLÈTE + Améliorations post-M1 ✅ livrées + **Library overhaul v2 TERMINÉE** (branche feat/library-v2) : L1 statut dérivé 3 buckets ✅, L2 contrat recherche/filtres/tri/note ✅, L3 câblage use-case+repo SQL parité ✅, rating dérivé par jointure — tests verts de bout en bout, review GO ; + dette escape LIKE corrigée (micro-cycle TDD, helper escapeLike + ESCAPE)
+**Dernière mise à jour** : 11 juillet 2026 | **État** : M1 COMPLÈTE + Améliorations post-M1 ✅ livrées + **Library overhaul v2 TERMINÉE** (branche feat/library-v2) : L1 statut dérivé 3 buckets ✅, L2 contrat recherche/filtres/tri/note ✅, L3 câblage use-case+repo SQL parité ✅, L4 UI frontend (recherche debouncée, filtres type/note, tri/ordre, affichage note ; URL-sync différé) ✅, rating dérivé par jointure — tests verts de bout en bout, review GO ; + dette escape LIKE corrigée (micro-cycle TDD, helper escapeLike + ESCAPE)
