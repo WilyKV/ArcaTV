@@ -3,10 +3,17 @@ import { describe, expect, it } from 'vitest';
 import {
   importJobListResponseSchema,
   importJobResponseSchema,
+  importRecordListResponseSchema,
+  importRecordSchema,
+  importRecordStatusSchema,
+  importRecordsQuerySchema,
   importStatusSchema,
   importSummarySchema,
   type ImportJobListResponse,
   type ImportJobResponse,
+  type ImportRecord,
+  type ImportRecordListResponse,
+  type ImportRecordsQuery,
   type ImportSummary,
 } from '../src/contracts/import.contract.js';
 
@@ -376,5 +383,247 @@ describe('importJobListResponseSchema', () => {
   it('exposes ImportJobListResponse as the array element type (compile-time guard)', () => {
     const list: ImportJobListResponse = [VALID_JOB, SECOND_JOB];
     expect(list).toHaveLength(2);
+  });
+});
+
+/**
+ * ============================================================================
+ * NOTE FOR THE GREEN-PHASE DEVELOPER — Feature B (VOIR + RETENTER unresolved)
+ * ============================================================================
+ * FOUR new exports must be added to
+ * `packages/shared/src/contracts/import.contract.ts` AND surfaced from the
+ * package barrel by extending the SAME explicit re-export block in
+ * `packages/shared/src/contracts/index.ts` that already lists
+ * `importJobResponseSchema`/`importJobListResponseSchema`/… — add:
+ *
+ *   importRecordStatusSchema,        type ImportRecordStatus
+ *   importRecordSchema,              type ImportRecord
+ *   importRecordListResponseSchema,  type ImportRecordListResponse
+ *   importRecordsQuerySchema,        type ImportRecordsQuery
+ *
+ * Expected contract (mirrors every sibling: `.strict()` everywhere, query
+ * numeric fields `z.coerce`-d because HTTP query params always arrive as
+ * strings — same convention as `libraryQuerySchema`/`searchCatalogQuerySchema`):
+ *
+ *   // Full ImportRecord lifecycle status (mirrors the API-side
+ *   // `ImportRecordStatus` union in
+ *   // apps/api/src/import/application/ports/import-record-repository.port.ts):
+ *   export const importRecordStatusSchema = z.enum([
+ *     'PENDING', 'RESOLVED', 'UNRESOLVED', 'IGNORED',
+ *   ]);
+ *   export type ImportRecordStatus = z.infer<typeof importRecordStatusSchema>;
+ *
+ *   // One record row on the wire — the manual-resolution UI view. NOTE the
+ *   // shape is deliberately NOT `ImportRecordRow` (the internal repo type):
+ *   // `rawPayload`/`createdAt` are dropped, `fileTag` is projected out of
+ *   // `rawPayload.fileTag`, and `resolutionNote` is surfaced.
+ *   export const importRecordSchema = z.object({
+ *     id: z.string().uuid(),
+ *     rowNumber: z.number().int().nullable(),
+ *     resolutionNote: z.string().nullable(),
+ *     fileTag: z.string(),
+ *   }).strict();
+ *   export type ImportRecord = z.infer<typeof importRecordSchema>;
+ *
+ *   // Keyset-paginated envelope: `nextCursor` is the id of the last item
+ *   // when a full page was returned, else null (opaque cursor — a bare
+ *   // `z.string()`, NOT `.uuid()`, so the schema never over-constrains the
+ *   // cursor contract even though today's cursor happens to be a record id).
+ *   export const importRecordListResponseSchema = z.object({
+ *     items: z.array(importRecordSchema),
+ *     nextCursor: z.string().nullable(),
+ *   }).strict();
+ *   export type ImportRecordListResponse = z.infer<typeof importRecordListResponseSchema>;
+ *
+ *   // Query for GET /import/:id/records. `status` is RESTRICTED to the two
+ *   // user-actionable states (UNRESOLVED default, IGNORED) — a UI never
+ *   // paginates PENDING/RESOLVED here, so those are rejected outright rather
+ *   // than silently accepted. `take` is bounded (default 50, max 200) to
+ *   // cap a single-query read, same rationale as libraryQuerySchema.pageSize.
+ *   export const importRecordsQuerySchema = z.object({
+ *     status: z.enum(['UNRESOLVED', 'IGNORED']).default('UNRESOLVED'),
+ *     afterId: z.string().uuid().optional(),
+ *     take: z.coerce.number().int().positive().max(200).default(50),
+ *   }).strict();
+ *   export type ImportRecordsQuery = z.infer<typeof importRecordsQuerySchema>;
+ * ============================================================================
+ */
+
+describe('importRecordStatusSchema', () => {
+  it.each(['PENDING', 'RESOLVED', 'UNRESOLVED', 'IGNORED'])('accepts "%s"', (status) => {
+    expect(importRecordStatusSchema.safeParse(status).success).toBe(true);
+  });
+
+  it('rejects an unknown status literal', () => {
+    expect(importRecordStatusSchema.safeParse('SKIPPED').success).toBe(false);
+  });
+
+  it('rejects a lower-case status (case-sensitive)', () => {
+    expect(importRecordStatusSchema.safeParse('unresolved').success).toBe(false);
+  });
+
+  it('rejects a non-string value', () => {
+    expect(importRecordStatusSchema.safeParse(1).success).toBe(false);
+  });
+});
+
+describe('importRecordSchema', () => {
+  const VALID_RECORD: ImportRecord = {
+    id: VALID_UUID,
+    rowNumber: 7,
+    resolutionNote: 'No TMDB match for tvdbId 9999',
+    fileTag: 'tracking-prod-records-v2.csv',
+  };
+
+  it('accepts a well-formed record', () => {
+    expect(importRecordSchema.safeParse(VALID_RECORD).success).toBe(true);
+  });
+
+  it('accepts a null rowNumber (a record may have no source line number)', () => {
+    expect(importRecordSchema.safeParse({ ...VALID_RECORD, rowNumber: null }).success).toBe(true);
+  });
+
+  it('accepts a null resolutionNote (no note attached yet)', () => {
+    expect(importRecordSchema.safeParse({ ...VALID_RECORD, resolutionNote: null }).success).toBe(true);
+  });
+
+  it('rejects a non-uuid id', () => {
+    expect(importRecordSchema.safeParse({ ...VALID_RECORD, id: 'not-a-uuid' }).success).toBe(false);
+  });
+
+  it('rejects a non-integer rowNumber', () => {
+    expect(importRecordSchema.safeParse({ ...VALID_RECORD, rowNumber: 1.5 }).success).toBe(false);
+  });
+
+  it('rejects a null fileTag (fileTag is a required, non-nullable string)', () => {
+    expect(importRecordSchema.safeParse({ ...VALID_RECORD, fileTag: null }).success).toBe(false);
+  });
+
+  it('rejects a record missing the fileTag field entirely', () => {
+    const { fileTag: _omit, ...withoutFileTag } = VALID_RECORD;
+    expect(importRecordSchema.safeParse(withoutFileTag).success).toBe(false);
+  });
+
+  it('rejects a record missing the resolutionNote key (nullable ≠ optional — the key must be present)', () => {
+    const { resolutionNote: _omit, ...withoutNote } = VALID_RECORD;
+    expect(importRecordSchema.safeParse(withoutNote).success).toBe(false);
+  });
+
+  it('rejects an unexpected extra field (.strict()), e.g. a leaked rawPayload', () => {
+    expect(
+      importRecordSchema.safeParse({ ...VALID_RECORD, rawPayload: { fileTag: 'x' } }).success,
+    ).toBe(false);
+  });
+});
+
+describe('importRecordListResponseSchema', () => {
+  const VALID_RECORD: ImportRecord = {
+    id: VALID_UUID,
+    rowNumber: 7,
+    resolutionNote: null,
+    fileTag: 'tracking-prod-records-v2.csv',
+  };
+  const SECOND_RECORD: ImportRecord = {
+    id: '018f5e3a-9c3e-7c3a-9c3e-0000000000f2',
+    rowNumber: 8,
+    resolutionNote: 'ambiguous title',
+    fileTag: 'tracking-prod-records-v2.csv',
+  };
+
+  it('accepts an empty page with a null cursor (no unresolved records)', () => {
+    expect(importRecordListResponseSchema.safeParse({ items: [], nextCursor: null }).success).toBe(true);
+  });
+
+  it('accepts a full page carrying a non-null cursor', () => {
+    expect(
+      importRecordListResponseSchema.safeParse({
+        items: [VALID_RECORD, SECOND_RECORD],
+        nextCursor: SECOND_RECORD.id,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('parses to an object exposing the same items length and cursor', () => {
+    const parsed: ImportRecordListResponse = importRecordListResponseSchema.parse({
+      items: [VALID_RECORD],
+      nextCursor: null,
+    });
+    expect(parsed.items).toHaveLength(1);
+    expect(parsed.nextCursor).toBeNull();
+  });
+
+  it('rejects a payload missing the nextCursor key (must be present, may be null)', () => {
+    expect(importRecordListResponseSchema.safeParse({ items: [] }).success).toBe(false);
+  });
+
+  it('rejects a non-array items', () => {
+    expect(importRecordListResponseSchema.safeParse({ items: VALID_RECORD, nextCursor: null }).success).toBe(
+      false,
+    );
+  });
+
+  it('rejects when ANY item carries an unexpected extra field (per-item .strict())', () => {
+    expect(
+      importRecordListResponseSchema.safeParse({
+        items: [{ ...VALID_RECORD, leaked: true }],
+        nextCursor: null,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects an unexpected extra top-level field (.strict())', () => {
+    expect(
+      importRecordListResponseSchema.safeParse({ items: [], nextCursor: null, total: 0 }).success,
+    ).toBe(false);
+  });
+});
+
+describe('importRecordsQuerySchema', () => {
+  it('defaults status to UNRESOLVED and take to 50 when nothing is supplied', () => {
+    const parsed: ImportRecordsQuery = importRecordsQuerySchema.parse({});
+    expect(parsed.status).toBe('UNRESOLVED');
+    expect(parsed.take).toBe(50);
+    expect(parsed.afterId).toBeUndefined();
+  });
+
+  it('accepts status IGNORED', () => {
+    expect(importRecordsQuerySchema.safeParse({ status: 'IGNORED' }).success).toBe(true);
+  });
+
+  it.each(['PENDING', 'RESOLVED'])('rejects the non-actionable status "%s" (query is UNRESOLVED|IGNORED only)', (status) => {
+    expect(importRecordsQuerySchema.safeParse({ status }).success).toBe(false);
+  });
+
+  it('coerces a numeric-string take ("25") to the number 25', () => {
+    const parsed = importRecordsQuerySchema.parse({ take: '25' });
+    expect(parsed.take).toBe(25);
+  });
+
+  it('accepts take at the 200 upper bound', () => {
+    expect(importRecordsQuerySchema.safeParse({ take: '200' }).success).toBe(true);
+  });
+
+  it('rejects a take above the 200 upper bound', () => {
+    expect(importRecordsQuerySchema.safeParse({ take: '201' }).success).toBe(false);
+  });
+
+  it.each(['0', '-1'])('rejects a non-positive take "%s"', (take) => {
+    expect(importRecordsQuerySchema.safeParse({ take }).success).toBe(false);
+  });
+
+  it('rejects a non-integer take (1.5)', () => {
+    expect(importRecordsQuerySchema.safeParse({ take: '1.5' }).success).toBe(false);
+  });
+
+  it('accepts a valid uuid afterId cursor', () => {
+    expect(importRecordsQuerySchema.safeParse({ afterId: VALID_UUID }).success).toBe(true);
+  });
+
+  it('rejects a non-uuid afterId cursor', () => {
+    expect(importRecordsQuerySchema.safeParse({ afterId: 'not-a-uuid' }).success).toBe(false);
+  });
+
+  it('rejects an unexpected extra field (.strict())', () => {
+    expect(importRecordsQuerySchema.safeParse({ page: 2 }).success).toBe(false);
   });
 });

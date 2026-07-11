@@ -47,6 +47,21 @@ export class ImportArchiveUnreadableError extends Error {
 }
 
 /**
+ * Raised when a retry is requested (RETENTER unresolved records) while the
+ * import job is still PENDING or PROCESSING — the request conflicts with the
+ * job's current state (HTTP 409). No caller-supplied input, same
+ * anti-enumeration shape as `ImportJobNotFoundError`.
+ */
+export class ImportJobProcessingError extends Error {
+  readonly code = 'IMPORT_JOB_PROCESSING';
+
+  constructor() {
+    super('The import job is still being processed.');
+    this.name = 'ImportJobProcessingError';
+  }
+}
+
+/**
  * Raised by `mapTvTimeStatusToTrackStatus` when a TV Time follow-status
  * string is not one of the three known values ('following' | 'archived' |
  * 'for-later') — see domain/tvtime-status-to-track-status.ts. No

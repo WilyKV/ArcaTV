@@ -68,3 +68,61 @@ export const importJobIdParamSchema = z
   .strict();
 
 export type ImportJobIdParam = z.infer<typeof importJobIdParamSchema>;
+
+/**
+ * Feature B (VOIR + RETENTER unresolved records).
+ *
+ * Full `ImportRecord` lifecycle status (mirrors the API-side
+ * `ImportRecordStatus` union in
+ * apps/api/src/import/application/ports/import-record-repository.port.ts).
+ */
+export const importRecordStatusSchema = z.enum(['PENDING', 'RESOLVED', 'UNRESOLVED', 'IGNORED']);
+
+export type ImportRecordStatus = z.infer<typeof importRecordStatusSchema>;
+
+/**
+ * One record row on the wire — the manual-resolution UI view. The shape is
+ * deliberately NOT `ImportRecordRow` (the internal repo type): `rawPayload`/
+ * `createdAt` are dropped, `fileTag` is projected out of `rawPayload.fileTag`,
+ * and `resolutionNote` is surfaced.
+ */
+export const importRecordSchema = z
+  .object({
+    id: z.string().uuid(),
+    rowNumber: z.number().int().nullable(),
+    resolutionNote: z.string().nullable(),
+    fileTag: z.string(),
+  })
+  .strict();
+
+export type ImportRecord = z.infer<typeof importRecordSchema>;
+
+/**
+ * Keyset-paginated envelope: `nextCursor` is the id of the last item when a
+ * full page was returned, else null (opaque cursor — a bare `z.string()`, NOT
+ * `.uuid()`, so the schema never over-constrains the cursor contract).
+ */
+export const importRecordListResponseSchema = z
+  .object({
+    items: z.array(importRecordSchema),
+    nextCursor: z.string().nullable(),
+  })
+  .strict();
+
+export type ImportRecordListResponse = z.infer<typeof importRecordListResponseSchema>;
+
+/**
+ * Query for GET /import/:id/records. `status` is RESTRICTED to the two
+ * user-actionable states (UNRESOLVED default, IGNORED). `take` is bounded
+ * (default 50, max 200), same rationale as `libraryQuerySchema.pageSize`;
+ * `z.coerce`-d because HTTP query params always arrive as strings.
+ */
+export const importRecordsQuerySchema = z
+  .object({
+    status: z.enum(['UNRESOLVED', 'IGNORED']).default('UNRESOLVED'),
+    afterId: z.string().uuid().optional(),
+    take: z.coerce.number().int().positive().max(200).default(50),
+  })
+  .strict();
+
+export type ImportRecordsQuery = z.infer<typeof importRecordsQuerySchema>;

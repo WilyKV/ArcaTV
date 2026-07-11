@@ -3,15 +3,25 @@ import { Catch } from '@nestjs/common';
 import { createProblemDetails } from '@bingelog/shared';
 import type { Request, Response } from 'express';
 
-import { ImportArchiveTooLargeError, ImportArchiveUnreadableError, ImportJobNotFoundError } from '../domain/errors.js';
+import {
+  ImportArchiveTooLargeError,
+  ImportArchiveUnreadableError,
+  ImportJobNotFoundError,
+  ImportJobProcessingError,
+} from '../domain/errors.js';
 
-type ImportDomainError = ImportJobNotFoundError | ImportArchiveTooLargeError | ImportArchiveUnreadableError;
+type ImportDomainError =
+  | ImportJobNotFoundError
+  | ImportArchiveTooLargeError
+  | ImportArchiveUnreadableError
+  | ImportJobProcessingError;
 
 /** HTTP status per domain error, keyed by the error's own `code`. */
 const STATUS_BY_ERROR_CODE: Record<ImportDomainError['code'], number> = {
   IMPORT_JOB_NOT_FOUND: 404,
   IMPORT_ARCHIVE_TOO_LARGE: 413,
   IMPORT_ARCHIVE_UNREADABLE: 422,
+  IMPORT_JOB_PROCESSING: 409,
 };
 
 /**
@@ -28,7 +38,7 @@ const STATUS_BY_ERROR_CODE: Record<ImportDomainError['code'], number> = {
  * (corrupted/non-ZIP content) are raised by `ZipArchiveReader` and only
  * caught here.
  */
-@Catch(ImportJobNotFoundError, ImportArchiveTooLargeError, ImportArchiveUnreadableError)
+@Catch(ImportJobNotFoundError, ImportArchiveTooLargeError, ImportArchiveUnreadableError, ImportJobProcessingError)
 export class ImportErrorFilter implements ExceptionFilter {
   catch(exception: ImportDomainError, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();

@@ -143,6 +143,7 @@ export class PrismaImportRepository implements ImportJobRepositoryPort, ImportRe
       rowNumber: row.rowNumber,
       rawPayload: row.rawPayload,
       createdAt: row.createdAt.toISOString(),
+      resolutionNote: row.resolutionNote,
     }));
   }
 
@@ -150,6 +151,21 @@ export class PrismaImportRepository implements ImportJobRepositoryPort, ImportRe
     await this.prisma.importRecord.update({
       where: { id: recordId },
       data: { status, resolutionNote },
+    });
+  }
+
+  async resetUnresolvedToPending(jobId: string): Promise<number> {
+    const { count } = await this.prisma.importRecord.updateMany({
+      where: { importJobId: jobId, status: 'UNRESOLVED' },
+      data: { status: 'PENDING', resolutionNote: null },
+    });
+    return count;
+  }
+
+  async markPending(jobId: string): Promise<void> {
+    await this.prisma.importJob.update({
+      where: { id: jobId },
+      data: { status: 'PENDING', completedAt: null },
     });
   }
 

@@ -68,6 +68,12 @@ export interface ImportJobRepositoryPort {
   markProcessing(jobId: string, startedAt: string): Promise<boolean>;
   finalize(jobId: string, input: FinalizeImportJobInput): Promise<void>;
   /**
+   * Feature B (RETENTER): flips the job back to PENDING and clears
+   * `completedAt`, so the scheduler re-processes it. Scoped ONLY by `jobId` —
+   * the job was already resolved for the current user one layer up.
+   */
+  markPending(jobId: string): Promise<void>;
+  /**
    * Recomputes `processedRecords` (count of RESOLVED records) and
    * `unresolvedRecords` (count of UNRESOLVED records) for the job from its
    * `ImportRecord` rows, persists them, and returns the computed values.

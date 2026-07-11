@@ -17,6 +17,12 @@ export interface ImportRecordRow {
   rowNumber: number | null;
   rawPayload: unknown;
   createdAt: string;
+  /**
+   * The persisted manual-resolution note for this record (Feature B — VOIR).
+   * `null` when no note is attached yet. Purely additive:
+   * `ProcessImportJobUseCase` does not read it.
+   */
+  resolutionNote: string | null;
 }
 
 /**
@@ -48,6 +54,13 @@ export interface ImportRecordRepositoryPort {
     options?: { afterId?: string; take: number },
   ): Promise<ImportRecordRow[]>;
   updateStatus(recordId: string, status: ImportRecordStatus, resolutionNote: string | null): Promise<void>;
+  /**
+   * Feature B (RETENTER): flips every UNRESOLVED record of the job back to
+   * PENDING and clears its `resolutionNote`, so the resumable pipeline
+   * re-processes them. Returns the number of rows reset. Scoped ONLY by
+   * `jobId` — the job was already resolved for the current user one layer up.
+   */
+  resetUnresolvedToPending(jobId: string): Promise<number>;
 }
 
 /** DI token for `ImportRecordRepositoryPort` (an interface, erased at runtime). */

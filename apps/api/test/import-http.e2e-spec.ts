@@ -7,7 +7,13 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { PrismaClient } from '@prisma/client';
 import { ZodValidationPipe } from 'nestjs-zod';
-import { importJobResponseSchema, type AccessTokenResponse, type ImportJobResponse } from '@bingelog/shared';
+import {
+  importJobResponseSchema,
+  importRecordListResponseSchema,
+  type AccessTokenResponse,
+  type ImportJobResponse,
+  type ImportRecordListResponse,
+} from '@bingelog/shared';
 import { describe, expect, it, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 
@@ -340,6 +346,221 @@ describe('import HTTP endpoints (e2e)', () => {
 
     it('rejects an unauthenticated request -> 401', async () => {
       await request(httpServer()).get('/api/v1/import').expect(401);
+    });
+  });
+
+  /**
+   * ==========================================================================
+   * NOTE FOR THE GREEN-PHASE DEVELOPER — Feature B (VOIR + RETENTER) e2e
+   * ==========================================================================
+   * Two NEW routes exercised end-to-end through the REAL HTTP stack:
+   *
+   *   GET  /api/v1/import/:importJobId/records   -> 200 (paginated unresolved
+   *        rows for the owner) / 404 (unknown or another user's job) / 401.
+   *   POST /api/v1/import/:importJobId/retry      -> 202 (job flipped back to
+   *        PENDING, UNRESOLVED rows reset to PENDING, re-enqueued) / 404
+   *        (another user's job) / 409 (job still PENDING/PROCESSING) / 401.
+   *
+   * These tests SEED a terminal job + its records DIRECTLY via Prisma (like
+   * import-async.e2e-spec.ts's boot-resume test) rather than driving the full
+   * upload->resolve pipeline, so they stay deterministic WITHOUT a TMDB mock:
+   * the seeded UNRESOLVED records carry a deliberately OUT-OF-SCOPE `fileTag`
+   * (no dispatch branch handles it), so when the retry re-enqueues processing,
+   * `ProcessImportJobUseCase` leaves them PENDING (R5: unknown fileTag stays
+   * PENDING, is never re-marked UNRESOLVED and never resolved) and never
+   * touches the network — which is exactly what makes the "records reset to
+   * PENDING / never re-UNRESOLVED" assertions race-free against the
+   * fire-and-forget background worker.
+   * ==========================================================================
+   */
+  describe('Feature B — GET /:id/records + POST /:id/retry', () => {
+    const OUT_OF_SCOPE_FILE_TAG = 'feature-b-retry-e2e-out-of-scope.csv';
+
+    async function userAId(): Promise<string> {
+      const user = await prisma.user.findFirstOrThrow({ where: { email: 'import-http-suite-a@bingelog.test' } });
+      return user.id;
+    }
+
+    async function seedTerminalJobWithUnresolved(
+      userId: string,
+      opts: { checksum: string; unresolvedCount: number },
+    ): Promise<string> {
+      const job = await prisma.importJob.create({
+        data: {
+          userId,
+          status: 'COMPLETED_WITH_ERRORS',
+          sourceFormat: 'v2-consolidated',
+          fileName: 'feature-b-seed.zip',
+          fileChecksum: opts.checksum,
+          totalRecords: opts.unresolvedCount,
+          processedRecords: 0,
+          unresolvedRecords: opts.unresolvedCount,
+          startedAt: new Date('2026-07-09T10:00:00.000Z'),
+          completedAt: new Date('2026-07-09T10:05:00.000Z'),
+        },
+      });
+      for (let i = 0; i < opts.unresolvedCount; i += 1) {
+        await prisma.importRecord.create({
+          data: {
+            importJobId: job.id,
+            rowNumber: i + 1,
+            status: 'UNRESOLVED',
+            resolutionNote: `seeded unresolved note ${i + 1}`,
+            rawPayload: { fileTag: OUT_OF_SCOPE_FILE_TAG, columns: { row: String(i + 1) } },
+          },
+        });
+      }
+      return job.id;
+    }
+
+    async function pollJobStatus(
+      jobId: string,
+      predicate: (status: ImportJobResponse['status']) => boolean,
+      timeoutMs = 20_000,
+    ): Promise<ImportJobResponse> {
+      const deadline = Date.now() + timeoutMs;
+      for (;;) {
+        const response = await request(httpServer()).get(`/api/v1/import/${jobId}`).set(authedA()).expect(200);
+        const body = importJobResponseSchema.parse(response.body);
+        if (predicate(body.status)) {
+          return body;
+        }
+        if (Date.now() > deadline) {
+          throw new Error(`job ${jobId} never satisfied the status predicate (last status: ${body.status})`);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+    }
+
+    describe('GET /api/v1/import/:importJobId/records', () => {
+      it('returns the UNRESOLVED rows (default status) for the owner, projecting fileTag + resolutionNote', async () => {
+        const userId = await userAId();
+        const jobId = await seedTerminalJobWithUnresolved(userId, {
+          checksum: 'feature-b-records-owner',
+          unresolvedCount: 2,
+        });
+
+        const response = await request(httpServer())
+          .get(`/api/v1/import/${jobId}/records`)
+          .set(authedA())
+          .expect(200);
+
+        const body: ImportRecordListResponse = importRecordListResponseSchema.parse(response.body);
+        expect(body.items).toHaveLength(2);
+        expect(body.nextCursor).toBeNull();
+        expect(body.items.every((item) => item.fileTag === OUT_OF_SCOPE_FILE_TAG)).toBe(true);
+        expect(body.items.every((item) => typeof item.resolutionNote === 'string')).toBe(true);
+      });
+
+      it('paginates via take + nextCursor (afterId keyset walk)', async () => {
+        const userId = await userAId();
+        const jobId = await seedTerminalJobWithUnresolved(userId, {
+          checksum: 'feature-b-records-pagination',
+          unresolvedCount: 3,
+        });
+
+        const firstPage = importRecordListResponseSchema.parse(
+          (await request(httpServer()).get(`/api/v1/import/${jobId}/records?take=2`).set(authedA()).expect(200)).body,
+        );
+        expect(firstPage.items).toHaveLength(2);
+        expect(firstPage.nextCursor).not.toBeNull();
+
+        const secondPage = importRecordListResponseSchema.parse(
+          (
+            await request(httpServer())
+              .get(`/api/v1/import/${jobId}/records?take=2&afterId=${firstPage.nextCursor as string}`)
+              .set(authedA())
+              .expect(200)
+          ).body,
+        );
+        expect(secondPage.items).toHaveLength(1);
+        expect(secondPage.nextCursor).toBeNull();
+      });
+
+      it("returns 404 for another user's job (isolation, anti-enumeration)", async () => {
+        const userId = await userAId();
+        const jobId = await seedTerminalJobWithUnresolved(userId, {
+          checksum: 'feature-b-records-isolation',
+          unresolvedCount: 1,
+        });
+
+        await request(httpServer()).get(`/api/v1/import/${jobId}/records`).set(authedB()).expect(404);
+      });
+
+      it('rejects a bad status query value (RESOLVED is not user-actionable) -> 400', async () => {
+        const userId = await userAId();
+        const jobId = await seedTerminalJobWithUnresolved(userId, {
+          checksum: 'feature-b-records-bad-status',
+          unresolvedCount: 1,
+        });
+
+        await request(httpServer())
+          .get(`/api/v1/import/${jobId}/records?status=RESOLVED`)
+          .set(authedA())
+          .expect(400);
+      });
+
+      it('rejects an unauthenticated request -> 401', async () => {
+        await request(httpServer())
+          .get('/api/v1/import/00000000-0000-4000-8000-000000000000/records')
+          .expect(401);
+      });
+    });
+
+    describe('POST /api/v1/import/:importJobId/retry', () => {
+      it('flips UNRESOLVED rows back to PENDING, returns 202 + a PENDING job, and re-enqueues processing (le traitement repart)', async () => {
+        const userId = await userAId();
+        const jobId = await seedTerminalJobWithUnresolved(userId, {
+          checksum: 'feature-b-retry-roundtrip',
+          unresolvedCount: 3,
+        });
+
+        const response = await request(httpServer())
+          .post(`/api/v1/import/${jobId}/retry`)
+          .set(authedA())
+          .expect(202);
+
+        const body = importJobResponseSchema.parse(response.body);
+        expect(body.id).toBe(jobId);
+        expect(body.status).toBe('PENDING');
+        expect(body.completedAt).toBeNull();
+
+        // The UNRESOLVED rows were reset to PENDING. The out-of-scope fileTag
+        // guarantees re-processing never re-marks them UNRESOLVED, so this
+        // assertion is race-free against the background worker.
+        const unresolvedCount = await prisma.importRecord.count({
+          where: { importJobId: jobId, status: 'UNRESOLVED' },
+        });
+        expect(unresolvedCount).toBe(0);
+
+        // Proof the job was actually re-enqueued (processing restarted): the
+        // scheduler picks it up and markProcessing flips PENDING -> PROCESSING.
+        // (An out-of-scope-only job never finalizes, so PROCESSING is its
+        // deterministic resting state — see the block header note.)
+        const observed = await pollJobStatus(jobId, (status) => status === 'PROCESSING');
+        expect(observed.status).toBe('PROCESSING');
+      }, 30_000);
+
+      it("returns 404 for another user's job (isolation) and does NOT reset its records", async () => {
+        const userId = await userAId();
+        const jobId = await seedTerminalJobWithUnresolved(userId, {
+          checksum: 'feature-b-retry-isolation',
+          unresolvedCount: 2,
+        });
+
+        await request(httpServer()).post(`/api/v1/import/${jobId}/retry`).set(authedB()).expect(404);
+
+        const unresolvedCount = await prisma.importRecord.count({
+          where: { importJobId: jobId, status: 'UNRESOLVED' },
+        });
+        expect(unresolvedCount).toBe(2);
+      });
+
+      it('rejects an unauthenticated request -> 401', async () => {
+        await request(httpServer())
+          .post('/api/v1/import/00000000-0000-4000-8000-000000000000/retry')
+          .expect(401);
+      });
     });
   });
 });

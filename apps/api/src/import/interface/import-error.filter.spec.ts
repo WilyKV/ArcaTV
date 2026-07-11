@@ -1,7 +1,12 @@
 import type { ArgumentsHost } from '@nestjs/common';
 import { describe, expect, it, jest } from '@jest/globals';
 
-import { ImportArchiveTooLargeError, ImportArchiveUnreadableError, ImportJobNotFoundError } from '../domain/errors.js';
+import {
+  ImportArchiveTooLargeError,
+  ImportArchiveUnreadableError,
+  ImportJobNotFoundError,
+  ImportJobProcessingError,
+} from '../domain/errors.js';
 import { ImportErrorFilter } from './import-error.filter.js';
 
 /**
@@ -245,6 +250,69 @@ describe('ImportErrorFilter', () => {
 
       expect(response.status).not.toHaveBeenCalledWith(500);
       expect(response.status).toHaveBeenCalledWith(422);
+    });
+  });
+
+  /**
+   * ==========================================================================
+   * NOTE FOR THE GREEN-PHASE DEVELOPER — Feature B (T-h2, RETENTER)
+   * ==========================================================================
+   * `ImportErrorFilter` must ALSO `@Catch(ImportJobProcessingError)` and map
+   * it to HTTP 409 (Conflict) — a retry was requested while the job is still
+   * PENDING/PROCESSING, i.e. the request conflicts with the job's current
+   * state. Same problem+json body shape as the other domain errors
+   * (`code`/`title`/`detail`/`instance`), only `status` differs. Extend both
+   * the `@Catch(...)` decorator, the union type, and `STATUS_BY_ERROR_CODE`
+   * with `IMPORT_JOB_PROCESSING: 409`.
+   * ==========================================================================
+   */
+  describe('ImportJobProcessingError (retry requested while job PENDING/PROCESSING)', () => {
+    it('maps to HTTP 409, application/problem+json', () => {
+      const response = createFakeResponse();
+      const host = createHost('/api/v1/import/some-job-id/retry', response);
+      const filter = new ImportErrorFilter();
+
+      filter.catch(new ImportJobProcessingError(), host);
+
+      expect(response.status).toHaveBeenCalledWith(409);
+      expect(response.contentType).toHaveBeenCalledWith('application/problem+json');
+    });
+
+    it('sends a problem+json body carrying the error code, title, detail and instance URL', () => {
+      const response = createFakeResponse();
+      const host = createHost('/api/v1/import/some-job-id/retry', response);
+      const filter = new ImportErrorFilter();
+      const exception = new ImportJobProcessingError();
+
+      filter.catch(exception, host);
+
+      const [sentBody] = response.send.mock.calls[0] ?? [];
+      const body = sentBody as {
+        status: number;
+        title: string;
+        detail?: string;
+        instance?: string;
+        code?: string;
+      };
+
+      expect(body.status).toBe(409);
+      expect(body.title).toBe(exception.name);
+      expect(body.detail).toBe(exception.message);
+      expect(body.instance).toBe('/api/v1/import/some-job-id/retry');
+      expect(body.code).toBe('IMPORT_JOB_PROCESSING');
+      expect(body.code).toBe(exception.code);
+    });
+
+    it('never returns a 404 or 500 for a still-processing conflict (it is a 409)', () => {
+      const response = createFakeResponse();
+      const host = createHost('/api/v1/import/some-job-id/retry', response);
+      const filter = new ImportErrorFilter();
+
+      filter.catch(new ImportJobProcessingError(), host);
+
+      expect(response.status).not.toHaveBeenCalledWith(404);
+      expect(response.status).not.toHaveBeenCalledWith(500);
+      expect(response.status).toHaveBeenCalledWith(409);
     });
   });
 });

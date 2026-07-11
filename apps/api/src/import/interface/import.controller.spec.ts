@@ -1,5 +1,9 @@
 import { BadRequestException, HttpStatus, UnsupportedMediaTypeException } from '@nestjs/common';
-import { importJobResponseSchema, type ImportJobResponse } from '@bingelog/shared';
+import {
+  importJobResponseSchema,
+  importRecordListResponseSchema,
+  type ImportJobResponse,
+} from '@bingelog/shared';
 import { describe, expect, it, jest } from '@jest/globals';
 import type { Response } from 'express';
 
@@ -7,7 +11,9 @@ import type { ImportJobRecord } from '../application/ports/import-job-repository
 import type { CreateImportJobUseCase } from '../application/use-cases/create-import-job.use-case.js';
 import type { GetImportJobUseCase } from '../application/use-cases/get-import-job.use-case.js';
 import type { ListImportJobsUseCase } from '../application/use-cases/list-import-jobs.use-case.js';
-import { ImportJobNotFoundError } from '../domain/errors.js';
+import type { ListImportRecordsUseCase } from '../application/use-cases/list-import-records.use-case.js';
+import type { RetryUnresolvedRecordsUseCase } from '../application/use-cases/retry-unresolved-records.use-case.js';
+import { ImportJobNotFoundError, ImportJobProcessingError } from '../domain/errors.js';
 import type { ImportJobScheduler } from './import-job.scheduler.js';
 import { MAX_IMPORT_FILE_NAME_LENGTH } from './import-limits.constants.js';
 import { ImportController } from './import.controller.js';
@@ -181,15 +187,39 @@ function createController() {
   const scheduler = {
     enqueue: jest.fn<ImportJobScheduler['enqueue']>((_jobId: string, _userId: string) => undefined),
   };
+  // Feature B (T-h1/T-h2): two NEW use-cases. They are appended to the
+  // ImportController constructor AFTER `scheduler` (additive — the existing
+  // create/get/list/scheduler order is unchanged):
+  //   constructor(create, get, list, scheduler, listImportRecords, retryUnresolved)
+  const listImportRecordsUseCase = {
+    execute: jest.fn<ListImportRecordsUseCase['execute']>(() =>
+      Promise.resolve({ items: [], nextCursor: null }),
+    ),
+  };
+  const retryUnresolvedRecordsUseCase = {
+    execute: jest.fn<RetryUnresolvedRecordsUseCase['execute']>(() =>
+      Promise.resolve({ job: buildJobRecord({ status: 'PENDING', completedAt: null }), requeued: true }),
+    ),
+  };
 
   const controller = new ImportController(
     createImportJobUseCase as unknown as CreateImportJobUseCase,
     getImportJobUseCase as unknown as GetImportJobUseCase,
     listImportJobsUseCase as unknown as ListImportJobsUseCase,
     scheduler as unknown as ImportJobScheduler,
+    listImportRecordsUseCase as unknown as ListImportRecordsUseCase,
+    retryUnresolvedRecordsUseCase as unknown as RetryUnresolvedRecordsUseCase,
   );
 
-  return { controller, createImportJobUseCase, getImportJobUseCase, listImportJobsUseCase, scheduler };
+  return {
+    controller,
+    createImportJobUseCase,
+    getImportJobUseCase,
+    listImportJobsUseCase,
+    scheduler,
+    listImportRecordsUseCase,
+    retryUnresolvedRecordsUseCase,
+  };
 }
 
 describe('ImportController', () => {
@@ -515,6 +545,201 @@ describe('ImportController', () => {
       const result = await controller.listImportJobs(USER_ID);
 
       expect(result).toEqual([]);
+    });
+  });
+
+  /**
+   * ==========================================================================
+   * NOTE FOR THE GREEN-PHASE DEVELOPER — Feature B (T-h1: VOIR unresolved)
+   * ==========================================================================
+   * NEW route on ImportController:
+   *
+   *   // GET /:importJobId/records
+   *   @Get(':importJobId/records')
+   *   listImportRecords(
+   *     @CurrentUser() userId: string,
+   *     @Param() params: ImportJobIdParamDto,
+   *     @Query() query: ImportRecordsQueryDto,     // NEW dto, see below
+   *   ): Promise<ImportRecordListResponse>;
+   *
+   * The query DTO wraps the shared schema (mirrors LibraryQueryDto):
+   *   // apps/api/src/import/interface/dto/import-records-query.dto.ts
+   *   export class ImportRecordsQueryDto extends createZodDto(importRecordsQuerySchema) {}
+   *
+   * The handler calls
+   *   `listImportRecordsUseCase.execute({ jobId: params.importJobId, userId,
+   *      status: query.status, afterId: query.afterId, take: query.take })`
+   * and returns `importRecordListResponseSchema.parse(result)`. Isolation is
+   * the use-case's job (findById(jobId, userId) -> ImportJobNotFoundError ->
+   * 404 via ImportErrorFilter). NO userId ever comes from the param/query.
+   * ==========================================================================
+   */
+  describe('GET /:importJobId/records (listImportRecords)', () => {
+    const RECORDS_JOB_ID = '018f5e3a-0006-7000-9000-0000000000c0';
+    const RECORD_ITEM = {
+      id: '018f5e3a-0006-7000-9000-0000000000c1',
+      rowNumber: 3,
+      resolutionNote: 'No TMDB match',
+      fileTag: 'tracking-prod-records-v2.csv',
+    };
+
+    it('calls the use-case with { jobId, userId, status, afterId, take } threaded from param + query', async () => {
+      const { controller, listImportRecordsUseCase } = createController();
+
+      await controller.listImportRecords(
+        USER_ID,
+        { importJobId: RECORDS_JOB_ID },
+        { status: 'UNRESOLVED', afterId: '018f5e3a-0006-7000-9000-0000000000b0', take: 25 },
+      );
+
+      expect(listImportRecordsUseCase.execute).toHaveBeenCalledWith({
+        jobId: RECORDS_JOB_ID,
+        userId: USER_ID,
+        status: 'UNRESOLVED',
+        afterId: '018f5e3a-0006-7000-9000-0000000000b0',
+        take: 25,
+      });
+    });
+
+    it('returns a body satisfying importRecordListResponseSchema', async () => {
+      const { controller, listImportRecordsUseCase } = createController();
+      listImportRecordsUseCase.execute.mockResolvedValue({ items: [RECORD_ITEM], nextCursor: RECORD_ITEM.id });
+
+      const result = await controller.listImportRecords(
+        USER_ID,
+        { importJobId: RECORDS_JOB_ID },
+        { status: 'UNRESOLVED', take: 1 },
+      );
+
+      expect(() => importRecordListResponseSchema.parse(result)).not.toThrow();
+      expect(result.items).toHaveLength(1);
+      expect(result.nextCursor).toBe(RECORD_ITEM.id);
+    });
+
+    it('returns the empty page verbatim (items:[], nextCursor:null) when the job has no records in that status', async () => {
+      const { controller } = createController();
+
+      const result = await controller.listImportRecords(
+        USER_ID,
+        { importJobId: RECORDS_JOB_ID },
+        { status: 'UNRESOLVED', take: 50 },
+      );
+
+      expect(result).toEqual({ items: [], nextCursor: null });
+    });
+
+    it('propagates ImportJobNotFoundError from the use-case (ImportErrorFilter -> 404, isolation)', async () => {
+      const { controller, listImportRecordsUseCase } = createController();
+      listImportRecordsUseCase.execute.mockRejectedValue(new ImportJobNotFoundError());
+
+      await expect(
+        controller.listImportRecords(USER_ID, { importJobId: RECORDS_JOB_ID }, { status: 'UNRESOLVED', take: 50 }),
+      ).rejects.toThrow(ImportJobNotFoundError);
+    });
+  });
+
+  /**
+   * ==========================================================================
+   * NOTE FOR THE GREEN-PHASE DEVELOPER — Feature B (T-h2: RETENTER unresolved)
+   * ==========================================================================
+   * NEW route on ImportController:
+   *
+   *   // POST /:importJobId/retry
+   *   @Post(':importJobId/retry')
+   *   @UseGuards(ThrottlerGuard)
+   *   @Throttle({ 'import-mutation': { limit: 20, ttl: 60_000 } })  // same bucket as upload
+   *   @SkipThrottle(SKIPPED_THROTTLER_BUCKETS)                       // same skip set as upload
+   *   retryImport(
+   *     @CurrentUser() userId: string,
+   *     @Param() params: ImportJobIdParamDto,
+   *     @Res({ passthrough: true }) response: Response,
+   *   ): Promise<ImportJobResponse>;
+   *
+   * Handler:
+   *   const result = await retryUnresolvedRecordsUseCase.execute({ jobId: params.importJobId, userId });
+   *   if (result.requeued) { this.scheduler.enqueue(params.importJobId, userId); } // fire-and-forget, like uploadImport
+   *   response.status(HttpStatus.ACCEPTED);   // 202 in BOTH the requeued and the no-op case
+   *   return mapToResponse(result.job);
+   *
+   * HTTP-STATUS DECISION (documented): the retry endpoint ALWAYS answers 202
+   * Accepted — including the idempotent no-op (0 unresolved records), where it
+   * returns the job UNCHANGED and does NOT enqueue. Rationale: the caller's
+   * intent ("please retry this job") was accepted either way; whether any
+   * background work was actually scheduled is an internal detail the client
+   * should not have to branch on. 202-always keeps the client contract
+   * uniform and matches uploadImport's own 202. (200 on the no-op was the
+   * considered alternative; rejected to avoid a status the client must
+   * special-case.) On PENDING/PROCESSING the use-case throws
+   * ImportJobProcessingError -> 409 (see import-error.filter.spec.ts); on an
+   * unknown/other-user job it throws ImportJobNotFoundError -> 404.
+   * ==========================================================================
+   */
+  describe('POST /:importJobId/retry (retryImport)', () => {
+    const RETRY_JOB_ID = '018f5e3a-0007-7000-9000-0000000000d0';
+
+    it('calls the retry use-case with { jobId, userId }', async () => {
+      const { controller, retryUnresolvedRecordsUseCase } = createController();
+      const response = createFakeResponse();
+
+      await controller.retryImport(USER_ID, { importJobId: RETRY_JOB_ID }, response as unknown as Response);
+
+      expect(retryUnresolvedRecordsUseCase.execute).toHaveBeenCalledWith({ jobId: RETRY_JOB_ID, userId: USER_ID });
+    });
+
+    it('enqueues re-processing (jobId, userId) when the use-case reports requeued:true, then returns 202 + the PENDING job', async () => {
+      const { controller, retryUnresolvedRecordsUseCase, scheduler } = createController();
+      retryUnresolvedRecordsUseCase.execute.mockResolvedValue({
+        job: buildJobRecord({ id: RETRY_JOB_ID, status: 'PENDING', completedAt: null }),
+        requeued: true,
+      });
+      const response = createFakeResponse();
+
+      const result = await controller.retryImport(USER_ID, { importJobId: RETRY_JOB_ID }, response as unknown as Response);
+
+      expect(scheduler.enqueue).toHaveBeenCalledWith(RETRY_JOB_ID, USER_ID);
+      expect(response.status).toHaveBeenCalledWith(HttpStatus.ACCEPTED);
+      const parsed: ImportJobResponse = importJobResponseSchema.parse(result);
+      expect(parsed.status).toBe('PENDING');
+      expect(parsed.id).toBe(RETRY_JOB_ID);
+      expect(result).not.toHaveProperty('userId');
+    });
+
+    it('does NOT enqueue on the idempotent no-op (requeued:false) but still answers 202 with the unchanged job', async () => {
+      const { controller, retryUnresolvedRecordsUseCase, scheduler } = createController();
+      retryUnresolvedRecordsUseCase.execute.mockResolvedValue({
+        job: buildJobRecord({ id: RETRY_JOB_ID, status: 'COMPLETED', processedRecords: 3, unresolvedRecords: 0 }),
+        requeued: false,
+      });
+      const response = createFakeResponse();
+
+      const result = await controller.retryImport(USER_ID, { importJobId: RETRY_JOB_ID }, response as unknown as Response);
+
+      expect(scheduler.enqueue).not.toHaveBeenCalled();
+      expect(response.status).toHaveBeenCalledWith(HttpStatus.ACCEPTED);
+      expect(() => importJobResponseSchema.parse(result)).not.toThrow();
+      expect(result.status).toBe('COMPLETED');
+    });
+
+    it('propagates ImportJobProcessingError (409) and never enqueues when the job is still running', async () => {
+      const { controller, retryUnresolvedRecordsUseCase, scheduler } = createController();
+      retryUnresolvedRecordsUseCase.execute.mockRejectedValue(new ImportJobProcessingError());
+      const response = createFakeResponse();
+
+      await expect(
+        controller.retryImport(USER_ID, { importJobId: RETRY_JOB_ID }, response as unknown as Response),
+      ).rejects.toThrow(ImportJobProcessingError);
+      expect(scheduler.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('propagates ImportJobNotFoundError (404) and never enqueues for an unknown / other-user job', async () => {
+      const { controller, retryUnresolvedRecordsUseCase, scheduler } = createController();
+      retryUnresolvedRecordsUseCase.execute.mockRejectedValue(new ImportJobNotFoundError());
+      const response = createFakeResponse();
+
+      await expect(
+        controller.retryImport(USER_ID, { importJobId: RETRY_JOB_ID }, response as unknown as Response),
+      ).rejects.toThrow(ImportJobNotFoundError);
+      expect(scheduler.enqueue).not.toHaveBeenCalled();
     });
   });
 });
