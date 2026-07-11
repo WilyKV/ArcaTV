@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_LIBRARY_PAGE,
   DEFAULT_LIBRARY_PAGE_SIZE,
+  DEFAULT_LIBRARY_SORT,
+  DEFAULT_LIBRARY_SORT_ORDER,
   DEFAULT_TRACKED_ITEM_STATUS,
   MAX_LIBRARY_PAGE_SIZE,
   addTrackedItemSchema,
@@ -12,6 +14,8 @@ import {
   libraryItemSchema,
   libraryQuerySchema,
   libraryResponseSchema,
+  librarySortOrderSchema,
+  librarySortSchema,
   markEpisodeWatchedBodySchema,
   markSeasonWatchedParamSchema,
   markUpToEpisodeParamSchema,
@@ -403,17 +407,140 @@ describe('nextEpisodeSummarySchema / nextEpisodeResponseSchema', () => {
   });
 });
 
+/**
+ * ============================================================================
+ * NOTE FOR THE GREEN-PHASE DEVELOPER — library overhaul v2 (sub-slice L2)
+ * ============================================================================
+ * `librarySortSchema` / `librarySortOrderSchema` are NEW enums driving the
+ * extended `GET /api/v1/tracking/library` query. The sort keys are the five
+ * columns the library view can order by:
+ *
+ *   export const librarySortSchema = z.enum(['title','rating','progress','updatedAt','addedAt']);
+ *   export type LibrarySort = z.infer<typeof librarySortSchema>;
+ *   export const librarySortOrderSchema = z.enum(['asc','desc']);
+ *   export type LibrarySortOrder = z.infer<typeof librarySortOrderSchema>;
+ *   export const DEFAULT_LIBRARY_SORT = 'updatedAt' as const;
+ *   export const DEFAULT_LIBRARY_SORT_ORDER = 'desc' as const;
+ *
+ * `libraryQuerySchema` is EXTENDED (still `.strict()`) with:
+ *
+ *   search:    z.string().trim().min(1).max(100).optional()   // trimmed, non-empty
+ *   mediaType: trackedItemMediaTypeSchema.optional()          // 'show' | 'movie'
+ *   status:    trackStatusSchema.optional()                   // interpreted as the
+ *                                                             // EFFECTIVE status (the
+ *                                                             // derived one), matched
+ *                                                             // in SQL in L3
+ *   ratingMin: z.coerce.number().int().min(1).max(10).optional()
+ *   sort:      librarySortSchema.default('updatedAt')
+ *   order:     librarySortOrderSchema.default('desc')
+ *   page:      z.coerce.number().int().positive().default(DEFAULT_LIBRARY_PAGE)          // unchanged
+ *   pageSize:  z.coerce.number().int().positive().max(MAX_LIBRARY_PAGE_SIZE).default(...) // unchanged
+ * ============================================================================
+ */
+describe('librarySortSchema', () => {
+  it.each(['title', 'rating', 'progress', 'updatedAt', 'addedAt'])('accepts sort key "%s"', (sort) => {
+    expect(librarySortSchema.safeParse(sort).success).toBe(true);
+  });
+
+  it('rejects an unknown sort key', () => {
+    expect(librarySortSchema.safeParse('releaseDate').success).toBe(false);
+  });
+
+  it(`has ${DEFAULT_LIBRARY_SORT} as the default sort`, () => {
+    expect(DEFAULT_LIBRARY_SORT).toBe('updatedAt');
+    expect(librarySortSchema.safeParse(DEFAULT_LIBRARY_SORT).success).toBe(true);
+  });
+});
+
+describe('librarySortOrderSchema', () => {
+  it.each(['asc', 'desc'])('accepts order "%s"', (order) => {
+    expect(librarySortOrderSchema.safeParse(order).success).toBe(true);
+  });
+
+  it('rejects an unknown order (e.g. SQL-style "ASC")', () => {
+    expect(librarySortOrderSchema.safeParse('ASC').success).toBe(false);
+  });
+
+  it(`has ${DEFAULT_LIBRARY_SORT_ORDER} as the default order`, () => {
+    expect(DEFAULT_LIBRARY_SORT_ORDER).toBe('desc');
+    expect(librarySortOrderSchema.safeParse(DEFAULT_LIBRARY_SORT_ORDER).success).toBe(true);
+  });
+});
+
 describe('libraryQuerySchema', () => {
-  it(`defaults page to ${DEFAULT_LIBRARY_PAGE} and pageSize to ${DEFAULT_LIBRARY_PAGE_SIZE} when omitted`, () => {
+  it('applies every default (sort/order/page/pageSize) on an empty query object', () => {
     const result = libraryQuerySchema.safeParse({});
     expect(result.success).toBe(true);
     expect(result.success && result.data).toEqual({
+      sort: DEFAULT_LIBRARY_SORT,
+      order: DEFAULT_LIBRARY_SORT_ORDER,
       page: DEFAULT_LIBRARY_PAGE,
       pageSize: DEFAULT_LIBRARY_PAGE_SIZE,
     });
   });
 
-  it('accepts an explicit status filter', () => {
+  it('accepts a fully-specified query and preserves every field', () => {
+    const result = libraryQuerySchema.safeParse({
+      search: 'thrones',
+      mediaType: 'show',
+      status: 'WATCHING',
+      ratingMin: 7,
+      sort: 'rating',
+      order: 'asc',
+      page: '2',
+      pageSize: '10',
+    });
+    expect(result.success).toBe(true);
+    expect(result.success && result.data).toEqual({
+      search: 'thrones',
+      mediaType: 'show',
+      status: 'WATCHING',
+      ratingMin: 7,
+      sort: 'rating',
+      order: 'asc',
+      page: 2,
+      pageSize: 10,
+    });
+  });
+
+  // --- search (trimmed, non-empty, max 100) ---
+  it('trims a padded search term', () => {
+    const result = libraryQuerySchema.safeParse({ search: '  dune  ' });
+    expect(result.success).toBe(true);
+    expect(result.success && result.data.search).toBe('dune');
+  });
+
+  it('rejects an empty search string (min 1 AFTER trim — a blank filter is not a filter)', () => {
+    expect(libraryQuerySchema.safeParse({ search: '' }).success).toBe(false);
+  });
+
+  it('rejects a whitespace-only search string (collapses to empty after trim)', () => {
+    expect(libraryQuerySchema.safeParse({ search: '   ' }).success).toBe(false);
+  });
+
+  it('rejects a search term longer than 100 characters', () => {
+    expect(libraryQuerySchema.safeParse({ search: 'a'.repeat(101) }).success).toBe(false);
+  });
+
+  it('accepts a search term exactly 100 characters long', () => {
+    expect(libraryQuerySchema.safeParse({ search: 'a'.repeat(100) }).success).toBe(true);
+  });
+
+  // --- mediaType ---
+  it.each(['show', 'movie'])('accepts a mediaType filter of "%s"', (mediaType) => {
+    expect(libraryQuerySchema.safeParse({ mediaType }).success).toBe(true);
+  });
+
+  it('rejects a French-language mediaType alias like "film" (wire values are show/movie)', () => {
+    expect(libraryQuerySchema.safeParse({ mediaType: 'film' }).success).toBe(false);
+  });
+
+  it('rejects the internal upper-case media discriminator (SHOW is a different, DB-level enum)', () => {
+    expect(libraryQuerySchema.safeParse({ mediaType: 'SHOW' }).success).toBe(false);
+  });
+
+  // --- status (interpreted as the EFFECTIVE status filter) ---
+  it('accepts an explicit status filter (interpreted as the effective status)', () => {
     const result = libraryQuerySchema.safeParse({ status: 'WATCHING' });
     expect(result.success).toBe(true);
     expect(result.success && result.data.status).toBe('WATCHING');
@@ -423,10 +550,40 @@ describe('libraryQuerySchema', () => {
     expect(libraryQuerySchema.safeParse({ status: 'ARCHIVED' }).success).toBe(false);
   });
 
+  // --- ratingMin (coerced int, 1..10) ---
+  it('coerces a raw query-string ratingMin ("7") to the number 7', () => {
+    const result = libraryQuerySchema.safeParse({ ratingMin: '7' });
+    expect(result.success).toBe(true);
+    expect(result.success && result.data.ratingMin).toBe(7);
+  });
+
+  it.each([1, 10])('accepts a ratingMin at the boundary (%i)', (ratingMin) => {
+    expect(libraryQuerySchema.safeParse({ ratingMin }).success).toBe(true);
+  });
+
+  it.each([0, 11])('rejects a ratingMin outside the 1..10 range (%i)', (ratingMin) => {
+    expect(libraryQuerySchema.safeParse({ ratingMin }).success).toBe(false);
+  });
+
+  it('rejects a fractional ratingMin (ratings are integer stars)', () => {
+    expect(libraryQuerySchema.safeParse({ ratingMin: 7.5 }).success).toBe(false);
+  });
+
+  // --- sort / order ---
+  it('rejects an unknown sort key (.strict enum)', () => {
+    expect(libraryQuerySchema.safeParse({ sort: 'popularity' }).success).toBe(false);
+  });
+
+  it('rejects an unknown order value', () => {
+    expect(libraryQuerySchema.safeParse({ order: 'ascending' }).success).toBe(false);
+  });
+
+  // --- page / pageSize (UNCHANGED behaviour) ---
   it('coerces raw query-string page/pageSize to numbers', () => {
     const result = libraryQuerySchema.safeParse({ page: '2', pageSize: '10' });
     expect(result.success).toBe(true);
-    expect(result.success && result.data).toEqual({ page: 2, pageSize: 10 });
+    expect(result.success && result.data.page).toBe(2);
+    expect(result.success && result.data.pageSize).toBe(10);
   });
 
   it.each([0, -1, 1.5, 'abc'])('rejects a page of %j', (page) => {
@@ -441,12 +598,13 @@ describe('libraryQuerySchema', () => {
     expect(libraryQuerySchema.safeParse({ pageSize: MAX_LIBRARY_PAGE_SIZE + 1 }).success).toBe(false);
   });
 
+  // --- strictness / IDOR ---
   it('rejects a stray userId in the query (.strict(), IDOR guard)', () => {
     expect(libraryQuerySchema.safeParse({ userId: 'someone-elses-id' }).success).toBe(false);
   });
 
   it('rejects an unexpected extra query param (.strict())', () => {
-    expect(libraryQuerySchema.safeParse({ sort: 'title' }).success).toBe(false);
+    expect(libraryQuerySchema.safeParse({ genre: 'drama' }).success).toBe(false);
   });
 });
 
@@ -462,6 +620,14 @@ describe('libraryItemSchema / libraryResponseSchema', () => {
   // green-phase dev adds it to the schema. Here the show is WATCHING but fully
   // watched, so its derived effectiveStatus is COMPLETED — the exact
   // status !== effectiveStatus divergence this feature exists to express.
+  // NOTE (RED — library overhaul v2, sub-slice L2): every library item now
+  // also carries `rating: z.number().int().min(1).max(10).nullable()`. It is a
+  // REQUIRED-NULLABLE field: `null` means "the user has not rated this item"
+  // (an explicit, valid state, not an omission), and any present value must be
+  // an integer 1..10. Because it is REQUIRED (only its value is nullable, the
+  // key is not optional), the two happy-path fixtures below carry it too —
+  // otherwise `.strict()` + required would reject them for a MISSING key once
+  // the green-phase dev adds it to the schema.
   const VALID_SHOW_ITEM = {
     trackedItemId: VALID_UUID,
     mediaType: 'show' as const,
@@ -471,6 +637,7 @@ describe('libraryItemSchema / libraryResponseSchema', () => {
     status: 'WATCHING' as const,
     effectiveStatus: 'COMPLETED' as const,
     progress: { mediaType: 'show' as const, watchedEpisodes: 4, totalEpisodes: 73, percent: 5.48 },
+    rating: 9,
     updatedAt: '2026-07-06T12:00:00.000Z',
   };
 
@@ -483,6 +650,7 @@ describe('libraryItemSchema / libraryResponseSchema', () => {
     status: 'COMPLETED' as const,
     effectiveStatus: 'COMPLETED' as const,
     progress: { mediaType: 'movie' as const, status: 'COMPLETED' as const },
+    rating: null,
     updatedAt: '2026-07-06T12:00:00.000Z',
   };
 
@@ -508,6 +676,28 @@ describe('libraryItemSchema / libraryResponseSchema', () => {
 
   it('rejects an unknown effectiveStatus literal', () => {
     expect(libraryItemSchema.safeParse({ ...VALID_SHOW_ITEM, effectiveStatus: 'ARCHIVED' }).success).toBe(false);
+  });
+
+  // --- rating (required-nullable, integer 1..10) ---
+  it('accepts a null rating — "not yet rated" is an explicit, valid state', () => {
+    expect(libraryItemSchema.safeParse({ ...VALID_SHOW_ITEM, rating: null }).success).toBe(true);
+  });
+
+  it.each([1, 5, 10])('accepts an integer rating within 1..10 (%i)', (rating) => {
+    expect(libraryItemSchema.safeParse({ ...VALID_SHOW_ITEM, rating }).success).toBe(true);
+  });
+
+  it.each([0, 11])('rejects a rating outside the 1..10 range (%i)', (rating) => {
+    expect(libraryItemSchema.safeParse({ ...VALID_SHOW_ITEM, rating }).success).toBe(false);
+  });
+
+  it('rejects a fractional rating (ratings are integer stars)', () => {
+    expect(libraryItemSchema.safeParse({ ...VALID_SHOW_ITEM, rating: 8.5 }).success).toBe(false);
+  });
+
+  it('requires rating — a library item missing the key entirely is rejected (required, only its VALUE is nullable)', () => {
+    const { rating: _omit, ...withoutRating } = VALID_SHOW_ITEM;
+    expect(libraryItemSchema.safeParse(withoutRating).success).toBe(false);
   });
 
   it('accepts a well-formed, paginated library response mixing shows and movies', () => {

@@ -315,9 +315,36 @@ export const DEFAULT_LIBRARY_PAGE_SIZE = 20;
  */
 export const MAX_LIBRARY_PAGE_SIZE = 100;
 
+/**
+ * Sort keys the library view can order by: the item title, the user's rating,
+ * the watch progress, and the two timestamps (last activity / date added).
+ */
+export const librarySortSchema = z.enum(['title', 'rating', 'progress', 'updatedAt', 'addedAt']);
+
+export type LibrarySort = z.infer<typeof librarySortSchema>;
+
+export const librarySortOrderSchema = z.enum(['asc', 'desc']);
+
+export type LibrarySortOrder = z.infer<typeof librarySortOrderSchema>;
+
+/** Default ordering: most-recently-active first. */
+export const DEFAULT_LIBRARY_SORT = 'updatedAt' as const;
+export const DEFAULT_LIBRARY_SORT_ORDER = 'desc' as const;
+
 export const libraryQuerySchema = z
   .object({
+    /** Free-text title filter, trimmed and non-empty (a blank filter is not a filter). */
+    search: z.string().trim().min(1).max(100).optional(),
+    mediaType: trackedItemMediaTypeSchema.optional(),
+    /**
+     * Interpreted as the EFFECTIVE status (the derived one), matched in SQL
+     * against the same CASE ladder as `deriveEffectiveStatus` (L3).
+     */
     status: trackStatusSchema.optional(),
+    /** Minimum user rating (inclusive), integer 1..10. */
+    ratingMin: z.coerce.number().int().min(1).max(10).optional(),
+    sort: librarySortSchema.default(DEFAULT_LIBRARY_SORT),
+    order: librarySortOrderSchema.default(DEFAULT_LIBRARY_SORT_ORDER),
     page: z.coerce.number().int().positive().default(DEFAULT_LIBRARY_PAGE),
     pageSize: z.coerce.number().int().positive().max(MAX_LIBRARY_PAGE_SIZE).default(DEFAULT_LIBRARY_PAGE_SIZE),
   })
@@ -345,6 +372,12 @@ export const libraryItemSchema = z
      */
     effectiveStatus: trackStatusSchema,
     progress: progressResponseSchema,
+    /**
+     * The user's rating for this item, integer 1..10. REQUIRED-NULLABLE:
+     * `null` is an explicit "not yet rated" state, never an omission — only
+     * the key's absence is invalid, not its `null` value.
+     */
+    rating: z.number().int().min(1).max(10).nullable(),
     updatedAt: z.string().datetime(),
   })
   .strict();
