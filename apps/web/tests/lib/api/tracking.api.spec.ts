@@ -60,6 +60,9 @@ const sampleResponse: LibraryResponse = {
       // Required field of the shared LibraryItem contract (derived "Terminé"
       // status); mirrors status here since there is nothing to derive.
       effectiveStatus: TrackStatus.WATCHING,
+      // Required field of the extended LibraryItem contract (library overhaul
+      // v2); neutral default, no test asserts on the rating value.
+      rating: null,
       progress: { mediaType: 'show', watchedEpisodes: 3, totalEpisodes: 10, percent: 30 },
       updatedAt: new Date().toISOString(),
     },

@@ -55,6 +55,9 @@ const matchingItem: LibraryItem = {
   status: TrackStatus.WATCHING,
   // Required LibraryItem field (derived "Terminé" status); mirrors status.
   effectiveStatus: TrackStatus.WATCHING,
+  // Required field of the extended LibraryItem contract (library overhaul v2);
+  // neutral default, no test asserts on the rating value.
+  rating: null,
   progress: { mediaType: 'show', watchedEpisodes: 3, totalEpisodes: 10, percent: 30 },
   updatedAt: new Date().toISOString(),
 };
@@ -67,6 +70,7 @@ const otherItem: LibraryItem = {
   posterPath: '/matrix.jpg',
   status: TrackStatus.COMPLETED,
   effectiveStatus: TrackStatus.COMPLETED,
+  rating: null,
   progress: { mediaType: 'movie', status: TrackStatus.COMPLETED },
   updatedAt: new Date().toISOString(),
 };

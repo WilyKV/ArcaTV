@@ -38,6 +38,9 @@ const showItem: LibraryItem = {
   posterPath: '/show-poster.jpg',
   status: TrackStatus.WATCHING,
   effectiveStatus: TrackStatus.WATCHING,
+  // Required field of the extended LibraryItem contract (library overhaul v2);
+  // neutral default here since no test below asserts on the rating value.
+  rating: null,
   progress: { mediaType: 'show', watchedEpisodes: 4, totalEpisodes: 10, percent: 40 },
   updatedAt: new Date().toISOString(),
 };
@@ -50,6 +53,7 @@ const movieItem: LibraryItem = {
   posterPath: null,
   status: TrackStatus.COMPLETED,
   effectiveStatus: TrackStatus.COMPLETED,
+  rating: null,
   progress: { mediaType: 'movie', status: TrackStatus.COMPLETED },
   updatedAt: new Date().toISOString(),
 };

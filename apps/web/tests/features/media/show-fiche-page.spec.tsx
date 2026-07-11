@@ -567,6 +567,9 @@ describe('ShowFichePage', () => {
       status: TrackStatus.WATCHING,
       // Required LibraryItem field (derived "Terminé" status); mirrors status.
       effectiveStatus: TrackStatus.WATCHING,
+      // Required field of the extended LibraryItem contract (library overhaul
+      // v2); neutral default, no test asserts on the rating value.
+      rating: null,
       progress: { mediaType: 'show', watchedEpisodes: 4, totalEpisodes: 10, percent: 40 },
       updatedAt: new Date().toISOString(),
     };

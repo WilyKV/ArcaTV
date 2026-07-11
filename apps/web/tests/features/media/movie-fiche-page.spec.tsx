@@ -399,6 +399,9 @@ describe('MovieFichePage', () => {
       status: TrackStatus.COMPLETED,
       // Required LibraryItem field (derived "Terminé" status); mirrors status.
       effectiveStatus: TrackStatus.COMPLETED,
+      // Required field of the extended LibraryItem contract (library overhaul
+      // v2); neutral default, no test asserts on the rating value.
+      rating: null,
       progress: { mediaType: 'movie', status: TrackStatus.COMPLETED },
       updatedAt: new Date().toISOString(),
     };
