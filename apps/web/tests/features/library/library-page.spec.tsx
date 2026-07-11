@@ -41,7 +41,7 @@ import { Outlet, RouterProvider, createMemoryHistory, createRootRoute, createRou
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { JSX } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TrackStatus, type LibraryItem, type LibraryResponse } from '@bingelog/shared';
 
@@ -50,6 +50,11 @@ import i18n from '../../../src/i18n/index.js';
 interface UseLibraryParams {
   readonly status?: TrackStatus;
   readonly page?: number;
+  readonly search?: string;
+  readonly mediaType?: 'show' | 'movie';
+  readonly ratingMin?: number;
+  readonly sort?: 'title' | 'rating' | 'progress' | 'updatedAt' | 'addedAt';
+  readonly order?: 'asc' | 'desc';
 }
 
 interface UseLibraryResult {
@@ -219,7 +224,7 @@ describe('LibraryPage', () => {
 
     renderLibraryPage();
 
-    const select = await screen.findByRole('combobox');
+    const select = await screen.findByRole('combobox', { name: i18n.t('library.filterLabel') });
     const optionValues = within(select)
       .getAllByRole('option')
       .map((option) => option.getAttribute('value'));
@@ -247,7 +252,7 @@ describe('LibraryPage', () => {
 
     renderLibraryPage();
 
-    const select = await screen.findByRole('combobox');
+    const select = await screen.findByRole('combobox', { name: i18n.t('library.filterLabel') });
     await user.selectOptions(select, TrackStatus.COMPLETED);
 
     await waitFor(() => {
@@ -369,7 +374,7 @@ describe('LibraryPage — pagination', () => {
 
     // …then change the status filter: page must snap back to 1 so we never
     // land on an out-of-bounds page of a smaller filtered result set.
-    await user.selectOptions(await screen.findByRole('combobox'), TrackStatus.COMPLETED);
+    await user.selectOptions(await screen.findByRole('combobox', { name: i18n.t('library.filterLabel') }), TrackStatus.COMPLETED);
 
     await waitFor(() => {
       const lastCall = useLibraryMock.mock.calls.at(-1)?.[0];
@@ -398,5 +403,505 @@ describe('LibraryPage — pagination', () => {
       expect(links.some((link) => link.getAttribute('href') === '/search')).toBe(true);
     });
     expect(screen.queryByRole('button', { name: nextName })).not.toBeInTheDocument();
+  });
+});
+
+/**
+ * RED phase — Tranche 4 (UI Library v2 controls): mediaType + ratingMin filters.
+ *
+ * Production code under test does not exist yet: LibraryPage renders no
+ * media-type selector and no minimum-rating selector, so every
+ * `screen.findByRole('combobox', { name: ... })` lookup below fails to find
+ * its element (timeout) — RED by construction, not by a failed assertion on
+ * an existing element.
+ *
+ * Design decisions baked into these tests (for the Green-phase developer):
+ *
+ *   - Media type filter: a native <select> (role "combobox"), accessible name
+ *     `library.mediaTypeFilterLabel`. Options: "" (all — key
+ *     `library.mediaTypeAll`), "show" (reuse the existing `media.type.show`
+ *     key), "movie" (reuse `media.type.movie`). Selecting "all" OMITS
+ *     `mediaType` from the params object passed to useLibrary (`undefined`),
+ *     mirroring the existing status filter's "All" behaviour. Any other
+ *     value is forwarded as-is (string values 'show'/'movie' already match
+ *     `TrackedItemMediaType`, no conversion needed).
+ *
+ *   - Rating filter: a native <select> (role "combobox"), accessible name
+ *     `library.ratingFilterLabel`. Options: "" (any — key
+ *     `library.ratingFilterAny`) plus "1".."10". IMPORTANT: `ratingMin` MUST
+ *     be forwarded to useLibrary as a NUMBER, not the raw string select
+ *     value — the assertions below use `.toBe(7)`, which fails against the
+ *     string `"7"`. Selecting "" (any) omits `ratingMin` entirely.
+ *
+ *   - Changing either filter RESETS `page` to 1, exactly like the existing
+ *     status filter (see the "LibraryPage — pagination" describe block
+ *     above) — same rationale: never leave the user stranded on an
+ *     out-of-bounds page of a smaller filtered result set.
+ */
+describe('LibraryPage — media type and rating filters', () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function pagedState(page: number, totalPages: number): UseLibraryResult {
+    return {
+      data: { page, pageSize: 20, totalItems: totalPages * 20, totalPages, items: [showItem] },
+      isPending: false,
+      isError: false,
+      error: null,
+    };
+  }
+
+  const nextName = i18n.t('common.pagination.next');
+
+  it('should offer "all", "show" and "movie" as media type filter options', async () => {
+    useLibraryMock.mockReturnValue(successState([]));
+
+    renderLibraryPage();
+
+    const select = await screen.findByRole('combobox', { name: i18n.t('library.mediaTypeFilterLabel') });
+    const optionValues = within(select)
+      .getAllByRole('option')
+      .map((option) => option.getAttribute('value'));
+
+    expect(optionValues).toEqual(expect.arrayContaining(['', 'show', 'movie']));
+  });
+
+  it('should call useLibrary without a mediaType filter initially ("All" by default)', async () => {
+    useLibraryMock.mockReturnValue(successState([]));
+
+    renderLibraryPage();
+
+    await waitFor(() => {
+      const firstCall = useLibraryMock.mock.calls[0]?.[0];
+      expect(firstCall?.mediaType).toBeUndefined();
+    });
+  });
+
+  it('should call useLibrary with mediaType: "movie" when "movie" is selected', async () => {
+    useLibraryMock.mockReturnValue(successState([]));
+    const user = userEvent.setup();
+
+    renderLibraryPage();
+
+    const select = await screen.findByRole('combobox', { name: i18n.t('library.mediaTypeFilterLabel') });
+    await user.selectOptions(select, 'movie');
+
+    await waitFor(() => {
+      const lastCall = useLibraryMock.mock.calls.at(-1)?.[0];
+      expect(lastCall?.mediaType).toBe('movie');
+    });
+  });
+
+  it('should call useLibrary without a mediaType filter again after selecting "movie" then "all"', async () => {
+    useLibraryMock.mockReturnValue(successState([]));
+    const user = userEvent.setup();
+
+    renderLibraryPage();
+
+    const select = await screen.findByRole('combobox', { name: i18n.t('library.mediaTypeFilterLabel') });
+    await user.selectOptions(select, 'movie');
+    await waitFor(() => {
+      expect(useLibraryMock.mock.calls.at(-1)?.[0]?.mediaType).toBe('movie');
+    });
+
+    await user.selectOptions(select, '');
+
+    await waitFor(() => {
+      expect(useLibraryMock.mock.calls.at(-1)?.[0]?.mediaType).toBeUndefined();
+    });
+  });
+
+  it('should offer "any" plus 1..10 as rating filter options', async () => {
+    useLibraryMock.mockReturnValue(successState([]));
+
+    renderLibraryPage();
+
+    const select = await screen.findByRole('combobox', { name: i18n.t('library.ratingFilterLabel') });
+    const optionValues = within(select)
+      .getAllByRole('option')
+      .map((option) => option.getAttribute('value'));
+
+    expect(optionValues).toEqual(
+      expect.arrayContaining(['', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10']),
+    );
+  });
+
+  it('should call useLibrary without a ratingMin filter initially ("Any" by default)', async () => {
+    useLibraryMock.mockReturnValue(successState([]));
+
+    renderLibraryPage();
+
+    await waitFor(() => {
+      const firstCall = useLibraryMock.mock.calls[0]?.[0];
+      expect(firstCall?.ratingMin).toBeUndefined();
+    });
+  });
+
+  it('should call useLibrary with ratingMin: 7 (a number) when "7" is selected', async () => {
+    useLibraryMock.mockReturnValue(successState([]));
+    const user = userEvent.setup();
+
+    renderLibraryPage();
+
+    const select = await screen.findByRole('combobox', { name: i18n.t('library.ratingFilterLabel') });
+    await user.selectOptions(select, '7');
+
+    await waitFor(() => {
+      const lastCall = useLibraryMock.mock.calls.at(-1)?.[0];
+      expect(lastCall?.ratingMin).toBe(7);
+    });
+  });
+
+  it('should call useLibrary without a ratingMin filter again after selecting "7" then "any"', async () => {
+    useLibraryMock.mockReturnValue(successState([]));
+    const user = userEvent.setup();
+
+    renderLibraryPage();
+
+    const select = await screen.findByRole('combobox', { name: i18n.t('library.ratingFilterLabel') });
+    await user.selectOptions(select, '7');
+    await waitFor(() => {
+      expect(useLibraryMock.mock.calls.at(-1)?.[0]?.ratingMin).toBe(7);
+    });
+
+    await user.selectOptions(select, '');
+
+    await waitFor(() => {
+      expect(useLibraryMock.mock.calls.at(-1)?.[0]?.ratingMin).toBeUndefined();
+    });
+  });
+
+  it('should reset to page 1 when the media type filter changes', async () => {
+    useLibraryMock.mockImplementation((params) => pagedState(params.page ?? 1, 10));
+    const user = userEvent.setup();
+
+    renderLibraryPage();
+
+    await user.click(await screen.findByRole('button', { name: nextName }));
+    await waitFor(() => {
+      expect(useLibraryMock.mock.calls.at(-1)?.[0]?.page).toBe(2);
+    });
+
+    const select = await screen.findByRole('combobox', { name: i18n.t('library.mediaTypeFilterLabel') });
+    await user.selectOptions(select, 'movie');
+
+    await waitFor(() => {
+      const lastCall = useLibraryMock.mock.calls.at(-1)?.[0];
+      expect(lastCall?.mediaType).toBe('movie');
+      expect(lastCall?.page).toBe(1);
+    });
+  });
+
+  it('should reset to page 1 when the rating filter changes', async () => {
+    useLibraryMock.mockImplementation((params) => pagedState(params.page ?? 1, 10));
+    const user = userEvent.setup();
+
+    renderLibraryPage();
+
+    await user.click(await screen.findByRole('button', { name: nextName }));
+    await waitFor(() => {
+      expect(useLibraryMock.mock.calls.at(-1)?.[0]?.page).toBe(2);
+    });
+
+    const select = await screen.findByRole('combobox', { name: i18n.t('library.ratingFilterLabel') });
+    await user.selectOptions(select, '7');
+
+    await waitFor(() => {
+      const lastCall = useLibraryMock.mock.calls.at(-1)?.[0];
+      expect(lastCall?.ratingMin).toBe(7);
+      expect(lastCall?.page).toBe(1);
+    });
+  });
+});
+
+/**
+ * RED phase — Tranche 5 (UI Library v2 controls): sort + order.
+ *
+ * Production code under test does not exist yet: LibraryPage renders no sort
+ * selector and no order selector — every `screen.findByRole('combobox', {
+ * name: ... })` below fails to find its element. RED by construction.
+ *
+ * Design decision made here (explicitly chosen and tested, per the task
+ * brief's request to pick one option and be consistent): on first render,
+ * BEFORE the user interacts with either selector, LibraryPage does NOT force
+ * `sort`/`order` into the params passed to useLibrary — both stay
+ * `undefined`, letting the backend apply its own defaults
+ * (`updatedAt`/`desc` — see DEFAULT_LIBRARY_SORT / DEFAULT_LIBRARY_SORT_ORDER
+ * in packages/shared/src/contracts/tracking.contract.ts). Only once the user
+ * explicitly picks a value does LibraryPage start forwarding it. This means
+ * each <select> needs its own neutral/unset option (value ""), distinct from
+ * every real sort/order value, selected by default.
+ *
+ *   - Sort selector: role "combobox", accessible name `library.sortLabel`.
+ *     Options: "" (unset, key `library.sort.default`), "title", "rating",
+ *     "progress", "updatedAt", "addedAt" (keys `library.sort.<value>`,
+ *     matching `librarySortSchema` in tracking.contract.ts exactly — do not
+ *     rename or reorder the enum values here).
+ *   - Order selector: role "combobox", accessible name `library.orderLabel`.
+ *     Options: "" (unset, key `library.order.default`), "asc", "desc" (keys
+ *     `library.order.asc` / `library.order.desc`).
+ *   - Changing either selector RESETS `page` to 1, same as every other filter.
+ */
+describe('LibraryPage — sort and order', () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function pagedState(page: number, totalPages: number): UseLibraryResult {
+    return {
+      data: { page, pageSize: 20, totalItems: totalPages * 20, totalPages, items: [showItem] },
+      isPending: false,
+      isError: false,
+      error: null,
+    };
+  }
+
+  const nextName = i18n.t('common.pagination.next');
+
+  it('should offer the five library sort keys plus a default/unset option', async () => {
+    useLibraryMock.mockReturnValue(successState([]));
+
+    renderLibraryPage();
+
+    const select = await screen.findByRole('combobox', { name: i18n.t('library.sortLabel') });
+    const optionValues = within(select)
+      .getAllByRole('option')
+      .map((option) => option.getAttribute('value'));
+
+    expect(optionValues).toEqual(
+      expect.arrayContaining(['', 'title', 'rating', 'progress', 'updatedAt', 'addedAt']),
+    );
+  });
+
+  it('should offer asc/desc plus a default/unset option for order', async () => {
+    useLibraryMock.mockReturnValue(successState([]));
+
+    renderLibraryPage();
+
+    const select = await screen.findByRole('combobox', { name: i18n.t('library.orderLabel') });
+    const optionValues = within(select)
+      .getAllByRole('option')
+      .map((option) => option.getAttribute('value'));
+
+    expect(optionValues).toEqual(expect.arrayContaining(['', 'asc', 'desc']));
+  });
+
+  it('should call useLibrary without sort or order on first render (letting the backend default apply)', async () => {
+    useLibraryMock.mockReturnValue(successState([]));
+
+    renderLibraryPage();
+
+    await waitFor(() => {
+      const firstCall = useLibraryMock.mock.calls[0]?.[0];
+      expect(firstCall?.sort).toBeUndefined();
+      expect(firstCall?.order).toBeUndefined();
+    });
+  });
+
+  it('should call useLibrary with the selected sort key', async () => {
+    useLibraryMock.mockReturnValue(successState([]));
+    const user = userEvent.setup();
+
+    renderLibraryPage();
+
+    const select = await screen.findByRole('combobox', { name: i18n.t('library.sortLabel') });
+    await user.selectOptions(select, 'rating');
+
+    await waitFor(() => {
+      expect(useLibraryMock.mock.calls.at(-1)?.[0]?.sort).toBe('rating');
+    });
+  });
+
+  it('should call useLibrary with the selected order', async () => {
+    useLibraryMock.mockReturnValue(successState([]));
+    const user = userEvent.setup();
+
+    renderLibraryPage();
+
+    const select = await screen.findByRole('combobox', { name: i18n.t('library.orderLabel') });
+    await user.selectOptions(select, 'asc');
+
+    await waitFor(() => {
+      expect(useLibraryMock.mock.calls.at(-1)?.[0]?.order).toBe('asc');
+    });
+  });
+
+  it('should reset to page 1 when the sort key changes', async () => {
+    useLibraryMock.mockImplementation((params) => pagedState(params.page ?? 1, 10));
+    const user = userEvent.setup();
+
+    renderLibraryPage();
+
+    await user.click(await screen.findByRole('button', { name: nextName }));
+    await waitFor(() => {
+      expect(useLibraryMock.mock.calls.at(-1)?.[0]?.page).toBe(2);
+    });
+
+    const select = await screen.findByRole('combobox', { name: i18n.t('library.sortLabel') });
+    await user.selectOptions(select, 'rating');
+
+    await waitFor(() => {
+      const lastCall = useLibraryMock.mock.calls.at(-1)?.[0];
+      expect(lastCall?.sort).toBe('rating');
+      expect(lastCall?.page).toBe(1);
+    });
+  });
+
+  it('should reset to page 1 when the order changes', async () => {
+    useLibraryMock.mockImplementation((params) => pagedState(params.page ?? 1, 10));
+    const user = userEvent.setup();
+
+    renderLibraryPage();
+
+    await user.click(await screen.findByRole('button', { name: nextName }));
+    await waitFor(() => {
+      expect(useLibraryMock.mock.calls.at(-1)?.[0]?.page).toBe(2);
+    });
+
+    const select = await screen.findByRole('combobox', { name: i18n.t('library.orderLabel') });
+    await user.selectOptions(select, 'asc');
+
+    await waitFor(() => {
+      const lastCall = useLibraryMock.mock.calls.at(-1)?.[0];
+      expect(lastCall?.order).toBe('asc');
+      expect(lastCall?.page).toBe(1);
+    });
+  });
+});
+
+/**
+ * RED phase — Tranche 6 (UI Library v2 controls): debounced search bar.
+ *
+ * Production code under test does not exist yet: LibraryPage renders no
+ * search input at all — `screen.findByRole('searchbox', { name: ... })`
+ * fails to find its element below. RED by construction.
+ *
+ * Design decisions (for the Green-phase developer):
+ *
+ *   - Reuse the exact debounce pattern already proven in
+ *     src/features/search/SearchPage.tsx (`useDebouncedValue`,
+ *     `DEBOUNCE_MS = 300`) — extract it to a shared module or duplicate it
+ *     locally, either satisfies these tests since they only observe the
+ *     resulting timing behaviour, not its implementation.
+ *   - The field is a native `<input type="search">` rendered via the
+ *     existing `Field` component (role "searchbox" — see
+ *     src/components/ui/Field.tsx / Input.tsx, same convention as
+ *     `SearchBar`'s `search.inputLabel`), accessible name
+ *     `library.searchLabel`.
+ *   - `search` is forwarded to useLibrary TRIMMED, and ONLY once the
+ *     debounce window has elapsed — never on every keystroke (see the first
+ *     test below).
+ *   - An empty (or whitespace-only) query OMITS `search` entirely
+ *     (`undefined`), mirroring `libraryQuerySchema.search`'s own
+ *     `.trim().min(1)` constraint — a blank filter is not a filter.
+ *   - Changing the search resets `page` to 1, same as every other filter,
+ *     once the debounce has elapsed.
+ *
+ * Timer strategy: identical to
+ * tests/features/search/search-page.spec.tsx — `vi.useFakeTimers()` +
+ * `userEvent.setup({ advanceTimers: vi.advanceTimersByTime })` so
+ * user-event's own internal waits can progress fake time without
+ * deadlocking, then an explicit `await vi.advanceTimersByTimeAsync(300)` to
+ * fire the debounce timer before asserting on the params useLibrary was
+ * called with.
+ *
+ * NOTE: unlike SearchPage, LibraryPage is rendered through a RouterProvider
+ * (see `renderLibraryPage()` above), whose initial route resolution is
+ * asynchronous. These tests have not been run yet (RED phase — no
+ * production code exists), so if fake timers turn out to stall that initial
+ * resolution in practice, the Green-phase developer may need to await the
+ * first `findBy*` under real timers before calling `vi.useFakeTimers()`, or
+ * confirm (as SearchPage's own suite already does elsewhere in this
+ * codebase) that RTL's `findBy*`/`waitFor` resolve via DOM mutation
+ * observation rather than only via faked timers.
+ */
+describe('LibraryPage — search bar (debounced)', () => {
+  beforeEach(() => {
+    useLibraryMock.mockReturnValue(successState([]));
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.clearAllMocks();
+  });
+
+  function setupUser(): ReturnType<typeof userEvent.setup> {
+    return userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  }
+
+  function pagedState(page: number, totalPages: number): UseLibraryResult {
+    return {
+      data: { page, pageSize: 20, totalItems: totalPages * 20, totalPages, items: [showItem] },
+      isPending: false,
+      isError: false,
+      error: null,
+    };
+  }
+
+  it('should not call useLibrary with the typed search text before the debounce elapses', async () => {
+    const user = setupUser();
+    renderLibraryPage();
+
+    const input = await screen.findByRole('searchbox', { name: i18n.t('library.searchLabel') });
+    await user.type(input, 'thrones');
+
+    expect(useLibraryMock).not.toHaveBeenCalledWith(expect.objectContaining({ search: 'thrones' }));
+  });
+
+  it('should call useLibrary with the trimmed search text once the debounce elapses', async () => {
+    const user = setupUser();
+    renderLibraryPage();
+
+    const input = await screen.findByRole('searchbox', { name: i18n.t('library.searchLabel') });
+    await user.type(input, '  thrones  ');
+
+    await vi.advanceTimersByTimeAsync(300);
+
+    await waitFor(() => {
+      expect(useLibraryMock.mock.calls.at(-1)?.[0]?.search).toBe('thrones');
+    });
+  });
+
+  it('should call useLibrary without a search filter when the field is emptied', async () => {
+    const user = setupUser();
+    renderLibraryPage();
+
+    const input = await screen.findByRole('searchbox', { name: i18n.t('library.searchLabel') });
+    await user.type(input, 'thrones');
+    await vi.advanceTimersByTimeAsync(300);
+    await waitFor(() => {
+      expect(useLibraryMock.mock.calls.at(-1)?.[0]?.search).toBe('thrones');
+    });
+
+    await user.clear(input);
+    await vi.advanceTimersByTimeAsync(300);
+
+    await waitFor(() => {
+      expect(useLibraryMock.mock.calls.at(-1)?.[0]?.search).toBeUndefined();
+    });
+  });
+
+  it('should reset to page 1 once the debounced search changes', async () => {
+    useLibraryMock.mockImplementation((params) => pagedState(params.page ?? 1, 10));
+    const user = setupUser();
+
+    renderLibraryPage();
+
+    await user.click(await screen.findByRole('button', { name: i18n.t('common.pagination.next') }));
+    await waitFor(() => {
+      expect(useLibraryMock.mock.calls.at(-1)?.[0]?.page).toBe(2);
+    });
+
+    const input = await screen.findByRole('searchbox', { name: i18n.t('library.searchLabel') });
+    await user.type(input, 'thrones');
+    await vi.advanceTimersByTimeAsync(300);
+
+    await waitFor(() => {
+      const lastCall = useLibraryMock.mock.calls.at(-1)?.[0];
+      expect(lastCall?.search).toBe('thrones');
+      expect(lastCall?.page).toBe(1);
+    });
   });
 });

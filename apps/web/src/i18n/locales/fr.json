@@ -51,7 +51,27 @@
     "filterAll": "Tous",
     "emptyTitle": "Votre bibliothèque est vide",
     "emptyDescription": "Ajoutez des séries ou des films depuis la recherche pour commencer à suivre votre progression.",
-    "emptyCta": "Rechercher un titre"
+    "emptyCta": "Rechercher un titre",
+    "mediaTypeFilterLabel": "Type",
+    "mediaTypeAll": "Tous",
+    "ratingFilterLabel": "Note minimale",
+    "ratingFilterAny": "Toutes",
+    "sortLabel": "Trier par",
+    "sort": {
+      "default": "Par défaut",
+      "title": "Titre",
+      "rating": "Note",
+      "progress": "Progression",
+      "updatedAt": "Dernière activité",
+      "addedAt": "Date d'ajout"
+    },
+    "orderLabel": "Ordre",
+    "order": {
+      "default": "Par défaut",
+      "asc": "Croissant",
+      "desc": "Décroissant"
+    },
+    "searchLabel": "Rechercher dans ma bibliothèque"
   },
   "favorites": {
     "add": "Ajouter aux favoris",

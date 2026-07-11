@@ -51,7 +51,27 @@
     "filterAll": "All",
     "emptyTitle": "Your library is empty",
     "emptyDescription": "Add shows or movies from search to start tracking your progress.",
-    "emptyCta": "Search for a title"
+    "emptyCta": "Search for a title",
+    "mediaTypeFilterLabel": "Type",
+    "mediaTypeAll": "All",
+    "ratingFilterLabel": "Minimum rating",
+    "ratingFilterAny": "Any",
+    "sortLabel": "Sort by",
+    "sort": {
+      "default": "Default",
+      "title": "Title",
+      "rating": "Rating",
+      "progress": "Progress",
+      "updatedAt": "Last activity",
+      "addedAt": "Date added"
+    },
+    "orderLabel": "Order",
+    "order": {
+      "default": "Default",
+      "asc": "Ascending",
+      "desc": "Descending"
+    },
+    "searchLabel": "Search my library"
   },
   "favorites": {
     "add": "Add to favorites",

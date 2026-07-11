@@ -1,14 +1,29 @@
-import { TrackStatus, type LibraryItem } from '@bingelog/shared';
+import {
+  TrackStatus,
+  type LibraryItem,
+  type LibrarySort,
+  type LibrarySortOrder,
+  type TrackedItemMediaType,
+} from '@bingelog/shared';
 import type { ChangeEvent, JSX } from 'react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { EmptyState } from '../../components/ui/EmptyState.js';
 import { ErrorBanner } from '../../components/ui/ErrorBanner.js';
+import { Field } from '../../components/ui/Field.js';
 import { Pagination } from '../../components/ui/Pagination.js';
 import { Spinner } from '../../components/ui/Spinner.js';
+import { useDebouncedValue } from '../../lib/hooks/use-debounced-value.js';
 import { LibraryCard } from './components/LibraryCard.js';
-import { useLibrary } from './hooks/use-library.js';
+import { useLibrary, type UseLibraryParams } from './hooks/use-library.js';
+
+const SEARCH_DEBOUNCE_MS = 300;
+
+const MEDIA_TYPE_OPTIONS: readonly TrackedItemMediaType[] = ['show', 'movie'];
+const RATING_OPTIONS: readonly number[] = Array.from({ length: 10 }, (_, index) => index + 1);
+const SORT_OPTIONS: readonly LibrarySort[] = ['title', 'rating', 'progress', 'updatedAt', 'addedAt'];
+const ORDER_OPTIONS: readonly LibrarySortOrder[] = ['asc', 'desc'];
 
 const STATUS_FILTER_OPTIONS = [
   TrackStatus.PLANNED,
@@ -57,6 +72,138 @@ function StatusFilter({
   );
 }
 
+function MediaTypeFilter({
+  value,
+  onChange,
+}: {
+  readonly value: TrackedItemMediaType | undefined;
+  readonly onChange: (mediaType: TrackedItemMediaType | undefined) => void;
+}): JSX.Element {
+  const { t } = useTranslation();
+
+  function handleChange(event: ChangeEvent<HTMLSelectElement>): void {
+    const raw = event.target.value;
+    onChange(raw === '' ? undefined : (raw as TrackedItemMediaType));
+  }
+
+  return (
+    <label className="flex items-center gap-2 text-sm text-slate-300">
+      {t('library.mediaTypeFilterLabel')}
+      <select
+        value={value ?? ''}
+        onChange={handleChange}
+        className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-slate-100"
+      >
+        <option value="">{t('library.mediaTypeAll')}</option>
+        {MEDIA_TYPE_OPTIONS.map((mediaType) => (
+          <option key={mediaType} value={mediaType}>
+            {t(`media.type.${mediaType}`)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function RatingFilter({
+  value,
+  onChange,
+}: {
+  readonly value: number | undefined;
+  readonly onChange: (ratingMin: number | undefined) => void;
+}): JSX.Element {
+  const { t } = useTranslation();
+
+  function handleChange(event: ChangeEvent<HTMLSelectElement>): void {
+    const raw = event.target.value;
+    onChange(raw === '' ? undefined : Number(raw));
+  }
+
+  return (
+    <label className="flex items-center gap-2 text-sm text-slate-300">
+      {t('library.ratingFilterLabel')}
+      <select
+        value={value === undefined ? '' : String(value)}
+        onChange={handleChange}
+        className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-slate-100"
+      >
+        <option value="">{t('library.ratingFilterAny')}</option>
+        {RATING_OPTIONS.map((rating) => (
+          <option key={rating} value={rating}>
+            {rating}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function SortFilter({
+  value,
+  onChange,
+}: {
+  readonly value: LibrarySort | undefined;
+  readonly onChange: (sort: LibrarySort | undefined) => void;
+}): JSX.Element {
+  const { t } = useTranslation();
+
+  function handleChange(event: ChangeEvent<HTMLSelectElement>): void {
+    const raw = event.target.value;
+    onChange(raw === '' ? undefined : (raw as LibrarySort));
+  }
+
+  return (
+    <label className="flex items-center gap-2 text-sm text-slate-300">
+      {t('library.sortLabel')}
+      <select
+        value={value ?? ''}
+        onChange={handleChange}
+        className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-slate-100"
+      >
+        <option value="">{t('library.sort.default')}</option>
+        {SORT_OPTIONS.map((sort) => (
+          <option key={sort} value={sort}>
+            {t(`library.sort.${sort}`)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function OrderFilter({
+  value,
+  onChange,
+}: {
+  readonly value: LibrarySortOrder | undefined;
+  readonly onChange: (order: LibrarySortOrder | undefined) => void;
+}): JSX.Element {
+  const { t } = useTranslation();
+
+  function handleChange(event: ChangeEvent<HTMLSelectElement>): void {
+    const raw = event.target.value;
+    onChange(raw === '' ? undefined : (raw as LibrarySortOrder));
+  }
+
+  return (
+    <label className="flex items-center gap-2 text-sm text-slate-300">
+      {t('library.orderLabel')}
+      <select
+        value={value ?? ''}
+        onChange={handleChange}
+        className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-slate-100"
+      >
+        <option value="">{t('library.order.default')}</option>
+        {ORDER_OPTIONS.map((order) => (
+          <option key={order} value={order}>
+            {t(`library.order.${order}`)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 function LibraryGrid({ items }: { readonly items: readonly LibraryItem[] }): JSX.Element {
   const { t } = useTranslation();
 
@@ -79,23 +226,103 @@ function LibraryGrid({ items }: { readonly items: readonly LibraryItem[] }): JSX
   );
 }
 
+interface LibraryFilters {
+  readonly status: TrackStatus | undefined;
+  readonly page: number;
+  readonly mediaType: TrackedItemMediaType | undefined;
+  readonly ratingMin: number | undefined;
+  readonly sort: LibrarySort | undefined;
+  readonly order: LibrarySortOrder | undefined;
+  readonly search: string;
+}
+
+function buildLibraryParams(filters: LibraryFilters): UseLibraryParams {
+  const trimmedSearch = filters.search.trim();
+  return {
+    page: filters.page,
+    ...(filters.status !== undefined ? { status: filters.status } : {}),
+    ...(filters.mediaType !== undefined ? { mediaType: filters.mediaType } : {}),
+    ...(filters.ratingMin !== undefined ? { ratingMin: filters.ratingMin } : {}),
+    ...(filters.sort !== undefined ? { sort: filters.sort } : {}),
+    ...(filters.order !== undefined ? { order: filters.order } : {}),
+    ...(trimmedSearch.length > 0 ? { search: trimmedSearch } : {}),
+  };
+}
+
+function withPageReset<T>(setValue: (value: T) => void, resetPage: () => void): (value: T) => void {
+  return (value: T) => {
+    setValue(value);
+    resetPage();
+  };
+}
+
+/**
+ * Holds every library filter/sort/page/search state and wires the debounced
+ * search field: once the debounce elapses (and only after the first render),
+ * the page resets to 1, exactly like every other filter change.
+ */
+function useLibraryFilters() {
+  const [status, setStatus] = useState<TrackStatus | undefined>(undefined);
+  const [mediaType, setMediaType] = useState<TrackedItemMediaType | undefined>(undefined);
+  const [ratingMin, setRatingMin] = useState<number | undefined>(undefined);
+  const [sort, setSort] = useState<LibrarySort | undefined>(undefined);
+  const [order, setOrder] = useState<LibrarySortOrder | undefined>(undefined);
+  const [page, setPage] = useState(1);
+  const [rawSearch, setRawSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(rawSearch, SEARCH_DEBOUNCE_MS);
+  const isFirstDebounce = useRef(true);
+  const resetPage = (): void => setPage(1);
+
+  useEffect(() => {
+    if (isFirstDebounce.current) {
+      isFirstDebounce.current = false;
+      return;
+    }
+    resetPage();
+  }, [debouncedSearch]);
+
+  return {
+    status,
+    mediaType,
+    ratingMin,
+    sort,
+    order,
+    page,
+    rawSearch,
+    debouncedSearch,
+    setPage,
+    setRawSearch,
+    onStatusChange: withPageReset(setStatus, resetPage),
+    onMediaTypeChange: withPageReset(setMediaType, resetPage),
+    onRatingChange: withPageReset(setRatingMin, resetPage),
+    onSortChange: withPageReset(setSort, resetPage),
+    onOrderChange: withPageReset(setOrder, resetPage),
+  };
+}
+
 export function LibraryPage(): JSX.Element {
   const { t } = useTranslation();
-  const [status, setStatus] = useState<TrackStatus | undefined>(undefined);
-  const [page, setPage] = useState<number>(1);
-  const params = status === undefined ? { page } : { status, page };
+  const filters = useLibraryFilters();
+  const params = buildLibraryParams({ ...filters, search: filters.debouncedSearch });
   const { data, isPending, isError } = useLibrary(params);
 
-  function handleStatusChange(next: TrackStatus | undefined): void {
-    setStatus(next);
-    setPage(1);
+  function handleSearchChange(event: ChangeEvent<HTMLInputElement>): void {
+    filters.setRawSearch(event.target.value);
   }
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-slate-100">{t('library.title')}</h1>
-        <StatusFilter value={status} onChange={handleStatusChange} />
+      </div>
+
+      <div className="flex flex-wrap items-end gap-3">
+        <Field id="library-search" label={t('library.searchLabel')} type="search" value={filters.rawSearch} onChange={handleSearchChange} />
+        <StatusFilter value={filters.status} onChange={filters.onStatusChange} />
+        <MediaTypeFilter value={filters.mediaType} onChange={filters.onMediaTypeChange} />
+        <RatingFilter value={filters.ratingMin} onChange={filters.onRatingChange} />
+        <SortFilter value={filters.sort} onChange={filters.onSortChange} />
+        <OrderFilter value={filters.order} onChange={filters.onOrderChange} />
       </div>
 
       {isPending && <Spinner />}
@@ -103,7 +330,7 @@ export function LibraryPage(): JSX.Element {
       {!isPending && !isError && (
         <>
           <LibraryGrid items={data.items} />
-          <Pagination page={data.page} totalPages={data.totalPages} onPageChange={setPage} />
+          <Pagination page={data.page} totalPages={data.totalPages} onPageChange={filters.setPage} />
         </>
       )}
     </div>
