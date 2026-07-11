@@ -477,7 +477,7 @@ Problèmes en debugging environnement local → à corriger pour robustesse :
 
 - **ConfigModule.forRoot() sans envFilePath** (`apps/api/src/app.module.ts`) : `.env` racine chargé QUE via `make` (source .env), pas via `pnpm dev`/`nest start` direct → API bind 3000 au lieu de 3080. **Remédier** : ajouter `envFilePath: ['.env', '../../.env']` pour charge hiérarchique.
 - **`.env.example` incohérent** : `API_PORT_INTERNAL=3000` (doc/VITE ciblent 3080 mode hôte), `POSTGRES_PORT=5532` (stack tourne sur 5533). **À aligner** : 3080 et 5533.
-- **Vite port hardcodé** (`apps/web/vite.config.ts`) : `port: 5181` non lié à `WEB_PORT` env → collision fréquente, fallback 5181 ; CORS doit inclure port réel. **Améliorer** : lier à env ou dynamiser détection collision.
+- ✅ **Port web migré 5180→5181** — collision locale résolue. Fichiers alignés : `.env.example`, `CLAUDE.md`, `README.md`, `env.schema.ts`, `main.ts`, `package.json`, `vite.config.ts`, `docker-compose.yml`. *(Liaison à l'env pour Vite reste une amélioration future)*
 
 ---
 
@@ -503,4 +503,4 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 
 ---
 
-**Dernière mise à jour** : 11 juillet 2026 | **État** : M1 COMPLÈTE + Améliorations post-M1 ✅ livrées + **Library overhaul v2 TERMINÉE** (branche feat/library-v2) : L1 statut dérivé 3 buckets ✅, L2 contrat recherche/filtres/tri/note ✅, L3 câblage use-case+repo SQL parité ✅, L4 UI frontend (recherche debouncée, filtres type/note, tri/ordre, affichage note ; URL-sync différé) ✅, rating dérivé par jointure — tests verts de bout en bout, review GO ; + **correctif fiabilité import** : matching titre exact-wins (récupère ~300 films au retry) ; + dette escape LIKE corrigée (micro-cycle TDD, helper escapeLike + ESCAPE)
+**Dernière mise à jour** : 11 juillet 2026 | **État** : Library overhaul v2 (L1-L4) livrée + correctif fiabilité import (matching titre exact-wins, ~300 films récupérables au retry) + migration port web 5180→5181 | Branche : feat/library-v2
