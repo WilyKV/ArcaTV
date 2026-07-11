@@ -153,6 +153,44 @@
 
 ---
 
+## ✨ Améliorations post-M1 livrées (feat/library-import-followups)
+
+> Trois follow-up optimisations après M1, prêtes à merger dans `main`.
+
+### A — Pagination bibliothèque ✅
+- Ajout composant générique `Pagination` (prev/next + indicateur, a11y)
+- État page (currentPage) dans LibraryPage, reset au changement filtre
+- `keepPreviousData` TanStack Query pour UX fluide
+- i18n `common.pagination` fr/en
+- **Résout** : affichage limité à ~15/20 titres de 185 sans navigation
+
+### B — Voir / extraire / retenter les imports échoués ✅
+**Backend** :
+- `GET /import/:id/records?status=UNRESOLVED` — liste paginée keyset (id, rowNumber, resolutionNote, fileTag), scopée userId, 404 uniforme
+- `POST /import/:id/retry` — reset UNRESOLVED→PENDING + ré-enqueue ; 409 si PROCESSING ; 202 idempotent si 0 non-résolu
+- Migration : colonne `resolutionNote` sur ImportRecordRow
+- Contrats shared `importRecord*` mis à jour
+
+**Frontend** :
+- Hooks `useImportRecords` / `useRetryImport`
+- Composant `UnresolvedRecordsList` (table accessible + CSV export client-side)
+- Intégré à `ImportReport` quand `COMPLETED_WITH_ERRORS`
+- i18n fr/en
+
+**Résout** : dette « détail des non-résolus » ; utilisateurs peuvent maintenant voir exactement quels items ont échoué et réessayer
+
+### C — Statut « Terminé » dérivé ✅
+- Policy domaine pure `deriveEffectiveStatus` — série WATCHING 100% vue → « Terminé »
+- `effectiveStatus` exposé par bibliothèque (contrat shared, list-library use-case, controller)
+- Repasse automatiquement « En cours » si resync catalog ajoute épisodes — **sans muter le statut persisté**
+- Badge LibraryCard lit `effectiveStatus` ; aucune migration
+- Prouvé par test d'intégration
+
+### Post-M1 bug corrigé en amont
+- **Création ImportJob atomique** : transactions Prisma — plus de job orphelin bloquant re-upload par checksum
+
+---
+
 ## 📋 Backlog — « App ultra complète » (post-M1)
 
 > **M1 (import GDPR) étant clôturée**, prochaines étapes possibles (à prioriser au prochain jalon) :
@@ -210,16 +248,16 @@
 
 | Élément | État | Notes |
 |---------|------|-------|
-| Tests partagés | ✅ 396 | Zod contracts (importJobResponseSchema, importJobListResponseSchema, importJobIdParamSchema) |
-| Tests web | ✅ ~727 | React + TanStack (était 576 ; +T-g UI import : hooks, ProgressBar, StatusBadge, ImportUploadForm, ImportProgress, ImportReport, ImportPage) |
-| Tests API (unit) | ✅ ~1109 | Jest + Prisma (ZipArchiveReader, importJob, ResolveSeriesUseCase, ResolveMovieUseCase, ProcessImportJob, RefreshCounters, markProcessing, position keyset, +85 T-d, +76 T-e notes+listes) |
-| Tests API (intégration) | ✅ ~438 | Testcontainers + TMDB mocké (import-http.e2e-spec.ts 15/15, import-async.e2e-spec.ts 3/3, ProcessImportJob Postgres, writer notes, writer listes, e2e DI T-e, scheduler reprise boot T-f) |
+| Tests partagés | ✅ ~435 | Zod contracts (importJobResponseSchema, importJobListResponseSchema, importJobIdParamSchema, importRecord* via A livraison B) |
+| Tests web | ✅ ~820 | React + TanStack (T-g UI import + hooks A/B : useImportRecords, useRetryImport, Pagination, UnresolvedRecordsList) |
+| Tests API (unit) | ✅ ~1165 | Jest + Prisma (+ unit A/B : deriveEffectiveStatus, retry logic, pagination query) |
+| Tests API (intégration) | ✅ ~110 | Testcontainers + TMDB mocké (import-repositories 54, import-http 23, tracking-http 33) |
 | Typecheck (monorepo) | ✅ Propre | `pnpm -w typecheck` |
 | Lint (monorepo) | ✅ Propre | ESLint + Prettier |
 | Build web (dont PWA) | ✅ Propre | Vite + vite-plugin-pwa |
-| Commits (feat/front-m2) | ~40 | Tous atomiques, vert |
+| Commits (feat/library-import-followups) | ~12–15 | Tous atomiques, green |
 | Tech debt | Minimal (post-M1 tracée) | NestJS 11, Prisma up-to-date ; durcissements prod (BullMQ, retryCount) déportés post-M1 |
-| Sécurité | Pre-commit gitleaks | 0 secret exposé ; ownership guard IDOR, idempotence checklist |
+| Sécurité | Pre-commit gitleaks ✅ | 0 secret exposé ; ownership guard IDOR, idempotence, pagination keyset |
 
 ---
 
@@ -253,12 +291,12 @@ Identifiées en review (sécurité/code), non bloquantes :
 - **Messages d'erreur dédiés 413/429** : l'upload affiche un message générique ; distinguer fichier trop lourd (413) et rate-limit (429) pour guider l'utilisateur
 - **Pluralisation i18n** : compteurs (records, non-résolus, listes) sans forme plurielle dédiée fr/en → utiliser le plural i18next
 - **Lignes d'historique cliquables** : `ImportPage` liste les jobs mais chaque ligne n'est pas cliquable pour rouvrir le détail/rapport d'un job passé
-- **Rapport détaillé des non-résolus** : nécessite un endpoint backend paginé (liste des séries non trouvées / épisodes UNRESOLVED par record) **et** peupler `summary` dans `mapToResponse` (actuellement conditionnel côté UI, souvent vide)
+- **Peupler `summary` dans `mapToResponse`** : bloc summary ImportReport actuellement conditionnel côté UI, souvent vide — à enrichir avec contage par statut depuis backend (amélioration post-A livraison)
 
 ### Dette post-M1 consolidée (déjà tracée — rappel)
 
 - **Backend durcissement prod** : BullMQ multi-instance (remplacer scheduler mono-instance / mutex Set) + `retryCount` anti boot-loop (cf. ADR-0011 ci-dessous, Backlog « Durcissements production »)
-- **Frontend** : 413/429 dédiés, pluralisation i18n, historique cliquable, endpoint + `summary` détail non-résolus (cf. T-g ci-dessus)
+- **Frontend** : 413/429 dédiés, pluralisation i18n, historique cliquable, peupler `summary` détail non-résolus (cf. T-g ci-dessus ; endpoint backend via A livraison B)
 - **Config** : aligner `.env.example` (API 3080, Postgres 5533) + `envFilePath` hiérarchique (cf. « Config dev locale » ci-dessous)
 
 ### T-d (post-review — à valider / à refactorer)
@@ -303,4 +341,4 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 
 ---
 
-**Dernière mise à jour** : 10 juillet 2026 (T-g ✅ COMPLÈTE — **milestone M1 « Import GDPR TV Time » TERMINÉE de bout en bout**) | Prochaines étapes : backlog « App ultra complète » (accueil riche, calendrier, statistiques, UI RGPD) + production-hardening (BullMQ, retryCount)
+**Dernière mise à jour** : 11 juillet 2026 | **État** : M1 COMPLÈTE + **Améliorations post-M1 ✅ livrées** (pagination, voir/réessayer imports échoués, statut dérivé) | **Prochaines étapes** : [brainstorming produit] accueil « Continuer à regarder » (nom « Séance »), PWA offline, calendrier+push, stats « Wrapped », UI RGPD ; + production-hardening BullMQ+retryCount
