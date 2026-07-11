@@ -1,5 +1,5 @@
 import type { JSX } from 'react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { CatalogSearchType, MediaSearchResult } from '@bingelog/shared';
@@ -9,20 +9,10 @@ import { SearchBar } from '../../components/SearchBar.js';
 import { EmptyState } from '../../components/ui/EmptyState.js';
 import { ErrorBanner } from '../../components/ui/ErrorBanner.js';
 import { Spinner } from '../../components/ui/Spinner.js';
+import { useDebouncedValue } from '../../lib/hooks/use-debounced-value.js';
 import { useSearch } from './hooks/use-search.js';
 
 const DEBOUNCE_MS = 300;
-
-function useDebouncedValue(value: string, delayMs: number): string {
-  const [debounced, setDebounced] = useState(value);
-
-  useEffect(() => {
-    const timeoutId = setTimeout(() => setDebounced(value), delayMs);
-    return () => clearTimeout(timeoutId);
-  }, [value, delayMs]);
-
-  return debounced;
-}
 
 function ResultsGrid({ results }: { readonly results: readonly MediaSearchResult[] }): JSX.Element {
   const { t } = useTranslation();
