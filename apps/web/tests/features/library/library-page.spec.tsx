@@ -99,6 +99,9 @@ const showItem: LibraryItem = {
   title: 'A Great Show',
   posterPath: '/show-poster.jpg',
   status: TrackStatus.WATCHING,
+  // effectiveStatus mirrors status here (nothing to derive) — required field
+  // of the shared LibraryItem contract (derived "Terminé" status feature).
+  effectiveStatus: TrackStatus.WATCHING,
   progress: { mediaType: 'show', watchedEpisodes: 4, totalEpisodes: 10, percent: 40 },
   updatedAt: new Date().toISOString(),
 };
@@ -110,6 +113,7 @@ const movieItem: LibraryItem = {
   title: 'A Great Movie',
   posterPath: null,
   status: TrackStatus.COMPLETED,
+  effectiveStatus: TrackStatus.COMPLETED,
   progress: { mediaType: 'movie', status: TrackStatus.COMPLETED },
   updatedAt: new Date().toISOString(),
 };

@@ -57,6 +57,9 @@ const sampleResponse: LibraryResponse = {
       title: 'Example Show',
       posterPath: '/poster.jpg',
       status: TrackStatus.WATCHING,
+      // Required field of the shared LibraryItem contract (derived "Terminé"
+      // status); mirrors status here since there is nothing to derive.
+      effectiveStatus: TrackStatus.WATCHING,
       progress: { mediaType: 'show', watchedEpisodes: 3, totalEpisodes: 10, percent: 30 },
       updatedAt: new Date().toISOString(),
     },

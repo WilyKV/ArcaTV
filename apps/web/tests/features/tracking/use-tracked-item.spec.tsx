@@ -53,6 +53,8 @@ const matchingItem: LibraryItem = {
   title: 'Game of Thrones',
   posterPath: '/poster.jpg',
   status: TrackStatus.WATCHING,
+  // Required LibraryItem field (derived "Terminé" status); mirrors status.
+  effectiveStatus: TrackStatus.WATCHING,
   progress: { mediaType: 'show', watchedEpisodes: 3, totalEpisodes: 10, percent: 30 },
   updatedAt: new Date().toISOString(),
 };
@@ -64,6 +66,7 @@ const otherItem: LibraryItem = {
   title: 'The Matrix',
   posterPath: '/matrix.jpg',
   status: TrackStatus.COMPLETED,
+  effectiveStatus: TrackStatus.COMPLETED,
   progress: { mediaType: 'movie', status: TrackStatus.COMPLETED },
   updatedAt: new Date().toISOString(),
 };

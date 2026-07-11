@@ -451,6 +451,17 @@ describe('libraryQuerySchema', () => {
 });
 
 describe('libraryItemSchema / libraryResponseSchema', () => {
+  // NOTE (RED — derived "Terminé" status): every library item now also carries
+  // a DERIVED `effectiveStatus: trackStatusSchema` alongside the persisted,
+  // explicit `status`. It is a read-time projection of `status` (only the
+  // WATCHING <-> COMPLETED pair is ever derived — see
+  // apps/api/src/tracking/domain/derive-effective-status.policy.spec.ts), so
+  // it MUST be a required field of libraryItemSchema, keeping `.strict()`.
+  // Because it is required, the two happy-path fixtures below carry it too —
+  // otherwise `.strict()` would reject them for a MISSING field once the
+  // green-phase dev adds it to the schema. Here the show is WATCHING but fully
+  // watched, so its derived effectiveStatus is COMPLETED — the exact
+  // status !== effectiveStatus divergence this feature exists to express.
   const VALID_SHOW_ITEM = {
     trackedItemId: VALID_UUID,
     mediaType: 'show' as const,
@@ -458,6 +469,7 @@ describe('libraryItemSchema / libraryResponseSchema', () => {
     title: 'Game of Thrones',
     posterPath: '/poster.jpg',
     status: 'WATCHING' as const,
+    effectiveStatus: 'COMPLETED' as const,
     progress: { mediaType: 'show' as const, watchedEpisodes: 4, totalEpisodes: 73, percent: 5.48 },
     updatedAt: '2026-07-06T12:00:00.000Z',
   };
@@ -469,6 +481,7 @@ describe('libraryItemSchema / libraryResponseSchema', () => {
     title: 'Dune',
     posterPath: null,
     status: 'COMPLETED' as const,
+    effectiveStatus: 'COMPLETED' as const,
     progress: { mediaType: 'movie' as const, status: 'COMPLETED' as const },
     updatedAt: '2026-07-06T12:00:00.000Z',
   };
@@ -479,6 +492,22 @@ describe('libraryItemSchema / libraryResponseSchema', () => {
 
   it('accepts a well-formed movie library item (progress carries status only)', () => {
     expect(libraryItemSchema.safeParse(VALID_MOVIE_ITEM).success).toBe(true);
+  });
+
+  it('requires effectiveStatus — a library item missing it is rejected', () => {
+    const { effectiveStatus: _omit, ...withoutEffectiveStatus } = VALID_SHOW_ITEM;
+    expect(libraryItemSchema.safeParse(withoutEffectiveStatus).success).toBe(false);
+  });
+
+  it('accepts an effectiveStatus that DIFFERS from the persisted status (the derived WATCHING/COMPLETED pair)', () => {
+    // Persisted intent COMPLETED, but a resync grew the total so it derives
+    // back to WATCHING — the "repasse en cours" case. Both are valid literals.
+    const resynced = { ...VALID_SHOW_ITEM, status: 'COMPLETED' as const, effectiveStatus: 'WATCHING' as const };
+    expect(libraryItemSchema.safeParse(resynced).success).toBe(true);
+  });
+
+  it('rejects an unknown effectiveStatus literal', () => {
+    expect(libraryItemSchema.safeParse({ ...VALID_SHOW_ITEM, effectiveStatus: 'ARCHIVED' }).success).toBe(false);
   });
 
   it('accepts a well-formed, paginated library response mixing shows and movies', () => {

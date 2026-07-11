@@ -1,5 +1,6 @@
 import type { TrackStatus } from '@bingelog/shared';
 
+import { deriveEffectiveStatus } from '../../domain/derive-effective-status.policy.js';
 import { calculateShowProgress } from '../../domain/progress-policy.js';
 import type { ProgressResult } from './get-progress.use-case.js';
 
@@ -58,6 +59,12 @@ export interface LibraryItemResult {
   title: string;
   posterPath: string | null;
   status: string;
+  /**
+   * DERIVED, read-time projection of `status` (WATCHING <-> COMPLETED only) —
+   * computed via `deriveEffectiveStatus`. `status` above is echoed untouched;
+   * no write ever happens here. See derive-effective-status.policy.ts.
+   */
+  effectiveStatus: TrackStatus;
   progress: ProgressResult;
   updatedAt: Date;
 }
@@ -88,6 +95,12 @@ function toLibraryItem(row: LibraryRow): LibraryItemResult {
     title: row.title,
     posterPath: row.posterPath,
     status: row.status,
+    effectiveStatus: deriveEffectiveStatus({
+      status: row.status as TrackStatus,
+      mediaType: row.mediaType,
+      watchedEpisodes: row.watchedEpisodes ?? 0,
+      totalEpisodes: row.totalEpisodes ?? 0,
+    }),
     progress: toProgress(row),
     updatedAt: row.updatedAt,
   };
