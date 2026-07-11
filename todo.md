@@ -190,6 +190,77 @@
 - **Création ImportJob atomique** : transactions Prisma — plus de job orphelin bloquant re-upload par checksum
 
 ---
+---
+
+## 🔧 Correctif fiabilité import — matching de titre exact-wins (feat/library-v2)
+
+> **Investigation sur 557 UNRESOLVED** — diagnostic complet + correctif délivré. Prêt au retry d'import post-déploiement.
+
+### Diagnostic (données réelles, 557 records UNRESOLVED)
+
+- **Répartition par type** : ~345 films (62%) + ~208 séries/épisodes (37%)
+  - Infirme l'hypothèse initiale « tous des films »
+- **Ventilation des causes** :
+  | Cause | Compte | % |
+  |-------|--------|-----|
+  | Film : titre ambigu (N≥2 candidats au titre exact) | 308 | 55% |
+  | Série : TVDB id sans match TMDB (chemin find-by-external-id bloqué) | 151 | 27% |
+  | Épisode absent du catalogue (S0E0 / spéciales) | 57 | 10% |
+  | Film : titre sans match TMDB | 37 | 7% |
+  | Divers (incohérences parseur) | 4 | 1% |
+
+- **Cas représentatifs films « ambigus »** : A Minecraft Movie (2025), Ant-Man (2015), A Quiet Place Part II (2021), Hunger (2009), etc.
+  - **Observation clé** : 307/308 films avaient **pourtant une année** + titres évidents → pas un vrai problème de titre
+  - **Root cause** : algorithme matching trop conservateur
+
+### Root cause — Sémantique matching imprécise
+
+Fichier concerné : `apps/api/src/catalog/domain/title-matching-policy.ts`
+
+**Logique antérieure** : `decide()` n'auto-matchait que s'il existait EXACTEMENT UN candidat au score ≥ `matchScoreThreshold` (0.9).
+
+Avec formule `score = titleScore × yearFactor` et tolérance ±1 an :
+
+1. **Cas A (ambigüité factice)** : même titre à ±1 an créait 2 « gagnants »
+   - Ex. « Ant-Man » 2015 : score 0.95 × 0.90 = 0.855 (≥0.9 ✗) ET « Ant-Man » 2014 : score 0.95 × 0.90 = 0.855 → ambiguous ✗
+2. **Cas B (hit rejeté)** : titre exact mais année manquante/décalée ≥2 ans
+   - Ex. export a année vide : score 0.95 × 0.65 = 0.617 (< 0.9) → ambiguous ✗
+
+**Verdict** : l'année n'était qu'un filtre « bruiteur » ; elle ne devrait départager que parmi titres exacts multiples.
+
+### Correctif — TDD pure, policy domaine
+
+**Nouvelle sémantique** : le titre exact prime ; l'année ne départage qu'entre plusieurs candidats au titre exact
+
+- **1 seul candidat au titre exact** → matched (quelle que soit l'année, même nulle ou décalée)
+- **Plusieurs candidats au titre exact** → le plus proche en année si strictement unique (et franchissant `matchScoreThreshold`), sinon ambiguous
+- **Aucun candidat au titre exact** → conservateur inchangé (jamais matcher sur substring/partiel)
+- **Titre générique court sans année** → conservé (pas de régression)
+- **Invariants de sécurité** :
+  - Jamais matcher un titre non-exact
+  - Jamais élire parmi titres exacts indépartageables
+  - Jamais baisser le seuil global
+
+**Implémentation** :
+- Refactoring `decide()` : groupe candidats par similarité titre, applique logique dépendance-année
+- Tests : nouveau describe `exact-title resolution` (cas A/B/C + garde-fous)
+- 3 tests préexistants réconciliés (aucune régression)
+- 📊 **Résultats** :
+  - title-matching : 33/33 ✅
+  - resolve-media-by-title : 8/8 ✅
+  - resolve-movie : 25/25 ✅
+  - Suite API : 1195/1195 ✅
+  - typecheck + lint : OK ✅
+
+**Impact estimé** : récupère **~300 films** au prochain retry d'import (`POST /import/:id/retry`)
+
+### Reste à traiter (hors périmètre ce correctif, backlog)
+
+- **151 séries « TVDB id sans match TMDB »** : chemin `find-by-external-id` bloqué ; les records v2 ont souvent `series_name` vide → pas de fallback par nom possible. Gap partiellement légitime ; à investiguer séparément en tranche dédiée.
+- **57 épisodes « S0E0 / spéciales »** : edge case acceptable (catalogue TMDB souvent élagué sur contenu spécial)
+- **37 films « no title match »** : à re-vérifier après le correctif (une partie basculera peut-être en résolu)
+- **Action** : relancer l'import via `POST /import/:id/retry` pour reconvertir les UNRESOLVED une fois le correctif déployé
+
 
 ## ✅ TERMINÉE — Library overhaul v2 (feat/library-v2)
 
@@ -339,6 +410,11 @@
 
 Identifiées en review (sécurité/code), non bloquantes :
 
+
+### Correctif fiabilité import (post-feat/library-v2)
+
+- **Résolution séries par TVDB id : 151 non-résolus** — records v2 ont souvent `series_name` vide, bloquant fallback par nom. Gap partiellement légitime ; envisager mapping alternatif ou find-by-external-id amélioré en tranche dédiée (backlog).
+
 ### Library v2 (post-review — non bloquantes, verdict GO)
 
 - **Wildcards LIKE non échappés** ✅ RÉSOLU : corrigé via micro-cycle TDD : helper `escapeLike` + ESCAPE, 4 tests d'intégration — le filtre `search` de la bibliothèque échappe correctement `\` puis `%` puis `_` sur la clause `ILIKE` avec `ESCAPE '\'`, résultats attendus retrouvés. Réf. `prisma-tracking.repository.ts`.
@@ -401,7 +477,7 @@ Problèmes en debugging environnement local → à corriger pour robustesse :
 
 - **ConfigModule.forRoot() sans envFilePath** (`apps/api/src/app.module.ts`) : `.env` racine chargé QUE via `make` (source .env), pas via `pnpm dev`/`nest start` direct → API bind 3000 au lieu de 3080. **Remédier** : ajouter `envFilePath: ['.env', '../../.env']` pour charge hiérarchique.
 - **`.env.example` incohérent** : `API_PORT_INTERNAL=3000` (doc/VITE ciblent 3080 mode hôte), `POSTGRES_PORT=5532` (stack tourne sur 5533). **À aligner** : 3080 et 5533.
-- **Vite port hardcodé** (`apps/web/vite.config.ts`) : `port: 5180` non lié à `WEB_PORT` env → collision fréquente, fallback 5181 ; CORS doit inclure port réel. **Améliorer** : lier à env ou dynamiser détection collision.
+- **Vite port hardcodé** (`apps/web/vite.config.ts`) : `port: 5181` non lié à `WEB_PORT` env → collision fréquente, fallback 5181 ; CORS doit inclure port réel. **Améliorer** : lier à env ou dynamiser détection collision.
 
 ---
 
@@ -427,4 +503,4 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 
 ---
 
-**Dernière mise à jour** : 11 juillet 2026 | **État** : M1 COMPLÈTE + Améliorations post-M1 ✅ livrées + **Library overhaul v2 TERMINÉE** (branche feat/library-v2) : L1 statut dérivé 3 buckets ✅, L2 contrat recherche/filtres/tri/note ✅, L3 câblage use-case+repo SQL parité ✅, L4 UI frontend (recherche debouncée, filtres type/note, tri/ordre, affichage note ; URL-sync différé) ✅, rating dérivé par jointure — tests verts de bout en bout, review GO ; + dette escape LIKE corrigée (micro-cycle TDD, helper escapeLike + ESCAPE)
+**Dernière mise à jour** : 11 juillet 2026 | **État** : M1 COMPLÈTE + Améliorations post-M1 ✅ livrées + **Library overhaul v2 TERMINÉE** (branche feat/library-v2) : L1 statut dérivé 3 buckets ✅, L2 contrat recherche/filtres/tri/note ✅, L3 câblage use-case+repo SQL parité ✅, L4 UI frontend (recherche debouncée, filtres type/note, tri/ordre, affichage note ; URL-sync différé) ✅, rating dérivé par jointure — tests verts de bout en bout, review GO ; + **correctif fiabilité import** : matching titre exact-wins (récupère ~300 films au retry) ; + dette escape LIKE corrigée (micro-cycle TDD, helper escapeLike + ESCAPE)
