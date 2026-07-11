@@ -4,13 +4,25 @@
  * results) and decides what to do with them (InitialPrompt.md §5 "Résolution
  * des métadonnées").
  *
- * Conservative matching: normalize casing, accents, leading articles and
- * punctuation; tolerate the release/air year being off by up to
- * `yearToleranceInYears`; require a high confidence score to auto-match; and
- * NEVER silently resolve a remake (same normalized title, different years) to
- * the wrong entry — without a year to discriminate, or with a year that
- * doesn't clearly point at one candidate, the outcome is `ambiguous`, never a
- * guessed `matched`.
+ * Exact-title-wins matching: normalize casing, accents, leading articles and
+ * punctuation, then let the EXACT normalized title decide first and use the
+ * year only to break a tie between several exact-title candidates —
+ * 1. exactly one exact-title candidate always wins, however imprecise
+ *    (or absent) its year is (e.g. a title with a null or far-off year is
+ *    still the obvious answer when it is the only exact-title candidate);
+ * 2. several exact-title candidates: the one closest to the query year wins,
+ *    but only if that closest candidate is unique — a genuine tie (same
+ *    year, equidistant years, or no query year to compare against) stays
+ *    `ambiguous`, never a guessed `matched`;
+ * 3. candidates that are only a partial/substring/word-overlap match can
+ *    never outrank an exact title, and can never manufacture ambiguity
+ *    against a lone exact-title candidate either — they fall back to the
+ *    previous conservative score-threshold-based `ambiguous`/`not_found`
+ *    logic when there is no exact-title candidate at all.
+ *
+ * A short/generic normalized title (`genericTitleMaxLength` or shorter, e.g.
+ * "It") without a query year is never auto-matched even if it is the sole
+ * exact-title candidate — a short title alone is not enough corroboration.
  *
  * Generic over the candidate shape (`C extends BaseTitleMatchCandidate`) so
  * callers can pass richer objects (e.g. TMDB search hits carrying
@@ -104,26 +116,77 @@ export class TitleMatchingPolicy {
     // its score sidesteps that entirely — no destructuring, no cast.
     const scored = candidates.map((candidate) => ({
       candidate,
+      titleScore: this.titleScore(normalizedQueryTitle, this.normalize(candidate.title)),
       score: this.scoreCandidate(query, candidate, normalizedQueryTitle),
     }));
 
+    const isUncorroboratedGeneric = this.isUncorroboratedGenericTitle(normalizedQueryTitle, query.year);
+    if (!isUncorroboratedGeneric) {
+      const exactWinner = this.pickExactTitleWinner(scored, query.year);
+      if (exactWinner !== undefined) {
+        return { decision: 'matched', candidate: exactWinner.candidate, score: exactWinner.score };
+      }
+    }
+
+    return this.decideFromScores(scored);
+  }
+
+  private decideFromScores<C extends BaseTitleMatchCandidate>(
+    scored: Array<{ candidate: C; titleScore: number; score: number }>,
+  ): TitleMatchDecision<C> {
     const plausible = scored.filter((entry) => entry.score >= this.ambiguousScoreThreshold);
     if (plausible.length === 0) {
       return { decision: 'not_found' };
     }
-
-    const winners = plausible.filter((entry) => entry.score >= this.matchScoreThreshold);
-    const singleWinner = winners.length === 1 ? winners[0] : undefined;
-    if (singleWinner !== undefined && !this.isUncorroboratedGenericTitle(normalizedQueryTitle, query.year)) {
-      return { decision: 'matched', candidate: singleWinner.candidate, score: singleWinner.score };
-    }
-
     return {
       decision: 'ambiguous',
       candidates: plausible.map(
         (entry): ScoredTitleMatchCandidate<C> => ({ ...entry.candidate, score: entry.score }),
       ),
     };
+  }
+
+  /**
+   * Among candidates whose normalized title exactly equals the query's
+   * (`titleScore === 1`): a lone exact-title candidate always wins,
+   * whatever its year — the whole point of this fix is that title
+   * exactness alone is enough corroboration when there is nothing else to
+   * discriminate against. Several exact-title candidates are disambiguated
+   * by whichever is strictly closest to the query year, still gated by
+   * `matchScoreThreshold` as a confidence floor on that tie-break; a tie
+   * (or no query year to compare against) yields `undefined`, deferring to
+   * the conservative score-based ambiguous/not_found path.
+   */
+  private pickExactTitleWinner<C extends BaseTitleMatchCandidate>(
+    scored: Array<{ candidate: C; titleScore: number; score: number }>,
+    queryYear: number | null,
+  ): { candidate: C; titleScore: number; score: number } | undefined {
+    const exactCandidates = scored.filter((entry) => entry.titleScore === 1);
+    if (exactCandidates.length === 0) {
+      return undefined;
+    }
+    if (exactCandidates.length === 1) {
+      return exactCandidates[0];
+    }
+    if (queryYear === null) {
+      return undefined;
+    }
+    const closest = this.closestByYear(exactCandidates, queryYear);
+    return closest !== undefined && closest.score >= this.matchScoreThreshold ? closest : undefined;
+  }
+
+  private closestByYear<C extends BaseTitleMatchCandidate>(
+    exactCandidates: Array<{ candidate: C; titleScore: number; score: number }>,
+    queryYear: number,
+  ): { candidate: C; titleScore: number; score: number } | undefined {
+    const withKnownYear = exactCandidates.filter((entry) => entry.candidate.year !== null);
+    if (withKnownYear.length === 0) {
+      return undefined;
+    }
+    const diffs = withKnownYear.map((entry) => Math.abs(queryYear - (entry.candidate.year as number)));
+    const minDiff = Math.min(...diffs);
+    const closest = withKnownYear.filter((_entry, index) => diffs[index] === minDiff);
+    return closest.length === 1 ? closest[0] : undefined;
   }
 
   private isUncorroboratedGenericTitle(normalizedQueryTitle: string, queryYear: number | null): boolean {

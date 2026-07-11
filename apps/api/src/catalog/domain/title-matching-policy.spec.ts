@@ -218,13 +218,21 @@ describe('TitleMatchingPolicy', () => {
       }
     });
 
-    it('should mark a year clearly outside tolerance for the only exact-title candidate as ambiguous rather than matched or not_found', () => {
+    // Superseded by the exact-title-wins fix (feat/library-v2): a candidate
+    // that is the ONLY exact-title match now always wins regardless of how
+    // far its year is from the query's (see the "exact-title resolution"
+    // describe below — this is the single-candidate case, cf. case C,
+    // "Some Film" 2015/2013). Was `ambiguous`; is now `matched`.
+    it('should match the only exact-title candidate even when its year is clearly outside tolerance', () => {
       const result = policy().decide(
         { title: 'Dune', year: 2023 },
         [candidate({ tmdbId: 42, title: 'Dune', year: 2021 })],
       );
 
-      expect(result.decision).toBe('ambiguous');
+      expect(result.decision).toBe('matched');
+      if (result.decision === 'matched') {
+        expect(result.candidate.tmdbId).toBe(42);
+      }
     });
 
     it('should mark a short/generic title without a corroborating year as ambiguous even with a single candidate', () => {
@@ -245,14 +253,25 @@ describe('TitleMatchingPolicy', () => {
       expect(result.decision).not.toBe('matched');
     });
 
+    // Superseded by the exact-title-wins fix (feat/library-v2): the original
+    // "ambiguous" half of this scenario (a lone exact-title candidate with an
+    // out-of-tolerance year) is no longer ambiguous — it now matches (see the
+    // test above). Re-pointed at a scenario that is STILL genuinely ambiguous
+    // under the new rule — two exact-title candidates equidistant from the
+    // query year, an unresolvable tie (cf. "preserving genuine ambiguity"
+    // below) — so this test keeps proving that `ambiguous.candidates[*].score`
+    // is exposed and stays lower than a clean auto-match's score.
     it('should expose a lower score for ambiguous candidates than for an auto-matched one, given otherwise-equivalent inputs', () => {
       const matched = policy().decide(
         { title: 'Dune', year: 2021 },
         [candidate({ tmdbId: 1, title: 'Dune', year: 2021 })],
       );
       const ambiguous = policy().decide(
-        { title: 'Dune', year: 2023 },
-        [candidate({ tmdbId: 1, title: 'Dune', year: 2021 })],
+        { title: 'Dune', year: 2010 },
+        [
+          candidate({ tmdbId: 1, title: 'Dune', year: 2009 }),
+          candidate({ tmdbId: 2, title: 'Dune', year: 2011 }),
+        ],
       );
 
       expect(matched.decision).toBe('matched');
@@ -283,13 +302,30 @@ describe('TitleMatchingPolicy', () => {
   });
 
   describe('decide — configurable thresholds', () => {
-    it('should turn a would-be auto-match into ambiguous when constructed with a stricter matchScoreThreshold', () => {
+    // Superseded by the exact-title-wins fix (feat/library-v2): a LONE
+    // exact-title candidate now matches regardless of matchScoreThreshold —
+    // title exactness alone is enough corroboration when there is nothing
+    // else to discriminate against (see "exact-title resolution" below) — so
+    // the original single-candidate scenario can no longer demonstrate the
+    // threshold's effect. matchScoreThreshold still gates the
+    // closest-candidate tie-break among SEVERAL exact-title candidates (see
+    // `pickExactTitleWinner`), so this test is re-pointed at that remaining
+    // path: two exact-title candidates, where the closest one to the query
+    // year clears a lenient threshold but not a stricter one.
+    it('should turn a would-be tie-break match into ambiguous when constructed with a stricter matchScoreThreshold', () => {
       const lenient = new TitleMatchingPolicy({ matchScoreThreshold: 0.5 });
       const strict = new TitleMatchingPolicy({ matchScoreThreshold: 0.999999 });
       const query = { title: 'Dune', year: 2022 };
-      const candidates = [candidate({ tmdbId: 42, title: 'Dune', year: 2021 })];
+      const candidates = [
+        candidate({ tmdbId: 1, title: 'Dune', year: 2021 }),
+        candidate({ tmdbId: 2, title: 'Dune', year: 2030 }),
+      ];
 
-      expect(lenient.decide(query, candidates).decision).toBe('matched');
+      const lenientResult = lenient.decide(query, candidates);
+      expect(lenientResult.decision).toBe('matched');
+      if (lenientResult.decision === 'matched') {
+        expect(lenientResult.candidate.tmdbId).toBe(1);
+      }
       expect(strict.decide(query, candidates).decision).not.toBe('matched');
     });
 
@@ -302,6 +338,180 @@ describe('TitleMatchingPolicy', () => {
       );
 
       expect(result.decision).toBe('matched');
+    });
+  });
+
+  /**
+   * RED PHASE — import reliability fix (feat/library-v2).
+   *
+   * Diagnosed defect: `decide()` only returns `matched` when EXACTLY ONE
+   * candidate scores at or above `matchScoreThreshold`. Two consequences of
+   * that rule silently break real TMDB imports (~307 unresolved films):
+   *
+   *   1. An exact-title candidate at the exact query year (score 1.0)
+   *      coexists with an exact-title candidate ±1 year away (score 0.95,
+   *      still >= 0.9) → TWO winners → wrongly `ambiguous`, even though the
+   *      exact-year candidate is the obvious answer (e.g. "Hunger" 2009).
+   *   2. A lone exact-title candidate whose year is unknown (null, e.g. "A
+   *      Minecraft Movie") or shifted by >= 2 years never reaches 0.9 →
+   *      ZERO winners → wrongly `ambiguous`, even though it is the only
+   *      plausible candidate for that exact title.
+   *
+   * Target semantics under test — "the exact normalized title always wins;
+   * the year is used ONLY to pick among several exact-title candidates":
+   *
+   *   - A single exact-title candidate always wins, however imprecise
+   *     (or absent) its year is.
+   *   - Several exact-title candidates: the one closest to the query year
+   *     wins, but only if that closest candidate is unique — a genuine tie
+   *     (same year, equidistant years, or no query year to compare against)
+   *     must still resolve to `ambiguous`.
+   *   - Non-exact (substring/partial-word) candidates must never be able to
+   *     create, or break, a match: they cannot outrank an exact title, and
+   *     they cannot manufacture ambiguity against a lone exact-title
+   *     candidate either.
+   *
+   * These tests assert the *decision* and the *winning candidate* only —
+   * never the raw internal score — so the Green phase is free to implement
+   * this however it likes (e.g. "best unique exact-title candidate,
+   * tie-broken by year proximity").
+   */
+  describe('exact-title resolution (import reliability fix)', () => {
+    describe('preferring the exact release year among several exact-title candidates', () => {
+      it('should match the exact-year candidate rather than reporting ambiguous when a same-title ±1-year neighbor also scores highly (RED: currently ambiguous)', () => {
+        const result = policy().decide(
+          { title: 'Hunger', year: 2009 },
+          [
+            candidate({ tmdbId: 1, title: 'Hunger', year: 2008 }),
+            candidate({ tmdbId: 2, title: 'Hunger', year: 2009 }),
+          ],
+        );
+
+        expect(result.decision).toBe('matched');
+        if (result.decision === 'matched') {
+          expect(result.candidate.tmdbId).toBe(2);
+        }
+      });
+    });
+
+    describe('matching the lone exact-title candidate despite an imprecise year', () => {
+      it('should match a lone exact-title candidate with a null year rather than reporting ambiguous (RED: currently ambiguous)', () => {
+        const result = policy().decide(
+          { title: 'A Minecraft Movie', year: 2025 },
+          [
+            candidate({ tmdbId: 1, title: 'A Minecraft Movie', year: null }),
+            // Noise: shares a word with the query but is not the same title —
+            // must not be mistaken for a second exact-title candidate.
+            candidate({ tmdbId: 2, title: 'Minecraft Story Mode', year: 2025 }),
+          ],
+        );
+
+        expect(result.decision).toBe('matched');
+        if (result.decision === 'matched') {
+          expect(result.candidate.tmdbId).toBe(1);
+        }
+      });
+
+      it('should match a lone exact-title candidate whose year is shifted by 2+ years rather than reporting ambiguous (RED: currently ambiguous)', () => {
+        const result = policy().decide(
+          { title: 'Some Film', year: 2015 },
+          [candidate({ tmdbId: 1, title: 'Some Film', year: 2013 })],
+        );
+
+        expect(result.decision).toBe('matched');
+        if (result.decision === 'matched') {
+          expect(result.candidate.tmdbId).toBe(1);
+        }
+      });
+    });
+
+    describe('ignoring different-titled noise candidates', () => {
+      it('should match the exact title and ignore a longer, different-titled sibling', () => {
+        const result = policy().decide(
+          { title: 'Ant-Man', year: 2015 },
+          [
+            candidate({ tmdbId: 1, title: 'Ant-Man', year: 2015 }),
+            candidate({ tmdbId: 2, title: 'Ant-Man and the Wasp', year: 2018 }),
+          ],
+        );
+
+        expect(result.decision).toBe('matched');
+        if (result.decision === 'matched') {
+          expect(result.candidate.tmdbId).toBe(1);
+        }
+      });
+    });
+
+    describe('preserving genuine ambiguity (anti-false-positive guard)', () => {
+      it('should stay ambiguous when two exact-title candidates share the exact same year', () => {
+        const result = policy().decide(
+          { title: 'Escape Room', year: 2019 },
+          [
+            candidate({ tmdbId: 1, title: 'Escape Room', year: 2019 }),
+            candidate({ tmdbId: 2, title: 'Escape Room', year: 2019 }),
+          ],
+        );
+
+        expect(result.decision).toBe('ambiguous');
+        if (result.decision === 'ambiguous') {
+          expect(result.candidates.map((c) => c.tmdbId).sort()).toEqual([1, 2]);
+        }
+      });
+
+      it('should stay ambiguous when two exact-title candidates have different years but the query has no year to discriminate with', () => {
+        const result = policy().decide(
+          { title: 'Escape Room', year: null },
+          [
+            candidate({ tmdbId: 1, title: 'Escape Room', year: 2019 }),
+            candidate({ tmdbId: 2, title: 'Escape Room', year: 2021 }),
+          ],
+        );
+
+        expect(result.decision).toBe('ambiguous');
+        if (result.decision === 'ambiguous') {
+          expect(result.candidates.map((c) => c.tmdbId).sort()).toEqual([1, 2]);
+        }
+      });
+
+      it('should stay ambiguous when two exact-title candidates are equidistant from the query year', () => {
+        const result = policy().decide(
+          { title: 'Dune', year: 2010 },
+          [
+            candidate({ tmdbId: 1, title: 'Dune', year: 2009 }),
+            candidate({ tmdbId: 2, title: 'Dune', year: 2011 }),
+          ],
+        );
+
+        expect(result.decision).toBe('ambiguous');
+        if (result.decision === 'ambiguous') {
+          expect(result.candidates.map((c) => c.tmdbId).sort()).toEqual([1, 2]);
+        }
+      });
+    });
+
+    describe('never upgrading a non-exact title to a match (anti-false-positive guard)', () => {
+      it('should not report matched for a purely partial word-overlap title with no exact-title candidate present', () => {
+        const result = policy().decide(
+          { title: 'Mission Impossible Rogue Nation', year: 2015 },
+          [candidate({ tmdbId: 1, title: 'Mission Impossible Fallout', year: 2018 })],
+        );
+
+        expect(result.decision).not.toBe('matched');
+      });
+    });
+
+    describe('preserving the generic-title-without-year guard', () => {
+      it('should stay ambiguous for a short/generic title with no query year even with multiple exact-title candidates', () => {
+        const result = policy().decide(
+          { title: 'It', year: null },
+          [
+            candidate({ tmdbId: 1, title: 'It', year: 2017 }),
+            candidate({ tmdbId: 2, title: 'It', year: 1990 }),
+          ],
+        );
+
+        expect(result.decision).toBe('ambiguous');
+      });
     });
   });
 });
