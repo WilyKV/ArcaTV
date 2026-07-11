@@ -1,7 +1,7 @@
 # TODO — Suivi d'avancement Bingelog
 
 > **Source de vérité** : ce fichier synthétise l'état du projet. À tenir à jour après chaque jalon.
-> Branche actuelle : `feat/front-m2` | État : Juillet 2026
+> Branche actuelle : `feat/library-v2` | État : Juillet 2026
 
 ---
 
@@ -191,6 +191,54 @@
 
 ---
 
+## ✅ TERMINÉE — Library overhaul v2 (feat/library-v2)
+
+> **Milestone COMPLÈTE de bout en bout** — enrichissement bibliothèque avec recherche, filtres, tri, et affichage note utilisateur (rating 1–10). Trois tranches TDD livrées ; **L1 statut dérivé 3 buckets ✅ VERT, L2 contrat étendu ✅ VERT, L3 câblage SQL ✅ VERT, tests de bout en bout ✅, review GO**.
+
+### L1 — Statut dérivé « 3 buckets progress-driven » ✅ COMPLET
+
+- [x] Policy domaine pure `deriveEffectiveStatus` — pour un show à total connu et statut ∈ {PLANNED, WATCHING, COMPLETED}, recalcul automatique du statut effectif depuis la progression :
+  - watched === 0 → PLANNED
+  - watched >= total → COMPLETED
+  - sinon → WATCHING
+- [x] PAUSED / DROPPED / films / totalEpisodes === 0 (total inconnu) : toujours passthrough
+- [x] 43/43 tests unit API ✅ (GREEN)
+- [x] Révision fichier : `apps/api/src/tracking/domain/derive-effective-status.policy.ts`
+
+### L2 — Extension contrat partagé bibliothèque ✅ COMPLET
+
+**État** : Schémas Zod implémentés et vert (472/472 tests shared)
+
+- [x] Fichiers : `packages/shared/src/contracts/tracking.contract.ts` + `packages/shared/tests/tracking.contract.spec.ts`
+- [x] Nouveaux schémas Zod :
+  - `librarySortSchema` : 'title' | 'rating' | 'progress' | 'updatedAt' | 'addedAt'
+  - `librarySortOrderSchema` : 'asc' | 'desc'
+- [x] Extension `libraryQuerySchema` :
+  - Nouveaux champs : `search` (trim, 1–100 chars), `mediaType`, `ratingMin` (int coercé 1–10), `sort`, `order`
+  - `status` réinterprété comme statut EFFECTIF (dérivé, pas persisté)
+- [x] Extension `libraryItemSchema` :
+  - Nouveau champ requis-nullable : `rating: number | null` (1..10 ou null)
+- [x] Schémas `.strict()` + validations complètes ✅
+
+### L3 — Câblage use-case / repository + parité SQL ✅ COMPLET
+
+**État** : Implémentation livrée, tests verts de bout en bout
+
+- [x] Fichiers : `apps/api/src/tracking/application/use-cases/list-library.use-case.ts` + `apps/api/src/tracking/infrastructure/prisma-tracking.repository.ts`
+- [x] Implémentation :
+  - Champ `rating` dérivé par LEFT JOIN sur `Rating` (source unique vérité, aucune colonne dénormalisée, pas de migration Prisma)
+  - Filtres : `search`, `mediaType`, `ratingMin`, propagés depuis le use-case
+  - Tri/ordre : `sort`, `order` avec liste blanche fermée, NULLS LAST, tie-breaker stable
+  - Repository `findLibraryPage` : SQL brut paramétré (CTE, 2 requêtes bornées), filtres et tri appliqués en parité exacte avec `deriveEffectiveStatus`
+  - Défauts appliqués : sort=updatedAt / order=desc
+  - Controller : forward des query params, `rating` en passthrough dans réponse
+- [x] Isolation IDOR/BOLA (ADR-0009) préservée — userId via @CurrentUser, JOIN ratings scopé r.user_id = ti.user_id
+- [x] Tests : 26/26 unit use-case, +4 tests intégration parité statut effectif (SQL ≡ policy), 1186/1186 unit API, suite intégration ✅
+- [x] Review code : verdict GO
+- [x] Décision d'archi : rating dérivé par jointure (pas de dénormalisation)
+
+---
+
 ## 📋 Backlog — « App ultra complète » (post-M1)
 
 > **M1 (import GDPR) étant clôturée**, prochaines étapes possibles (à prioriser au prochain jalon) :
@@ -248,22 +296,31 @@
 
 | Élément | État | Notes |
 |---------|------|-------|
-| Tests partagés | ✅ ~435 | Zod contracts (importJobResponseSchema, importJobListResponseSchema, importJobIdParamSchema, importRecord* via A livraison B) |
-| Tests web | ✅ ~820 | React + TanStack (T-g UI import + hooks A/B : useImportRecords, useRetryImport, Pagination, UnresolvedRecordsList) |
-| Tests API (unit) | ✅ ~1165 | Jest + Prisma (+ unit A/B : deriveEffectiveStatus, retry logic, pagination query) |
-| Tests API (intégration) | ✅ ~110 | Testcontainers + TMDB mocké (import-repositories 54, import-http 23, tracking-http 33) |
-| Typecheck (monorepo) | ✅ Propre | `pnpm -w typecheck` |
+| Tests partagés | ✅ ~472 | Zod contracts (importJobResponseSchema, importJobListResponseSchema, importJobIdParamSchema, importRecord*, librarySortSchema, libraryQuerySchema, libraryItemSchema, et al.) |
+| Tests web | ✅ ~820 | React + TanStack (T-g UI import + hooks A/B : useImportRecords, useRetryImport, Pagination, UnresolvedRecordsList + Library v2) |
+| Tests API (unit) | ✅ ~1186 | Jest + Prisma (+ unit A/B : deriveEffectiveStatus, retry logic, pagination query + list-library 26 tests) |
+| Tests API (intégration) | ✅ ~485 | Testcontainers + TMDB mocké (import-repositories 54, import-http 23, tracking-http 33, +4 parité statut effectif, +4 escape LIKE) |
+| Typecheck (monorepo) | ✅ Propre | `pnpm -w typecheck` (1 warning react-refresh connu/tracé) |
 | Lint (monorepo) | ✅ Propre | ESLint + Prettier |
 | Build web (dont PWA) | ✅ Propre | Vite + vite-plugin-pwa |
 | Commits (feat/library-import-followups) | ~12–15 | Tous atomiques, green |
 | Tech debt | Minimal (post-M1 tracée) | NestJS 11, Prisma up-to-date ; durcissements prod (BullMQ, retryCount) déportés post-M1 |
 | Sécurité | Pre-commit gitleaks ✅ | 0 secret exposé ; ownership guard IDOR, idempotence, pagination keyset |
+| Library v2 (L1+L2+L3) | ✅ VERT | Statut dérivé 3 buckets, contrat étendu search/filtres/tri/note, câblage SQL parité, tests de bout en bout GO |
 
 ---
 
 ## 📝 Dettes techniques mineurs
 
 Identifiées en review (sécurité/code), non bloquantes :
+
+### Library v2 (post-review — non bloquantes, verdict GO)
+
+- **Wildcards LIKE non échappés** ✅ RÉSOLU : corrigé via micro-cycle TDD : helper `escapeLike` + ESCAPE, 4 tests d'intégration — le filtre `search` de la bibliothèque échappe correctement `\` puis `%` puis `_` sur la clause `ILIKE` avec `ESCAPE '\'`, résultats attendus retrouvés. Réf. `prisma-tracking.repository.ts`.
+
+- **Garde parité policy↔SQL bidirectionnelle** : la CASE ladder SQL et `progressPercent` SQL dupliquent `deriveEffectiveStatus` / `calculateShowProgress` ; ajouter un commentaire de garde bidirectionnel pointant vers la policy ET le test de parité, et documenter que `progressPercent` SQL n'est qu'une clé de tri (jamais la source d'affichage).
+
+- **(nits)** Pagination OFFSET (ok tant que volume/user borné, pageSize≤100), `SELECT *` depuis la CTE base (colonnes explicites au prochain refactor), throttle dédié optionnel sur GET /library (ILIKE scan).
 
 ### T-b2 (volontairement différées)
 
@@ -341,4 +398,4 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 
 ---
 
-**Dernière mise à jour** : 11 juillet 2026 | **État** : M1 COMPLÈTE + **Améliorations post-M1 ✅ livrées** (pagination, voir/réessayer imports échoués, statut dérivé) | **Prochaines étapes** : [brainstorming produit] accueil « Continuer à regarder » (nom « Séance »), PWA offline, calendrier+push, stats « Wrapped », UI RGPD ; + production-hardening BullMQ+retryCount
+**Dernière mise à jour** : 11 juillet 2026 | **État** : M1 COMPLÈTE + Améliorations post-M1 ✅ livrées + **Library overhaul v2 TERMINÉE** (branche feat/library-v2) : L1 statut dérivé 3 buckets ✅, L2 contrat recherche/filtres/tri/note ✅, L3 câblage use-case+repo SQL parité ✅, rating dérivé par jointure — tests verts de bout en bout, review GO ; + dette escape LIKE corrigée (micro-cycle TDD, helper escapeLike + ESCAPE)
