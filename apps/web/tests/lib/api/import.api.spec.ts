@@ -38,9 +38,20 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { ImportJobListResponse, ImportJobResponse } from '@bingelog/shared';
+import type {
+  ImportJobListResponse,
+  ImportJobResponse,
+  ImportRecord,
+  ImportRecordListResponse,
+} from '@bingelog/shared';
 
-import { getImportJob, listImportJobs, uploadImport } from '../../../src/lib/api/endpoints/import.api.js';
+import {
+  getImportJob,
+  listImportJobs,
+  listImportRecords,
+  retryImport,
+  uploadImport,
+} from '../../../src/lib/api/endpoints/import.api.js';
 import { ApiError } from '../../../src/lib/api/errors.js';
 import { tokenStore } from '../../../src/lib/auth/token-store.js';
 import { getRequestHeader, jsonResponse, mockFetch, problemResponse } from '../../helpers/fetch.js';
@@ -83,6 +94,29 @@ const completedJob: ImportJobResponse = {
 };
 
 const sampleList: ImportJobListResponse = [completedJob, sampleJob];
+
+const AFTER_ID = '55555555-5555-4555-8555-555555555555';
+
+const unresolvedRecordA: ImportRecord = {
+  id: '66666666-6666-4666-8666-666666666666',
+  rowNumber: 12,
+  resolutionNote: 'No TMDB match for "Unknown Show"',
+  fileTag: 'seen_episode',
+};
+
+const unresolvedRecordB: ImportRecord = {
+  id: '77777777-7777-4777-8777-777777777777',
+  rowNumber: null,
+  resolutionNote: null,
+  fileTag: 'tracking-prod-records',
+};
+
+const recordsPage: ImportRecordListResponse = {
+  items: [unresolvedRecordA, unresolvedRecordB],
+  nextCursor: unresolvedRecordB.id,
+};
+
+const emptyRecordsPage: ImportRecordListResponse = { items: [], nextCursor: null };
 
 function zipFile(name = 'tvtime-export.zip'): File {
   return new File(['PK fake zip bytes'], name, { type: 'application/zip' });
@@ -245,6 +279,165 @@ describe('import.api', () => {
       mockFetch({ 'GET /import': jsonResponse(200, { items: [sampleJob] }) });
 
       await expect(listImportJobs()).rejects.toThrow();
+    });
+  });
+
+  /**
+   * ────────────────────────────────────────────────────────────────────────
+   * Feature B — front (endpoints layer).
+   *
+   * NOTE FOR THE GREEN-PHASE DEVELOPER — symbols these tests require
+   * (src/lib/api/endpoints/import.api.ts):
+   *
+   *   export async function listImportRecords(
+   *     jobId: string,
+   *     params?: { status?: ImportRecordStatus; afterId?: string },
+   *   ): Promise<ImportRecordListResponse>
+   *     → apiRequestParsed(importRecordListResponseSchema,
+   *         `/import/${jobId}/records`,
+   *         { auth: true, query: { status: params?.status, afterId: params?.afterId } });
+   *       `buildUrl` (src/lib/api/client.ts) already OMITS query keys whose value
+   *       is `undefined`, so the endpoint hands the raw params through as `query`
+   *       and never has to prune them itself. The server applies its own default
+   *       (`status=UNRESOLVED`, `take=50`) when a param is absent — do NOT hard-
+   *       code `take` here (v1 fetches page 1 only).
+   *
+   *   export async function retryImport(jobId: string): Promise<ImportJobResponse>
+   *     → apiRequestParsed(importJobResponseSchema, `/import/${jobId}/retry`,
+   *         { auth: true, method: 'POST' });
+   *       No request body at all (the server re-queues the existing job); the
+   *       202 response echoes the job back, now PENDING again.
+   * ────────────────────────────────────────────────────────────────────────
+   */
+  describe('listImportRecords', () => {
+    it('should call GET /import/:id/records with the given id in the path', async () => {
+      const { callLogFor } = mockFetch({ [`GET /import/${IMPORT_JOB_ID}/records`]: jsonResponse(200, recordsPage) });
+
+      await listImportRecords(IMPORT_JOB_ID);
+
+      const [call] = callLogFor(`GET /import/${IMPORT_JOB_ID}/records`);
+      expect(call).toBeDefined();
+      const url = new URL(call!.url);
+      expect(url.pathname).toContain(`/import/${IMPORT_JOB_ID}/records`);
+      expect(call!.init?.method ?? 'GET').toBe('GET');
+    });
+
+    it('should pass status and afterId as query params when both are provided', async () => {
+      const { callLogFor } = mockFetch({ [`GET /import/${IMPORT_JOB_ID}/records`]: jsonResponse(200, recordsPage) });
+
+      await listImportRecords(IMPORT_JOB_ID, { status: 'UNRESOLVED', afterId: AFTER_ID });
+
+      const [call] = callLogFor(`GET /import/${IMPORT_JOB_ID}/records`);
+      const url = new URL(call!.url);
+      expect(url.searchParams.get('status')).toBe('UNRESOLVED');
+      expect(url.searchParams.get('afterId')).toBe(AFTER_ID);
+    });
+
+    it('should omit status and afterId from the query string when not provided, letting the server default them', async () => {
+      const { callLogFor } = mockFetch({ [`GET /import/${IMPORT_JOB_ID}/records`]: jsonResponse(200, recordsPage) });
+
+      await listImportRecords(IMPORT_JOB_ID);
+
+      const [call] = callLogFor(`GET /import/${IMPORT_JOB_ID}/records`);
+      const url = new URL(call!.url);
+      expect(url.searchParams.has('status')).toBe(false);
+      expect(url.searchParams.has('afterId')).toBe(false);
+    });
+
+    it('should include the Authorization Bearer header using the stored access token', async () => {
+      tokenStore.set('test-token-123');
+      const { callLogFor } = mockFetch({ [`GET /import/${IMPORT_JOB_ID}/records`]: jsonResponse(200, recordsPage) });
+
+      await listImportRecords(IMPORT_JOB_ID);
+
+      const [call] = callLogFor(`GET /import/${IMPORT_JOB_ID}/records`);
+      expect(getRequestHeader(call!.init, 'Authorization')).toBe('Bearer test-token-123');
+    });
+
+    it('should return the parsed { items, nextCursor } envelope when the request succeeds', async () => {
+      mockFetch({ [`GET /import/${IMPORT_JOB_ID}/records`]: jsonResponse(200, recordsPage) });
+
+      const result = await listImportRecords(IMPORT_JOB_ID);
+
+      expect(result).toEqual(recordsPage);
+      expect(result.nextCursor).toBe(unresolvedRecordB.id);
+    });
+
+    it('should return an empty page (items: [], nextCursor: null) when there are no unresolved records', async () => {
+      mockFetch({ [`GET /import/${IMPORT_JOB_ID}/records`]: jsonResponse(200, emptyRecordsPage) });
+
+      const result = await listImportRecords(IMPORT_JOB_ID);
+
+      expect(result).toEqual(emptyRecordsPage);
+    });
+
+    it('should throw an ApiError carrying the IMPORT_JOB_NOT_FOUND code when the job does not exist (404)', async () => {
+      mockFetch({
+        [`GET /import/${IMPORT_JOB_ID}/records`]: problemResponse(404, {
+          title: 'Not Found',
+          code: 'IMPORT_JOB_NOT_FOUND',
+        }),
+      });
+
+      await expect(listImportRecords(IMPORT_JOB_ID)).rejects.toMatchObject({ code: 'IMPORT_JOB_NOT_FOUND' });
+    });
+
+    it('should reject when the response body does not satisfy importRecordListResponseSchema', async () => {
+      // A bare array instead of the { items, nextCursor } envelope must fail parsing.
+      mockFetch({ [`GET /import/${IMPORT_JOB_ID}/records`]: jsonResponse(200, [unresolvedRecordA]) });
+
+      await expect(listImportRecords(IMPORT_JOB_ID)).rejects.toThrow();
+    });
+  });
+
+  describe('retryImport', () => {
+    it('should POST /import/:id/retry with the given id in the path and no body', async () => {
+      const { callLogFor } = mockFetch({ [`POST /import/${IMPORT_JOB_ID}/retry`]: jsonResponse(202, sampleJob) });
+
+      await retryImport(IMPORT_JOB_ID);
+
+      const [call] = callLogFor(`POST /import/${IMPORT_JOB_ID}/retry`);
+      expect(call).toBeDefined();
+      const url = new URL(call!.url);
+      expect(url.pathname).toContain(`/import/${IMPORT_JOB_ID}/retry`);
+      expect(call!.init?.method).toBe('POST');
+      expect(call!.init?.body).toBeUndefined();
+    });
+
+    it('should include the Authorization Bearer header using the stored access token', async () => {
+      tokenStore.set('test-token-123');
+      const { callLogFor } = mockFetch({ [`POST /import/${IMPORT_JOB_ID}/retry`]: jsonResponse(202, sampleJob) });
+
+      await retryImport(IMPORT_JOB_ID);
+
+      const [call] = callLogFor(`POST /import/${IMPORT_JOB_ID}/retry`);
+      expect(getRequestHeader(call!.init, 'Authorization')).toBe('Bearer test-token-123');
+    });
+
+    it('should return the parsed ImportJobResponse (job re-queued to PENDING) when the server accepts the retry (202)', async () => {
+      mockFetch({ [`POST /import/${IMPORT_JOB_ID}/retry`]: jsonResponse(202, sampleJob) });
+
+      const result = await retryImport(IMPORT_JOB_ID);
+
+      expect(result).toEqual(sampleJob);
+      expect(result.status).toBe('PENDING');
+    });
+
+    it('should throw an ApiError carrying the IMPORT_JOB_NOT_FOUND code when the job does not exist (404)', async () => {
+      mockFetch({
+        [`POST /import/${IMPORT_JOB_ID}/retry`]: problemResponse(404, {
+          title: 'Not Found',
+          code: 'IMPORT_JOB_NOT_FOUND',
+        }),
+      });
+
+      await expect(retryImport(IMPORT_JOB_ID)).rejects.toMatchObject({ code: 'IMPORT_JOB_NOT_FOUND' });
+    });
+
+    it('should reject when the 202 response body does not satisfy importJobResponseSchema', async () => {
+      mockFetch({ [`POST /import/${IMPORT_JOB_ID}/retry`]: jsonResponse(202, { id: IMPORT_JOB_ID }) });
+
+      await expect(retryImport(IMPORT_JOB_ID)).rejects.toThrow();
     });
   });
 });

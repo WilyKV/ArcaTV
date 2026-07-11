@@ -69,18 +69,27 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { JSX, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ImportJobListResponse, ImportJobResponse } from '@bingelog/shared';
+import type { ImportJobListResponse, ImportJobResponse, ImportRecordListResponse } from '@bingelog/shared';
 
 const importApiMocks = vi.hoisted(() => ({
   uploadImport: vi.fn<(file: File) => Promise<ImportJobResponse>>(),
   getImportJob: vi.fn<(id: string) => Promise<ImportJobResponse>>(),
   listImportJobs: vi.fn<() => Promise<ImportJobListResponse>>(),
+  listImportRecords:
+    vi.fn<(jobId: string, params?: { status?: string; afterId?: string }) => Promise<ImportRecordListResponse>>(),
+  retryImport: vi.fn<(jobId: string) => Promise<ImportJobResponse>>(),
 }));
 
 vi.mock('../../../src/lib/api/endpoints/import.api.js', () => importApiMocks);
 
 // Imported after the mock above so the hooks resolve the mocked import.api.
-import { useImportJob, useImportJobs, useUploadImport } from '../../../src/features/import/hooks/use-import.js';
+import {
+  useImportJob,
+  useImportJobs,
+  useImportRecords,
+  useRetryImport,
+  useUploadImport,
+} from '../../../src/features/import/hooks/use-import.js';
 
 const PENDING_JOB_ID = '33333333-3333-4333-8333-333333333333';
 
@@ -107,6 +116,21 @@ const completedJob: ImportJobResponse = {
   processedRecords: 120,
   startedAt: new Date().toISOString(),
   completedAt: new Date().toISOString(),
+};
+
+const withErrorsJob: ImportJobResponse = {
+  ...completedJob,
+  status: 'COMPLETED_WITH_ERRORS',
+  processedRecords: 118,
+  unresolvedRecords: 2,
+};
+
+const recordsPage: ImportRecordListResponse = {
+  items: [
+    { id: '66666666-6666-4666-8666-666666666666', rowNumber: 12, resolutionNote: 'No match', fileTag: 'seen_episode' },
+    { id: '77777777-7777-4777-8777-777777777777', rowNumber: null, resolutionNote: null, fileTag: 'tracking' },
+  ],
+  nextCursor: '77777777-7777-4777-8777-777777777777',
 };
 
 function createWrapper(queryClient: QueryClient): ({ children }: { children: ReactNode }) => JSX.Element {
@@ -317,6 +341,177 @@ describe('use-import', () => {
       result.current.mutate(zipFile());
 
       await waitFor(() => expect(result.current.isError).toBe(true));
+    });
+  });
+
+  /**
+   * ────────────────────────────────────────────────────────────────────────
+   * Feature B — front (hooks layer).
+   *
+   * NOTE FOR THE GREEN-PHASE DEVELOPER — symbols these tests require
+   * (src/features/import/hooks/use-import.ts):
+   *
+   *   useImportRecords(
+   *     jobId: string | undefined,
+   *     params?: { status?: ImportRecordStatus; afterId?: string },
+   *   ): UseQueryResult<ImportRecordListResponse>
+   *     - queryKey: ['import', 'records', jobId, params?.status ?? 'UNRESOLVED']
+   *       (the status segment keeps UNRESOLVED and IGNORED views in distinct
+   *        cache entries; the default 'UNRESOLVED' MUST be baked into the key so
+   *        the key is stable whether or not the caller passes a status).
+   *     - queryFn: () => listImportRecords(jobId!, params)  // id defined when enabled
+   *     - enabled: jobId !== undefined
+   *     - v1 is a SIMPLE single-page query (page 1). `nextCursor` is exposed by
+   *       the contract for a future "load more"/useInfiniteQuery, but is NOT
+   *       wired here — do not add pagination in this tranche.
+   *
+   *   useRetryImport(): UseMutationResult<ImportJobResponse, Error, string>
+   *     - mutationFn: (jobId: string) => retryImport(jobId)
+   *     - onSuccess(job):
+   *         queryClient.setQueryData(['import', 'job', job.id], job);   // prime cache → re-queued job is PENDING again,
+   *                                                                     //   so useImportJob's refetchInterval resumes polling
+   *         void queryClient.invalidateQueries({ queryKey: ['import', 'jobs'] });
+   *         void queryClient.invalidateQueries({ queryKey: ['import', 'records', job.id] });
+   * ────────────────────────────────────────────────────────────────────────
+   */
+  describe('useImportRecords', () => {
+    const JOB_ID = '44444444-4444-4444-8444-444444444444';
+
+    it('should call listImportRecords with the given id and expose the resolved page', async () => {
+      importApiMocks.listImportRecords.mockResolvedValue(recordsPage);
+
+      const { result } = renderHook(() => useImportRecords(JOB_ID), { wrapper: createWrapper(newQueryClient()) });
+
+      await waitFor(() => expect(result.current.data).toEqual(recordsPage));
+      // Only the jobId positional arg is asserted here (params arity is covered by the next test).
+      expect(importApiMocks.listImportRecords.mock.calls[0]?.[0]).toBe(JOB_ID);
+    });
+
+    it('should forward the params (status/afterId) through to listImportRecords', async () => {
+      importApiMocks.listImportRecords.mockResolvedValue(recordsPage);
+      const params = { status: 'UNRESOLVED' as const, afterId: '55555555-5555-4555-8555-555555555555' };
+
+      renderHook(() => useImportRecords(JOB_ID, params), { wrapper: createWrapper(newQueryClient()) });
+
+      await waitFor(() => expect(importApiMocks.listImportRecords).toHaveBeenCalledWith(JOB_ID, params));
+    });
+
+    it('should use the ["import","records", jobId, "UNRESOLVED"] query key by default', async () => {
+      importApiMocks.listImportRecords.mockResolvedValue(recordsPage);
+      const queryClient = newQueryClient();
+
+      renderHook(() => useImportRecords(JOB_ID), { wrapper: createWrapper(queryClient) });
+
+      await waitFor(() => {
+        expect(queryClient.getQueryCache().find({ queryKey: ['import', 'records', JOB_ID, 'UNRESOLVED'] })).toBeDefined();
+      });
+    });
+
+    it('should key IGNORED records separately from UNRESOLVED records', async () => {
+      importApiMocks.listImportRecords.mockResolvedValue(recordsPage);
+      const queryClient = newQueryClient();
+
+      renderHook(() => useImportRecords(JOB_ID, { status: 'IGNORED' }), { wrapper: createWrapper(queryClient) });
+
+      await waitFor(() => {
+        expect(queryClient.getQueryCache().find({ queryKey: ['import', 'records', JOB_ID, 'IGNORED'] })).toBeDefined();
+      });
+    });
+
+    it('should NOT fetch when the jobId is undefined (enabled:false)', async () => {
+      importApiMocks.listImportRecords.mockResolvedValue(recordsPage);
+
+      const { result } = renderHook(() => useImportRecords(undefined), { wrapper: createWrapper(newQueryClient()) });
+
+      await waitFor(() => expect(result.current.fetchStatus).toBe('idle'));
+      expect(importApiMocks.listImportRecords).not.toHaveBeenCalled();
+    });
+
+    it('should expose isError when the records query rejects', async () => {
+      importApiMocks.listImportRecords.mockRejectedValue(new Error('network error'));
+
+      const { result } = renderHook(() => useImportRecords(JOB_ID), { wrapper: createWrapper(newQueryClient()) });
+
+      await waitFor(() => expect(result.current.isError).toBe(true));
+    });
+  });
+
+  describe('useRetryImport', () => {
+    const JOB_ID = withErrorsJob.id;
+
+    it('should call retryImport with the given jobId when mutate is invoked', async () => {
+      importApiMocks.retryImport.mockResolvedValue({ ...withErrorsJob, status: 'PENDING' });
+
+      const { result } = renderHook(() => useRetryImport(), { wrapper: createWrapper(newQueryClient()) });
+      result.current.mutate(JOB_ID);
+
+      await waitFor(() => expect(importApiMocks.retryImport).toHaveBeenCalledWith(JOB_ID));
+    });
+
+    it('should prime the ["import","job", id] cache with the re-queued (PENDING) job on success', async () => {
+      const requeued: ImportJobResponse = { ...withErrorsJob, status: 'PENDING' };
+      importApiMocks.retryImport.mockResolvedValue(requeued);
+      const queryClient = newQueryClient();
+      const setSpy = vi.spyOn(queryClient, 'setQueryData');
+
+      const { result } = renderHook(() => useRetryImport(), { wrapper: createWrapper(queryClient) });
+      result.current.mutate(JOB_ID);
+
+      await waitFor(() => expect(setSpy).toHaveBeenCalledWith(['import', 'job', requeued.id], requeued));
+      expect(queryClient.getQueryData(['import', 'job', requeued.id])).toEqual(requeued);
+    });
+
+    it('should invalidate the ["import","jobs"] list on success', async () => {
+      importApiMocks.retryImport.mockResolvedValue({ ...withErrorsJob, status: 'PENDING' });
+      const queryClient = newQueryClient();
+      const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+      const { result } = renderHook(() => useRetryImport(), { wrapper: createWrapper(queryClient) });
+      result.current.mutate(JOB_ID);
+
+      await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['import', 'jobs'] }));
+    });
+
+    it('should invalidate the ["import","records", id] list for the retried job on success', async () => {
+      importApiMocks.retryImport.mockResolvedValue({ ...withErrorsJob, status: 'PENDING' });
+      const queryClient = newQueryClient();
+      const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+      const { result } = renderHook(() => useRetryImport(), { wrapper: createWrapper(queryClient) });
+      result.current.mutate(JOB_ID);
+
+      await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['import', 'records', JOB_ID] }));
+    });
+
+    it('should neither prime the cache nor invalidate anything when the retry fails', async () => {
+      importApiMocks.retryImport.mockRejectedValue(new Error('boom'));
+      const queryClient = newQueryClient();
+      const setSpy = vi.spyOn(queryClient, 'setQueryData');
+      const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+      const { result } = renderHook(() => useRetryImport(), { wrapper: createWrapper(queryClient) });
+      result.current.mutate(JOB_ID);
+
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(setSpy).not.toHaveBeenCalled();
+      expect(invalidateSpy).not.toHaveBeenCalled();
+    });
+
+    it('should expose isPending while the retry is in flight', async () => {
+      let resolveRetry: ((job: ImportJobResponse) => void) | undefined;
+      importApiMocks.retryImport.mockReturnValue(
+        new Promise<ImportJobResponse>((resolve) => {
+          resolveRetry = resolve;
+        }),
+      );
+
+      const { result } = renderHook(() => useRetryImport(), { wrapper: createWrapper(newQueryClient()) });
+      result.current.mutate(JOB_ID);
+
+      await waitFor(() => expect(result.current.isPending).toBe(true));
+
+      resolveRetry?.({ ...withErrorsJob, status: 'PENDING' });
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
     });
   });
 });

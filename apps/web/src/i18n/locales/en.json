@@ -101,6 +101,18 @@
         "ratings": "Ratings",
         "lists": "Lists"
       }
+    },
+    "unresolved": {
+      "title": "{{count}} records to review",
+      "download": "Download (CSV)",
+      "retry": "Retry",
+      "retrying": "Retrying…",
+      "column": {
+        "row": "Row",
+        "file": "File",
+        "reason": "Reason"
+      },
+      "empty": "No unresolved records left."
     }
   },
   "ratings": {

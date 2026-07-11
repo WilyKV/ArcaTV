@@ -94,11 +94,23 @@ interface UploadResult {
 const useImportJobsMock = vi.hoisted(() => vi.fn<() => JobsResult>());
 const useImportJobMock = vi.hoisted(() => vi.fn<(id: string | undefined) => JobResult>());
 const useUploadImportMock = vi.hoisted(() => vi.fn<() => UploadResult>());
+// Feature B: ImportReport now mounts UnresolvedRecordsList (for
+// COMPLETED_WITH_ERRORS jobs), which consumes these two hooks from the same
+// module. They are stubbed with inert defaults so this page-level suite keeps
+// exercising ImportReport's own output without wiring the records section.
+const useImportRecordsMock = vi.hoisted(() =>
+  vi.fn(() => ({ data: { items: [], nextCursor: null }, isPending: false, isError: false, error: null })),
+);
+const useRetryImportMock = vi.hoisted(() =>
+  vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false, isSuccess: false })),
+);
 
 vi.mock('../../../src/features/import/hooks/use-import.js', () => ({
   useImportJobs: useImportJobsMock,
   useImportJob: useImportJobMock,
   useUploadImport: useUploadImportMock,
+  useImportRecords: useImportRecordsMock,
+  useRetryImport: useRetryImportMock,
 }));
 
 // Imported after the mock above so ImportPage resolves the mocked hooks.

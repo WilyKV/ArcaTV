@@ -32,11 +32,31 @@
  * ────────────────────────────────────────────────────────────────────────
  */
 import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import type { JSX } from 'react';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { ImportJobResponse, ImportSummary } from '@bingelog/shared';
 
 import i18n from '../../../src/i18n/index.js';
+
+/**
+ * Feature B — ImportReport integrates the unresolved-records section. The
+ * child is mocked to a marker that echoes its props as data-attributes so the
+ * integration test can assert (a) the child is/ isn't rendered per status and
+ * (b) it receives the right `jobId` / `unresolvedCount` — its own behaviour is
+ * covered by unresolved-records-list.spec.tsx.
+ */
+vi.mock('../../../src/features/import/components/UnresolvedRecordsList.js', () => ({
+  UnresolvedRecordsList: (props: { jobId: string; unresolvedCount: number }): JSX.Element => (
+    <div
+      data-testid="unresolved-records-list"
+      data-job-id={props.jobId}
+      data-unresolved-count={props.unresolvedCount}
+    />
+  ),
+}));
+
+// Imported after the mock above so ImportReport resolves the mocked child.
 import { ImportReport } from '../../../src/features/import/components/ImportReport.js';
 
 const terminalBase: ImportJobResponse = {
@@ -140,5 +160,43 @@ describe('ImportReport', () => {
     expect(block.getByText(i18n.t('import.report.summary.favorites'))).toBeInTheDocument();
     expect(block.getByText(i18n.t('import.report.summary.ratings'))).toBeInTheDocument();
     expect(block.getByText(i18n.t('import.report.summary.lists'))).toBeInTheDocument();
+  });
+
+  /**
+   * ──────────────────────────────────────────────────────────────────────
+   * Feature B — unresolved-records section wiring.
+   *
+   * NOTE FOR THE GREEN-PHASE DEVELOPER: render
+   *   <UnresolvedRecordsList jobId={job.id} unresolvedCount={job.unresolvedRecords} />
+   * from ImportReport ONLY when the job is COMPLETED_WITH_ERRORS AND
+   * job.unresolvedRecords > 0. For COMPLETED (0 unresolved) or FAILED, do not
+   * render it. (Passing the count lets the child guard-render defensively.)
+   * ──────────────────────────────────────────────────────────────────────
+   */
+  it('should render the UnresolvedRecordsList for a COMPLETED_WITH_ERRORS job with unresolved records', () => {
+    render(<ImportReport job={{ ...terminalBase, status: 'COMPLETED_WITH_ERRORS', unresolvedRecords: 2 }} />);
+
+    const list = screen.getByTestId('unresolved-records-list');
+    expect(list).toBeInTheDocument();
+    expect(list).toHaveAttribute('data-job-id', terminalBase.id);
+    expect(list).toHaveAttribute('data-unresolved-count', '2');
+  });
+
+  it('should NOT render the UnresolvedRecordsList for a COMPLETED job with no unresolved records', () => {
+    render(<ImportReport job={{ ...terminalBase, status: 'COMPLETED', unresolvedRecords: 0 }} />);
+
+    expect(screen.queryByTestId('unresolved-records-list')).not.toBeInTheDocument();
+  });
+
+  it('should NOT render the UnresolvedRecordsList for a FAILED job', () => {
+    render(<ImportReport job={{ ...terminalBase, status: 'FAILED', unresolvedRecords: 0 }} />);
+
+    expect(screen.queryByTestId('unresolved-records-list')).not.toBeInTheDocument();
+  });
+
+  it('should NOT render the UnresolvedRecordsList when COMPLETED_WITH_ERRORS reports zero unresolved records', () => {
+    render(<ImportReport job={{ ...terminalBase, status: 'COMPLETED_WITH_ERRORS', unresolvedRecords: 0 }} />);
+
+    expect(screen.queryByTestId('unresolved-records-list')).not.toBeInTheDocument();
   });
 });
