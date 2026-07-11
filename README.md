@@ -48,7 +48,7 @@ pnpm --filter @bingelog/api prisma:seed
 pnpm dev                    # lance apps/api et apps/web en parallèle (Turborepo)
 ```
 
-- Web : http://localhost:5180
+- Web : http://localhost:5181
 - API : http://localhost:3080/api/v1 (health check : http://localhost:3080/api/v1/health)
 
 ### Option B — tout en conteneurs
@@ -59,7 +59,7 @@ docker compose up --build
 
 | Service   | Port hôte | Notes                                              |
 | --------- | --------- | --------------------------------------------------- |
-| web       | 5180      | Vite dev server                                      |
+| web       | 5181      | Vite dev server                                      |
 | api       | 3080      | NestJS (mappé vers le port interne 3000)             |
 | postgres  | 5532      | PostgreSQL 16                                        |
 | maildev   | 1080/1081 | SMTP de dev + UI web (profil optionnel `maildev`)    |

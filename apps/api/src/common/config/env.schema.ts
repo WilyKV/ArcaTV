@@ -17,7 +17,7 @@ const optionalString = (schema: z.ZodString) =>
 export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_PORT_INTERNAL: z.coerce.number().int().positive().default(3000),
-  CORS_ORIGIN: z.string().min(1).default('http://localhost:5180'),
+  CORS_ORIGIN: z.string().min(1).default('http://localhost:5181'),
   DATABASE_URL: optionalString(z.string().min(1)),
   JWT_ACCESS_SECRET: optionalString(z.string().min(32)),
   TMDB_API_KEY: optionalString(z.string().min(1)),

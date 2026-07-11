@@ -19,7 +19,7 @@ async function bootstrap(): Promise<void> {
   configureSecurityHeaders(app);
 
   app.enableCors({
-    origin: (process.env['CORS_ORIGIN'] ?? 'http://localhost:5180').split(','),
+    origin: (process.env['CORS_ORIGIN'] ?? 'http://localhost:5181').split(','),
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
   });

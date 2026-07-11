@@ -33,7 +33,7 @@ services:
     environment:
       NODE_ENV: development
       API_PORT_INTERNAL: 3000
-      CORS_ORIGIN: http://localhost:${WEB_PORT:-5180}
+      CORS_ORIGIN: http://localhost:${WEB_PORT:-5181}
       DATABASE_URL: postgresql://${POSTGRES_USER:-bingelog}:${POSTGRES_PASSWORD:-changeme}@postgres:5432/${POSTGRES_DB:-bingelog}?schema=public
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-changeme-access-secret}
       TMDB_API_KEY: ${TMDB_API_KEY:-}
@@ -52,7 +52,7 @@ services:
     depends_on:
       - api
     ports:
-      - '${WEB_PORT:-5180}:3000'
+      - '${WEB_PORT:-5181}:3000'
 
   # Optional: catches outgoing mail in dev (password reset, etc. — not wired
   # up yet). Start with `docker compose --profile maildev up`.

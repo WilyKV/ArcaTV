@@ -54,9 +54,9 @@ export default defineConfig({
     }),
   ],
   server: {
-    port: 5180,
+    port: 5181,
   },
   preview: {
-    port: 5180,
+    port: 5181,
   },
 });

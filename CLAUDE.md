@@ -53,7 +53,7 @@ TVTimeRenew/
 - **i18n** : i18next (fr/en)
 - **PWA** : vite-plugin-pwa (installable)
 - **Tests** : Vitest + React Testing Library
-- **Ports locaux** : web **5180** (`.env`, git-ignoré)
+- **Ports locaux** : web **5181** (`.env`, git-ignoré)
 
 ### Shared (`packages/shared`)
 - **Contrats** : schémas Zod `.strict()`, source de vérité API↔front

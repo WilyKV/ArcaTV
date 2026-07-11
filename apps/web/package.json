@@ -7,8 +7,8 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit && vite build",
-    "dev": "vite --port 5180",
-    "preview": "vite preview --port 5180",
+    "dev": "vite --port 5181",
+    "preview": "vite preview --port 5181",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",
