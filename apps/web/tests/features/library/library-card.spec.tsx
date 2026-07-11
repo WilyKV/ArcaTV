@@ -114,4 +114,60 @@ describe('LibraryCard', () => {
     expect(screen.getByText(i18n.t('tracking.status.WATCHING'))).toBeInTheDocument();
     expect(screen.queryByText(i18n.t('tracking.status.COMPLETED'))).not.toBeInTheDocument();
   });
+
+  /**
+   * RED phase — UI Library v2, foundation slice (rating display).
+   *
+   * Production code under test does NOT render `item.rating` at all yet
+   * (see src/features/library/components/LibraryCard.tsx: the JSX only
+   * renders the poster, title, status badge and the show's progress bar).
+   * `rating` is asserted here via a dedicated `data-testid` — `"library-card-
+   * rating"` — chosen instead of a role/text query (the way the status badge
+   * and progress percent are asserted above) because a bare numeric value
+   * (e.g. "8") has no stable accessible role/name of its own and could
+   * otherwise collide with unrelated numeric text on the card (the tmdbId-
+   * derived href, a future release year, etc.).
+   *
+   * The two "rated" tests below are the ones expected to fail today (RED):
+   * `getByTestId('library-card-rating')` cannot find an element the
+   * component never renders. The Green phase must add that element,
+   * conditioned on `item.rating !== null`, rendering the numeric value.
+   *
+   * The two "unrated" tests already pass trivially today (no rating element
+   * exists at all yet) — they are kept anyway as executable pins for the
+   * "rating: null renders nothing" requirement, so a Green-phase
+   * implementation that renders e.g. an empty placeholder/dash instead of
+   * omitting the element entirely would fail them.
+   */
+  describe('rating', () => {
+    it('should display the numeric rating for a show item that has been rated', () => {
+      const ratedShow: LibraryItem = { ...showItem, rating: 8 };
+
+      render(<LibraryCard item={ratedShow} />);
+
+      expect(screen.getByTestId('library-card-rating')).toHaveTextContent('8');
+    });
+
+    it('should display the numeric rating for a movie item that has been rated', () => {
+      const ratedMovie: LibraryItem = { ...movieItem, rating: 5 };
+
+      render(<LibraryCard item={ratedMovie} />);
+
+      expect(screen.getByTestId('library-card-rating')).toHaveTextContent('5');
+    });
+
+    it('should not render any rating element for a show item that has not been rated (rating: null)', () => {
+      // showItem.rating is already null (see fixture above).
+      render(<LibraryCard item={showItem} />);
+
+      expect(screen.queryByTestId('library-card-rating')).not.toBeInTheDocument();
+    });
+
+    it('should not render any rating element for a movie item that has not been rated (rating: null)', () => {
+      // movieItem.rating is already null (see fixture above).
+      render(<LibraryCard item={movieItem} />);
+
+      expect(screen.queryByTestId('library-card-rating')).not.toBeInTheDocument();
+    });
+  });
 });

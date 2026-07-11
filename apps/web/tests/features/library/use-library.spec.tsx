@@ -131,4 +131,117 @@ describe('useLibrary', () => {
       queryClient.getQueryCache().find({ queryKey: ['library', { status: TrackStatus.DROPPED, page: 1 }] }),
     ).toBeDefined();
   });
+
+  /**
+   * RED phase — UI Library v2, foundation slice (search/filter/sort params
+   * on the `useLibrary` hook). Production code under test
+   * (src/features/library/hooks/use-library.ts) does not know about these
+   * five params yet:
+   *   - `UseLibraryParams` only declares `status?` and `page?` — passing
+   *     `search`/`mediaType`/`ratingMin`/`sort`/`order` as an inline object
+   *     literal fails TypeScript's excess-property check (RED at the
+   *     type-check level, before any assertion even runs).
+   *   - `buildLibraryParams` only copies `status`/`page` onto the object it
+   *     forwards to `getLibrary` — even once the interface above is widened
+   *     without also touching this function, the params below would still
+   *     be silently dropped before reaching `getLibrary` (RED at the
+   *     assertion level).
+   *   - the `queryKey` only embeds `{ status, page }` — two calls that only
+   *     differ by e.g. `sort`/`order` would collapse onto the same cache
+   *     entry today (stale/wrong data reuse), which the last test below
+   *     pins by asserting both entries exist independently.
+   */
+  describe('search/filter/sort params (library v2 foundation)', () => {
+    it('should call getLibrary with the given search, mediaType, ratingMin, sort and order params', async () => {
+      trackingApiMocks.getLibrary.mockResolvedValue(emptyResponse);
+
+      const { result } = renderHook(
+        () =>
+          useLibrary({
+            search: 'wolf',
+            mediaType: 'movie',
+            ratingMin: 8,
+            sort: 'rating',
+            order: 'asc',
+          }),
+        { wrapper: createWrapper(newQueryClient()) },
+      );
+
+      await waitFor(() => expect(result.current.isPending).toBe(false));
+      expect(trackingApiMocks.getLibrary).toHaveBeenCalledWith({
+        search: 'wolf',
+        mediaType: 'movie',
+        ratingMin: 8,
+        sort: 'rating',
+        order: 'asc',
+      });
+    });
+
+    it('should use a query key that embeds the search, mediaType, ratingMin, sort and order params', async () => {
+      trackingApiMocks.getLibrary.mockResolvedValue(emptyResponse);
+      const queryClient = newQueryClient();
+
+      renderHook(
+        () =>
+          useLibrary({
+            search: 'wolf',
+            mediaType: 'movie',
+            ratingMin: 7,
+            sort: 'rating',
+            order: 'asc',
+          }),
+        { wrapper: createWrapper(queryClient) },
+      );
+
+      await waitFor(() => {
+        const query = queryClient.getQueryCache().find({
+          queryKey: [
+            'library',
+            { search: 'wolf', mediaType: 'movie', ratingMin: 7, sort: 'rating', order: 'asc' },
+          ],
+        });
+        expect(query).toBeDefined();
+      });
+    });
+
+    it('should refetch under a different query key when only the sort/order params change (same status/page)', async () => {
+      trackingApiMocks.getLibrary.mockResolvedValue(emptyResponse);
+      const queryClient = newQueryClient();
+
+      renderHook(() => useLibrary({ sort: 'title', order: 'asc' }), { wrapper: createWrapper(queryClient) });
+
+      await waitFor(() =>
+        expect(trackingApiMocks.getLibrary).toHaveBeenCalledWith({ sort: 'title', order: 'asc' }),
+      );
+
+      renderHook(() => useLibrary({ sort: 'rating', order: 'desc' }), { wrapper: createWrapper(queryClient) });
+
+      await waitFor(() =>
+        expect(trackingApiMocks.getLibrary).toHaveBeenCalledWith({ sort: 'rating', order: 'desc' }),
+      );
+
+      expect(
+        queryClient.getQueryCache().find({ queryKey: ['library', { sort: 'title', order: 'asc' }] }),
+      ).toBeDefined();
+      expect(
+        queryClient.getQueryCache().find({ queryKey: ['library', { sort: 'rating', order: 'desc' }] }),
+      ).toBeDefined();
+    });
+
+    it('should refetch under a different query key when only the search param changes (two distinct searches do not share a cache entry)', async () => {
+      trackingApiMocks.getLibrary.mockResolvedValue(emptyResponse);
+      const queryClient = newQueryClient();
+
+      renderHook(() => useLibrary({ search: 'wolf' }), { wrapper: createWrapper(queryClient) });
+
+      await waitFor(() => expect(trackingApiMocks.getLibrary).toHaveBeenCalledWith({ search: 'wolf' }));
+
+      renderHook(() => useLibrary({ search: 'dragon' }), { wrapper: createWrapper(queryClient) });
+
+      await waitFor(() => expect(trackingApiMocks.getLibrary).toHaveBeenCalledWith({ search: 'dragon' }));
+
+      expect(queryClient.getQueryCache().find({ queryKey: ['library', { search: 'wolf' }] })).toBeDefined();
+      expect(queryClient.getQueryCache().find({ queryKey: ['library', { search: 'dragon' }] })).toBeDefined();
+    });
+  });
 });

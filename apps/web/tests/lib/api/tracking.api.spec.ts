@@ -193,6 +193,116 @@ describe('tracking.api', () => {
 
       await expect(getLibrary({ page: -1 })).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     });
+
+    /**
+     * RED phase — UI Library v2, foundation slice (search/filter/sort query
+     * params). Production code under test (`buildLibraryQuery` in
+     * src/lib/api/endpoints/tracking.api.ts) only reads `status`, `page` and
+     * `pageSize` off its input today — `search`, `mediaType`, `ratingMin`,
+     * `sort` and `order` are silently dropped, even though the shared
+     * `LibraryQuery` contract (packages/shared/src/contracts/tracking.
+     * contract.ts) already accepts all five. The five tests below fail today
+     * because the built URL never carries these params at all.
+     */
+    it('should pass search, mediaType, ratingMin, sort and order as query params when all are provided', async () => {
+      const { callLogFor } = mockFetch({ 'GET /tracking/library': jsonResponse(200, sampleResponse) });
+
+      await getLibrary({
+        search: 'breaking bad',
+        mediaType: 'show',
+        ratingMin: 7,
+        sort: 'rating',
+        order: 'asc',
+      });
+
+      const [call] = callLogFor('GET /tracking/library');
+      expect(call).toBeDefined();
+      const url = new URL(call!.url);
+      expect(url.searchParams.get('search')).toBe('breaking bad');
+      expect(url.searchParams.get('mediaType')).toBe('show');
+      expect(url.searchParams.get('ratingMin')).toBe('7');
+      expect(url.searchParams.get('sort')).toBe('rating');
+      expect(url.searchParams.get('order')).toBe('asc');
+    });
+
+    it('should omit search, mediaType, ratingMin, sort and order from the query string when none are provided', async () => {
+      const { callLogFor } = mockFetch({ 'GET /tracking/library': jsonResponse(200, sampleResponse) });
+
+      await getLibrary({});
+
+      const [call] = callLogFor('GET /tracking/library');
+      const url = new URL(call!.url);
+      expect(url.searchParams.has('search')).toBe(false);
+      expect(url.searchParams.has('mediaType')).toBe(false);
+      expect(url.searchParams.has('ratingMin')).toBe(false);
+      // Neither `sort` nor `order` should be serialized literally as the
+      // string "undefined" — omitted entirely, letting the server apply its
+      // own defaults (updatedAt/desc).
+      expect(url.searchParams.has('sort')).toBe(false);
+      expect(url.searchParams.has('order')).toBe(false);
+      expect(url.toString()).not.toContain('undefined');
+    });
+
+    it('should omit ratingMin, mediaType and sort individually when only one of the new params is provided', async () => {
+      const { callLogFor } = mockFetch({ 'GET /tracking/library': jsonResponse(200, sampleResponse) });
+
+      await getLibrary({ ratingMin: 9 });
+
+      const [call] = callLogFor('GET /tracking/library');
+      const url = new URL(call!.url);
+      expect(url.searchParams.get('ratingMin')).toBe('9');
+      expect(url.searchParams.has('search')).toBe(false);
+      expect(url.searchParams.has('mediaType')).toBe(false);
+      expect(url.searchParams.has('sort')).toBe(false);
+      expect(url.searchParams.has('order')).toBe(false);
+    });
+
+    it('should correctly round-trip a search value containing special characters (spaces, %)', async () => {
+      const { callLogFor } = mockFetch({ 'GET /tracking/library': jsonResponse(200, sampleResponse) });
+      const search = '100% Wolf & Friends';
+
+      await getLibrary({ search });
+
+      const [call] = callLogFor('GET /tracking/library');
+      expect(call).toBeDefined();
+      // Deliberately does NOT assert the raw query string contains a
+      // specific literal encoding of `search` (e.g. `encodeURIComponent`'s
+      // `%20`-for-space form): `buildUrl` (src/lib/api/client.ts) serializes
+      // query params via `URLSearchParams`, whose `application/x-www-form-
+      // urlencoded` encoding uses `+` for spaces, not `%20` — an equally
+      // correct encoding that a literal-substring assertion would wrongly
+      // flag as broken. Decoding the built URL back via `URLSearchParams.get`
+      // is the encoding-agnostic way to prove the value survived intact: if
+      // `&`, `%` or the spaces had been left raw/unescaped instead of
+      // properly percent/plus-encoded, the URL would parse into different
+      // (and wrong, truncated at the stray `&`) query keys, and this
+      // round-trip would fail.
+      const url = new URL(call!.url);
+      expect(url.searchParams.get('search')).toBe(search);
+    });
+
+    /**
+     * Safety net (already GREEN today, not a RED case): `libraryResponseSchema`
+     * (packages/shared/src/contracts/tracking.contract.ts) already declares
+     * `rating` as `z.number().int().min(1).max(10).nullable()` and
+     * `sampleResponse` above already exercises the `null` branch. This test
+     * completes that coverage with the `number` branch, pinning that a
+     * rated item in the response is parsed by `getLibrary` without throwing
+     * a ZodError — regardless of what the RED tests above do to
+     * `buildLibraryQuery`.
+     */
+    it('should parse a response item carrying a numeric rating without throwing (in addition to the null case already covered by sampleResponse)', async () => {
+      const ratedResponse: LibraryResponse = {
+        ...sampleResponse,
+        items: [{ ...sampleResponse.items[0]!, rating: 9 }],
+      };
+      mockFetch({ 'GET /tracking/library': jsonResponse(200, ratedResponse) });
+
+      const result = await getLibrary({});
+
+      expect(result).toEqual(ratedResponse);
+      expect(result.items[0]?.rating).toBe(9);
+    });
   });
 
   describe('addTrackedItem', () => {

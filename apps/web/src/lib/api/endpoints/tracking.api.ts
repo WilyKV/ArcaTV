@@ -37,7 +37,12 @@ export interface AddTrackedItemInput {
 
 function buildLibraryQuery(query: Partial<LibraryQuery>): Record<string, string | number | undefined> {
   const params: Record<string, string | number | undefined> = {};
+  if (query.search !== undefined) params['search'] = query.search;
+  if (query.mediaType !== undefined) params['mediaType'] = query.mediaType;
   if (query.status !== undefined) params['status'] = query.status;
+  if (query.ratingMin !== undefined) params['ratingMin'] = query.ratingMin;
+  if (query.sort !== undefined) params['sort'] = query.sort;
+  if (query.order !== undefined) params['order'] = query.order;
   if (query.page !== undefined) params['page'] = query.page;
   if (query.pageSize !== undefined) params['pageSize'] = query.pageSize;
   return params;
