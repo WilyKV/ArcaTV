@@ -402,6 +402,11 @@ export class TrackingController {
     const result = await this.listLibraryUseCase.execute({
       userId,
       ...(query.status !== undefined ? { status: query.status } : {}),
+      ...(query.search !== undefined ? { search: query.search } : {}),
+      ...(query.mediaType !== undefined ? { mediaType: query.mediaType } : {}),
+      ...(query.ratingMin !== undefined ? { ratingMin: query.ratingMin } : {}),
+      sort: query.sort,
+      order: query.order,
       page: query.page,
       pageSize: query.pageSize,
     });
@@ -419,6 +424,7 @@ export class TrackingController {
         status: item.status,
         effectiveStatus: item.effectiveStatus,
         progress: item.progress,
+        rating: item.rating,
         updatedAt: item.updatedAt.toISOString(),
       })),
     });

@@ -1,5 +1,6 @@
 import { Injectable, NotImplementedException } from '@nestjs/common';
 import { Prisma, PrismaClient, type TrackStatus as PrismaTrackStatus } from '@prisma/client';
+import type { LibrarySort, LibrarySortOrder } from '@bingelog/shared';
 
 import { TrackedItemInvariantViolationError } from '../domain/errors.js';
 import type { EpisodeCandidate } from '../domain/next-episode-policy.js';
@@ -28,9 +29,21 @@ export interface CreateTrackedItemInput {
   status: string;
 }
 
+/**
+ * `sort`/`order` are OPTIONAL here (unlike `ListLibraryReaderPort.findPage`'s
+ * REQUIRED `sort`/`order`) so this method stays independently callable — as
+ * apps/api/test/tracking.integration-spec.ts does throughout, never passing
+ * either — defaulting internally to 'updatedAt'/'desc' when omitted, exactly
+ * like `ListLibraryUseCase.execute` already does before it ever reaches here.
+ */
 export interface FindLibraryPageInput {
   userId: string;
   status?: string;
+  search?: string;
+  mediaType?: 'show' | 'movie';
+  ratingMin?: number;
+  sort?: LibrarySort;
+  order?: LibrarySortOrder;
   page: number;
   pageSize: number;
 }
@@ -43,14 +56,43 @@ interface EpisodeWithSeasonRow {
   season: { seasonNumber: number };
 }
 
-interface TrackedItemWithMediaRow {
-  id: string;
-  showId: string | null;
-  movieId: string | null;
+/**
+ * Shape of a raw SQL row from `findLibraryPage`'s query — column names are
+ * aliased with double-quoted camelCase in the SQL itself, so `$queryRaw`
+ * returns them already camelCased (no snake_case parsing needed here).
+ * `effectiveStatus` is used ONLY inside the SQL's own WHERE/ORDER BY — it is
+ * deliberately NOT surfaced on `LibraryRow` (which keeps the raw, persisted
+ * `status` only); `ListLibraryUseCase` independently re-derives
+ * `effectiveStatus` via the `deriveEffectiveStatus` policy from `LibraryRow`,
+ * so the two encodings never share state, only intent (see this file's
+ * `LIBRARY_EFFECTIVE_STATUS_CASE_SQL` constant next to the policy import).
+ */
+interface LibraryQueryRow {
+  trackedItemId: string;
+  mediaType: 'show' | 'movie';
+  tmdbId: number;
+  title: string;
+  posterPath: string | null;
   status: string;
+  totalEpisodes: number | null;
+  watchedEpisodes: number | null;
+  rating: number | null;
   updatedAt: Date;
-  show: { tmdbId: number; title: string; posterPath: string | null } | null;
-  movie: { tmdbId: number; title: string; posterPath: string | null } | null;
+  effectiveStatus: string;
+  progressPercent: number | null;
+}
+
+/**
+ * review M1 finding ("wildcards LIKE non échappés"): `%`, `_` and `\` inside a
+ * user-supplied search term are LIKE metacharacters (wildcard-any,
+ * wildcard-single-char, escape-introducer) — neutralized here by prefixing
+ * each with the escape character `\`, paired with an explicit
+ * `ESCAPE '\'` clause at the call site. Order matters: `\` must be escaped
+ * FIRST, otherwise the `\%`/`\_` sequences produced by the following two
+ * replacements would themselves get doubled.
+ */
+function escapeLike(term: string): string {
+  return term.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
 }
 
 function toEpisodeCandidate(row: EpisodeWithSeasonRow): EpisodeCandidate {
@@ -251,81 +293,154 @@ export class PrismaTrackingRepository {
     return this.prisma.episodeWatch.count({ where: { userId, episode: { season: { showId } } } });
   }
 
+  /**
+   * Library overhaul v2 (L3): a single WITH-CTE computes, per tracked item —
+   * in ONE place, reused by both the COUNT and the paged SELECT below — the
+   * derived episode totals/watched counts (`show_totals`/`show_watched`,
+   * scoped to only this user's tracked shows, never the whole catalog), the
+   * user's rating via a LEFT JOIN on `ratings` (ARCHITECTURE DECISION: rating
+   * is DERIVED from the Ratings module's own table, never denormalized onto
+   * `tracked_items` — a show-level rating is `ratings.show_id`, a
+   * movie-level rating is `ratings.movie_id`, mutually exclusive by a DB
+   * CHECK constraint), and `effectiveStatus` via the EXACT SAME 6-branch CASE
+   * ladder as `deriveEffectiveStatus` (../domain/derive-effective-status.
+   * policy.ts) — asserted at the SQL level by
+   * tracking.integration-spec.ts's "effective-status filtering parity"
+   * describe block. `effectiveStatus` is used ONLY to filter/sort here; the
+   * row mapped back out keeps the RAW, persisted `status` — this use-case
+   * re-derives `effectiveStatus` independently via the same TS policy.
+   * Exactly 2 raw queries total regardless of page size (COUNT + SELECT),
+   * comfortably within the "no N+1" bound the integration suite asserts.
+   */
   async findLibraryPage(input: FindLibraryPageInput): Promise<{ items: LibraryRow[]; totalItems: number }> {
-    const where = {
-      userId: input.userId,
-      ...(input.status !== undefined ? { status: input.status as PrismaTrackStatus } : {}),
-    };
-    const [totalItems, rows] = await Promise.all([
-      this.prisma.trackedItem.count({ where }),
-      this.prisma.trackedItem.findMany({
-        where,
-        orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
-        skip: (input.page - 1) * input.pageSize,
-        take: input.pageSize,
-        include: {
-          show: { select: { tmdbId: true, title: true, posterPath: true } },
-          movie: { select: { tmdbId: true, title: true, posterPath: true } },
-        },
-      }),
+    const sort = input.sort ?? 'updatedAt';
+    const order = input.order ?? 'desc';
+    const cte = this.buildLibraryCte(input.userId);
+    const whereSql = this.buildLibraryWhere(input);
+    const orderBySql = orderByClauseFor(sort, order);
+    const offset = (input.page - 1) * input.pageSize;
+
+    const [countRows, rows] = await Promise.all([
+      this.prisma.$queryRaw<Array<{ count: number }>>(
+        Prisma.sql`${cte} SELECT COUNT(*)::int AS count FROM base ${whereSql}`,
+      ),
+      this.prisma.$queryRaw<LibraryQueryRow[]>(
+        Prisma.sql`${cte} SELECT * FROM base ${whereSql} ORDER BY ${orderBySql} LIMIT ${input.pageSize} OFFSET ${offset}`,
+      ),
     ]);
-    const showIds = rows.map((row) => row.showId).filter((id): id is string => id !== null);
-    const [episodeCounts, watchedCounts] = await Promise.all([
-      this.fetchEpisodeCounts(showIds),
-      this.fetchWatchedCounts(input.userId, showIds),
-    ]);
-    return { totalItems, items: rows.map((row) => this.toLibraryRow(row, episodeCounts, watchedCounts)) };
+
+    return { totalItems: countRows[0]?.count ?? 0, items: rows.map((row) => toLibraryRow(row)) };
   }
 
-  private async fetchEpisodeCounts(showIds: string[]): Promise<Map<string, number>> {
-    if (showIds.length === 0) {
-      return new Map();
-    }
-    const rows = await this.prisma.$queryRaw<Array<{ show_id: string; count: bigint }>>(
-      Prisma.sql`SELECT s.show_id::text AS show_id, COUNT(e.id) AS count
-                 FROM seasons s
-                 JOIN episodes e ON e.season_id = s.id
-                 WHERE s.show_id::text IN (${Prisma.join(showIds)})
-                 GROUP BY s.show_id`,
-    );
-    return new Map(rows.map((row) => [row.show_id, Number(row.count)]));
+  private buildLibraryCte(userId: string): Prisma.Sql {
+    return Prisma.sql`
+      WITH user_tracked AS (
+        SELECT id, user_id, show_id, movie_id, status, created_at, updated_at
+        FROM tracked_items
+        WHERE user_id = ${userId}::uuid
+      ),
+      show_totals AS (
+        SELECT s.show_id AS show_id, COUNT(e.id)::int AS total_episodes
+        FROM seasons s
+        JOIN episodes e ON e.season_id = s.id
+        WHERE s.show_id IN (SELECT show_id FROM user_tracked WHERE show_id IS NOT NULL)
+        GROUP BY s.show_id
+      ),
+      show_watched AS (
+        SELECT s.show_id AS show_id, COUNT(ew.id)::int AS watched_episodes
+        FROM episode_watches ew
+        JOIN episodes e ON e.id = ew.episode_id
+        JOIN seasons s ON s.id = e.season_id
+        WHERE ew.user_id = ${userId}::uuid
+          AND s.show_id IN (SELECT show_id FROM user_tracked WHERE show_id IS NOT NULL)
+        GROUP BY s.show_id
+      ),
+      base AS (
+        SELECT
+          ti.id AS "trackedItemId",
+          CASE WHEN ti.show_id IS NOT NULL THEN 'show' ELSE 'movie' END AS "mediaType",
+          COALESCE(sh.tmdb_id, mv.tmdb_id) AS "tmdbId",
+          COALESCE(sh.title, mv.title) AS "title",
+          COALESCE(sh.poster_path, mv.poster_path) AS "posterPath",
+          ti.status::text AS "status",
+          CASE WHEN ti.show_id IS NOT NULL THEN COALESCE(st.total_episodes, 0) ELSE NULL END AS "totalEpisodes",
+          CASE WHEN ti.show_id IS NOT NULL THEN COALESCE(sw.watched_episodes, 0) ELSE NULL END AS "watchedEpisodes",
+          r.score AS "rating",
+          ti.updated_at AS "updatedAt",
+          ti.created_at AS "createdAt",
+          CASE
+            WHEN ti.show_id IS NULL THEN ti.status::text
+            WHEN COALESCE(st.total_episodes, 0) = 0 THEN ti.status::text
+            WHEN ti.status::text IN ('PAUSED', 'DROPPED') THEN ti.status::text
+            WHEN COALESCE(sw.watched_episodes, 0) = 0 THEN 'PLANNED'
+            WHEN COALESCE(sw.watched_episodes, 0) >= COALESCE(st.total_episodes, 0) THEN 'COMPLETED'
+            ELSE 'WATCHING'
+          END AS "effectiveStatus",
+          CASE
+            WHEN ti.show_id IS NULL THEN NULL
+            WHEN COALESCE(st.total_episodes, 0) = 0 THEN NULL
+            ELSE ROUND(COALESCE(sw.watched_episodes, 0)::numeric / st.total_episodes::numeric * 100, 2)
+          END AS "progressPercent"
+        FROM user_tracked ti
+        LEFT JOIN shows sh ON sh.id = ti.show_id
+        LEFT JOIN movies mv ON mv.id = ti.movie_id
+        LEFT JOIN show_totals st ON st.show_id = ti.show_id
+        LEFT JOIN show_watched sw ON sw.show_id = ti.show_id
+        LEFT JOIN ratings r
+          ON r.user_id = ti.user_id
+         AND ((ti.show_id IS NOT NULL AND r.show_id = ti.show_id)
+           OR (ti.movie_id IS NOT NULL AND r.movie_id = ti.movie_id))
+      )
+    `;
   }
 
-  private async fetchWatchedCounts(userId: string, showIds: string[]): Promise<Map<string, number>> {
-    if (showIds.length === 0) {
-      return new Map();
+  private buildLibraryWhere(input: FindLibraryPageInput): Prisma.Sql {
+    const filters: Prisma.Sql[] = [];
+    if (input.status !== undefined) {
+      filters.push(Prisma.sql`"effectiveStatus" = ${input.status}`);
     }
-    const rows = await this.prisma.$queryRaw<Array<{ show_id: string; count: bigint }>>(
-      Prisma.sql`SELECT s.show_id::text AS show_id, COUNT(ew.id) AS count
-                 FROM episode_watches ew
-                 JOIN episodes e ON e.id = ew.episode_id
-                 JOIN seasons s ON s.id = e.season_id
-                 WHERE ew.user_id::text = ${userId} AND s.show_id::text IN (${Prisma.join(showIds)})
-                 GROUP BY s.show_id`,
-    );
-    return new Map(rows.map((row) => [row.show_id, Number(row.count)]));
+    if (input.mediaType !== undefined) {
+      filters.push(Prisma.sql`"mediaType" = ${input.mediaType}`);
+    }
+    if (input.search !== undefined) {
+      filters.push(Prisma.sql`"title" ILIKE ${`%${escapeLike(input.search)}%`} ESCAPE '\\'`);
+    }
+    if (input.ratingMin !== undefined) {
+      filters.push(Prisma.sql`"rating" >= ${input.ratingMin}`);
+    }
+    return filters.length > 0 ? Prisma.sql`WHERE ${Prisma.join(filters, ' AND ')}` : Prisma.empty;
   }
+}
 
-  private toLibraryRow(
-    row: TrackedItemWithMediaRow,
-    episodeCounts: Map<string, number>,
-    watchedCounts: Map<string, number>,
-  ): LibraryRow {
-    const media = row.show ?? row.movie;
-    if (media === null) {
-      throw new Error('TrackedItem row has neither a show nor a movie relation.');
-    }
-    const showId = row.showId;
-    return {
-      trackedItemId: row.id,
-      mediaType: showId !== null ? 'show' : 'movie',
-      tmdbId: media.tmdbId,
-      title: media.title,
-      posterPath: media.posterPath,
-      status: row.status,
-      watchedEpisodes: showId !== null ? watchedCounts.get(showId) ?? 0 : null,
-      totalEpisodes: showId !== null ? episodeCounts.get(showId) ?? 0 : null,
-      updatedAt: row.updatedAt,
-    };
+/** Internal, closed switch — never interpolates caller-supplied strings into raw SQL identifiers. */
+function orderByClauseFor(sort: LibrarySort, order: LibrarySortOrder): Prisma.Sql {
+  const direction = order === 'asc' ? 'ASC' : 'DESC';
+  switch (sort) {
+    case 'title':
+      return Prisma.raw(`"title" ${direction}, "trackedItemId" ASC`);
+    case 'rating':
+      return Prisma.raw(`"rating" ${direction} NULLS LAST, "trackedItemId" ASC`);
+    case 'progress':
+      return Prisma.raw(`"progressPercent" ${direction} NULLS LAST, "trackedItemId" ASC`);
+    case 'addedAt':
+      return Prisma.raw(`"createdAt" ${direction}, "trackedItemId" ASC`);
+    case 'updatedAt':
+    default:
+      return Prisma.raw(`"updatedAt" ${direction}, "trackedItemId" ASC`);
   }
+}
+
+function toLibraryRow(row: LibraryQueryRow): LibraryRow {
+  return {
+    trackedItemId: row.trackedItemId,
+    mediaType: row.mediaType,
+    tmdbId: row.tmdbId,
+    title: row.title,
+    posterPath: row.posterPath,
+    status: row.status,
+    watchedEpisodes: row.watchedEpisodes,
+    totalEpisodes: row.totalEpisodes,
+    rating: row.rating,
+    updatedAt: row.updatedAt,
+  };
 }

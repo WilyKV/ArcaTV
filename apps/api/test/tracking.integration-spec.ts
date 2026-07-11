@@ -53,6 +53,23 @@ import { PrismaTrackingRepository } from '../src/tracking/infrastructure/prisma-
  *   markManyWatched(input: { userId; episodeIds; watchedAt }): Promise<void> // single $transaction
  *   findWatchedEpisodeIds(userId, showId): Promise<Set<string>>
  *   findLibraryPage(input: { userId; status?; page; pageSize }): Promise<{ items; totalItems }>
+ *
+ * Library overhaul v2 (L3) — effective-status filtering parity: `status`
+ * above MUST be interpreted as the EFFECTIVE (derived) status — i.e. the same
+ * value `deriveEffectiveStatus` (../src/tracking/domain/
+ * derive-effective-status.policy.ts) would compute for that row from its
+ * watch progress — NEVER the raw persisted `TrackedItem.status` column
+ * directly. Today's implementation filters on the raw column
+ * (`where: { status: status as PrismaTrackStatus }` in
+ * `PrismaTrackingRepository.findLibraryPage`), so the "effective status
+ * filtering parity" describe block below is RED until the repository's SQL
+ * applies the same 6-branch CASE ladder as the TS policy BEFORE filtering
+ * (see that policy's own "SQL parity (L3)" doc-comment note, which already
+ * anticipates this exact cross-check). Deliberately scoped to reuse ONLY the
+ * already-existing `status` field on `findLibraryPage`'s input — it asserts
+ * new SEMANTICS for an existing parameter, not a new parameter — so it fails
+ * FUNCTIONALLY (wrong rows in/out of the page) rather than breaking this
+ * file's compilation.
  * ============================================================================
  */
 
@@ -266,6 +283,162 @@ describe('PrismaTrackingRepository (integration)', () => {
       // bounded well below "one query per row" (8 rows would mean 16+
       // queries under an N+1 implementation).
       expect(queryCount).toBeLessThanOrEqual(6);
+    });
+  });
+
+  describe('effective-status filtering parity (SQL CASE ladder ≡ deriveEffectiveStatus policy)', () => {
+    it('matches a WATCHING show whose progress is complete under an effective status filter of COMPLETED, and excludes it under WATCHING', async () => {
+      const user = await createUser('effective-status-a@bingelog.test');
+      const { show, episodes } = await createShowWithEpisodes(9200, 3);
+      for (const episode of episodes) {
+        await repository.markEpisodeWatched({ userId: user.id, episodeId: episode.id, watchedAt: new Date() });
+      }
+      await repository.createTrackedItem({ userId: user.id, showId: show.id, status: TrackStatus.WATCHING });
+
+      const completedPage = await repository.findLibraryPage({
+        userId: user.id,
+        status: TrackStatus.COMPLETED,
+        page: 1,
+        pageSize: 20,
+      });
+      const watchingPage = await repository.findLibraryPage({
+        userId: user.id,
+        status: TrackStatus.WATCHING,
+        page: 1,
+        pageSize: 20,
+      });
+
+      expect(completedPage.items.some((item) => item.tmdbId === 9200)).toBe(true);
+      expect(watchingPage.items.some((item) => item.tmdbId === 9200)).toBe(false);
+    });
+
+    it('matches a COMPLETED show whose total grew past its watched count (resync) under an effective status filter of WATCHING, and excludes it under COMPLETED', async () => {
+      const user = await createUser('effective-status-b@bingelog.test');
+      const { show, season, episodes } = await createShowWithEpisodes(9201, 2);
+      for (const episode of episodes) {
+        await repository.markEpisodeWatched({ userId: user.id, episodeId: episode.id, watchedAt: new Date() });
+      }
+      // Simulate a catalog resync that discovers a new episode after the show
+      // was already marked fully watched — total grows, watched does not.
+      await prisma.episode.create({ data: { seasonId: season.id, episodeNumber: 3 } });
+      await repository.createTrackedItem({ userId: user.id, showId: show.id, status: TrackStatus.COMPLETED });
+
+      const watchingPage = await repository.findLibraryPage({
+        userId: user.id,
+        status: TrackStatus.WATCHING,
+        page: 1,
+        pageSize: 20,
+      });
+      const completedPage = await repository.findLibraryPage({
+        userId: user.id,
+        status: TrackStatus.COMPLETED,
+        page: 1,
+        pageSize: 20,
+      });
+
+      expect(watchingPage.items.some((item) => item.tmdbId === 9201)).toBe(true);
+      expect(completedPage.items.some((item) => item.tmdbId === 9201)).toBe(false);
+    });
+
+    it('keeps a fully-watched PAUSED show matching PAUSED verbatim (an explicit pause is never progress-derived)', async () => {
+      const user = await createUser('effective-status-c@bingelog.test');
+      const { show, episodes } = await createShowWithEpisodes(9202, 3);
+      for (const episode of episodes) {
+        await repository.markEpisodeWatched({ userId: user.id, episodeId: episode.id, watchedAt: new Date() });
+      }
+      await repository.createTrackedItem({ userId: user.id, showId: show.id, status: TrackStatus.PAUSED });
+
+      const pausedPage = await repository.findLibraryPage({
+        userId: user.id,
+        status: TrackStatus.PAUSED,
+        page: 1,
+        pageSize: 20,
+      });
+
+      expect(pausedPage.items.some((item) => item.tmdbId === 9202)).toBe(true);
+    });
+
+    it('matches a COMPLETED movie under status COMPLETED verbatim (movies are never progress-derived)', async () => {
+      const user = await createUser('effective-status-d@bingelog.test');
+      const movie = await prisma.movie.create({ data: { tmdbId: 9203, title: 'Effective Status Movie' } });
+      await repository.createTrackedItem({ userId: user.id, movieId: movie.id, status: TrackStatus.COMPLETED });
+
+      const completedPage = await repository.findLibraryPage({
+        userId: user.id,
+        status: TrackStatus.COMPLETED,
+        page: 1,
+        pageSize: 20,
+      });
+
+      expect(completedPage.items.some((item) => item.tmdbId === 9203)).toBe(true);
+    });
+  });
+
+  /**
+   * Library v2 review M1 finding ("wildcards LIKE non échappés"):
+   * `PrismaTrackingRepository.buildLibraryWhere` builds the `search` filter as
+   * `Prisma.sql`"title" ILIKE ${`%${input.search}%`}`` — the VALUE is safely
+   * parameterized (no SQL injection risk), but `%`, `_` and `\` inside
+   * `input.search` are still interpreted by Postgres as LIKE metacharacters
+   * (wildcard-any, wildcard-single-char, escape-introducer) instead of as the
+   * literal characters the user typed. Every test below is RED today because
+   * the repository does not yet escape those three characters before
+   * interpolating them into the pattern, nor does it add an `ESCAPE '\'`
+   * clause — the GREEN-phase fix is expected to introduce a small, reusable
+   * `escapeLike(term: string): string` helper (replacing `\` → `\\`, then
+   * `%` → `\%`, then `_` → `\_`, order matters: the backslash itself must be
+   * escaped FIRST or it would double-escape the `\%`/`\_` sequences produced
+   * by the following two replacements) and use it in `buildLibraryWhere`:
+   *   Prisma.sql`"title" ILIKE ${`%${escapeLike(input.search)}%`} ESCAPE '\'`
+   */
+  describe('search filter escapes LIKE metacharacters (review M1 finding)', () => {
+    it('treats a literal "%" in the search term as a literal character, not a wildcard', async () => {
+      const user = await createUser('search-percent@bingelog.test');
+      const literalMatch = await prisma.show.create({ data: { tmdbId: 9300, title: '100% Wolf' } });
+      const decoy = await prisma.show.create({ data: { tmdbId: 9301, title: '1000 Ways' } });
+      await repository.createTrackedItem({ userId: user.id, showId: literalMatch.id, status: TrackStatus.PLANNED });
+      await repository.createTrackedItem({ userId: user.id, showId: decoy.id, status: TrackStatus.PLANNED });
+
+      const page = await repository.findLibraryPage({ userId: user.id, search: '100%', page: 1, pageSize: 20 });
+
+      expect(page.items.some((item) => item.tmdbId === 9300)).toBe(true);
+      expect(page.items.some((item) => item.tmdbId === 9301)).toBe(false);
+    });
+
+    it('treats a literal "_" in the search term as a literal character, not a single-character wildcard', async () => {
+      const user = await createUser('search-underscore@bingelog.test');
+      const literalMatch = await prisma.show.create({ data: { tmdbId: 9302, title: 'S_1' } });
+      const decoy = await prisma.show.create({ data: { tmdbId: 9303, title: 'SA1' } });
+      await repository.createTrackedItem({ userId: user.id, showId: literalMatch.id, status: TrackStatus.PLANNED });
+      await repository.createTrackedItem({ userId: user.id, showId: decoy.id, status: TrackStatus.PLANNED });
+
+      const page = await repository.findLibraryPage({ userId: user.id, search: 'S_1', page: 1, pageSize: 20 });
+
+      expect(page.items.some((item) => item.tmdbId === 9302)).toBe(true);
+      expect(page.items.some((item) => item.tmdbId === 9303)).toBe(false);
+    });
+
+    it('treats a literal backslash in the search term as a literal character, not an escape introducer', async () => {
+      const user = await createUser('search-backslash@bingelog.test');
+      const literalMatch = await prisma.show.create({ data: { tmdbId: 9304, title: 'A\\B Show' } });
+      const decoy = await prisma.show.create({ data: { tmdbId: 9305, title: 'AB Show' } });
+      await repository.createTrackedItem({ userId: user.id, showId: literalMatch.id, status: TrackStatus.PLANNED });
+      await repository.createTrackedItem({ userId: user.id, showId: decoy.id, status: TrackStatus.PLANNED });
+
+      const page = await repository.findLibraryPage({ userId: user.id, search: 'A\\B', page: 1, pageSize: 20 });
+
+      expect(page.items.some((item) => item.tmdbId === 9304)).toBe(true);
+      expect(page.items.some((item) => item.tmdbId === 9305)).toBe(false);
+    });
+
+    it('still matches a case-insensitive substring when the search term has no LIKE metacharacters (non-regression)', async () => {
+      const user = await createUser('search-plain@bingelog.test');
+      const show = await prisma.show.create({ data: { tmdbId: 9306, title: 'Breaking Wolf' } });
+      await repository.createTrackedItem({ userId: user.id, showId: show.id, status: TrackStatus.PLANNED });
+
+      const page = await repository.findLibraryPage({ userId: user.id, search: 'wolf', page: 1, pageSize: 20 });
+
+      expect(page.items.some((item) => item.tmdbId === 9306)).toBe(true);
     });
   });
 });

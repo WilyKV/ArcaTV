@@ -1,8 +1,12 @@
-import type { TrackStatus } from '@bingelog/shared';
+import type { LibrarySort, LibrarySortOrder, TrackStatus } from '@bingelog/shared';
 
 import { deriveEffectiveStatus } from '../../domain/derive-effective-status.policy.js';
 import { calculateShowProgress } from '../../domain/progress-policy.js';
 import type { ProgressResult } from './get-progress.use-case.js';
+
+/** Library overhaul v2 (L3) defaults — mirrors @bingelog/shared's libraryQuerySchema defaults. */
+const DEFAULT_SORT: LibrarySort = 'updatedAt';
+const DEFAULT_ORDER: LibrarySortOrder = 'desc';
 
 /**
  * Backs `GET /api/v1/tracking/library`. `userId` is threaded straight
@@ -29,6 +33,12 @@ export interface LibraryRow {
   status: string;
   watchedEpisodes: number | null;
   totalEpisodes: number | null;
+  /**
+   * The persisted user rating (1..10) DERIVED via a JOIN against the Ratings
+   * module's `Rating` model (show-level for a show row, movie-level for a
+   * movie row) — never denormalized onto `TrackedItem`. `null` when unrated.
+   */
+  rating: number | null;
   updatedAt: Date;
 }
 
@@ -36,6 +46,11 @@ export interface ListLibraryReaderPort {
   findPage(input: {
     userId: string;
     status?: TrackStatus;
+    search?: string;
+    mediaType?: 'show' | 'movie';
+    ratingMin?: number;
+    sort: LibrarySort;
+    order: LibrarySortOrder;
     page: number;
     pageSize: number;
   }): Promise<{ items: LibraryRow[]; totalItems: number }>;
@@ -48,6 +63,11 @@ export interface ListLibraryUseCaseDeps {
 export interface ListLibraryInput {
   userId: string;
   status?: TrackStatus;
+  search?: string;
+  mediaType?: 'show' | 'movie';
+  ratingMin?: number;
+  sort?: LibrarySort;
+  order?: LibrarySortOrder;
   page: number;
   pageSize: number;
 }
@@ -66,6 +86,7 @@ export interface LibraryItemResult {
    */
   effectiveStatus: TrackStatus;
   progress: ProgressResult;
+  rating: number | null;
   updatedAt: Date;
 }
 
@@ -102,6 +123,7 @@ function toLibraryItem(row: LibraryRow): LibraryItemResult {
       totalEpisodes: row.totalEpisodes ?? 0,
     }),
     progress: toProgress(row),
+    rating: row.rating,
     updatedAt: row.updatedAt,
   };
 }
@@ -113,6 +135,11 @@ export class ListLibraryUseCase {
     const { items, totalItems } = await this.deps.libraryReader.findPage({
       userId: input.userId,
       ...(input.status !== undefined ? { status: input.status } : {}),
+      ...(input.search !== undefined ? { search: input.search } : {}),
+      ...(input.mediaType !== undefined ? { mediaType: input.mediaType } : {}),
+      ...(input.ratingMin !== undefined ? { ratingMin: input.ratingMin } : {}),
+      sort: input.sort ?? DEFAULT_SORT,
+      order: input.order ?? DEFAULT_ORDER,
       page: input.page,
       pageSize: input.pageSize,
     });
