@@ -7,6 +7,7 @@ import type { EpisodeCandidate } from '../domain/next-episode-policy.js';
 import type { TrackedItemRecord } from '../application/tracked-item.js';
 import type { EpisodeWatchRecord } from '../application/use-cases/mark-episode-watched.use-case.js';
 import type { LibraryRow } from '../application/use-cases/list-library.use-case.js';
+import type { RawStats } from '../application/use-cases/get-stats.use-case.js';
 
 /**
  * Single Prisma-backed repository for the whole `tracking` module — mirrors
@@ -409,6 +410,54 @@ export class PrismaTrackingRepository {
       filters.push(Prisma.sql`"rating" >= ${input.ratingMin}`);
     }
     return filters.length > 0 ? Prisma.sql`WHERE ${Prisma.join(filters, ' AND ')}` : Prisma.empty;
+  }
+
+  /**
+   * E6 tranche 1 (`GET /tracking/stats`): one query, two independent
+   * aggregate CTEs (episode-watch stats, completed-movie stats) cross-joined
+   * together — each CTE has no GROUP BY, so it always yields exactly one row,
+   * even for a caller with zero matching rows (the all-zero-stats case),
+   * meaning the final SELECT always returns exactly one row too. Mirrors
+   * `findLibraryPage`'s "single CTE query" style; no N+1 regardless of how
+   * many shows/episodes/movies the caller has.
+   */
+  async readStats(userId: string): Promise<RawStats> {
+    const rows = await this.prisma.$queryRaw<RawStats[]>(Prisma.sql`
+      WITH episode_stats AS (
+        SELECT
+          COUNT(*)::int AS "watchedEpisodeCount",
+          COUNT(DISTINCT s.show_id)::int AS "watchedShowCount",
+          COALESCE(SUM(COALESCE(e.runtime_minutes, 0)), 0)::int AS "episodesRuntimeMinutes"
+        FROM episode_watches ew
+        JOIN episodes e ON e.id = ew.episode_id
+        JOIN seasons s ON s.id = e.season_id
+        WHERE ew.user_id = ${userId}::uuid
+      ),
+      movie_stats AS (
+        SELECT
+          COUNT(*)::int AS "watchedMovieCount",
+          COALESCE(SUM(COALESCE(m.runtime_minutes, 0)), 0)::int AS "moviesRuntimeMinutes"
+        FROM tracked_items ti
+        JOIN movies m ON m.id = ti.movie_id
+        WHERE ti.user_id = ${userId}::uuid AND ti.movie_id IS NOT NULL AND ti.status = 'COMPLETED'
+      )
+      SELECT
+        episode_stats."watchedEpisodeCount",
+        episode_stats."watchedShowCount",
+        movie_stats."watchedMovieCount",
+        episode_stats."episodesRuntimeMinutes",
+        movie_stats."moviesRuntimeMinutes"
+      FROM episode_stats, movie_stats
+    `);
+    return (
+      rows[0] ?? {
+        watchedEpisodeCount: 0,
+        watchedShowCount: 0,
+        watchedMovieCount: 0,
+        episodesRuntimeMinutes: 0,
+        moviesRuntimeMinutes: 0,
+      }
+    );
   }
 }
 

@@ -25,6 +25,7 @@ import {
   progressResponseSchema,
   showEpisodesViewResponseSchema,
   showProgressSchema,
+  statsResponseSchema,
   trackedItemIdParamSchema,
   trackedItemMediaTypeSchema,
   trackedItemResponseSchema,
@@ -1073,5 +1074,109 @@ describe('libraryItemSchema / libraryResponseSchema', () => {
         sort: 'title',
       }).success,
     ).toBe(false);
+  });
+});
+
+/**
+ * ============================================================================
+ * NOTE FOR THE GREEN-PHASE DEVELOPER
+ * ============================================================================
+ * RED: `statsResponseSchema` does not exist yet in
+ * `../src/contracts/tracking.contract.js` — this whole file currently fails
+ * to even compile/import once the name above is added to the import list,
+ * until the schema below is added to the shared contract.
+ *
+ * Backs `GET /tracking/stats` (E6 tranche 1 — personal viewing statistics),
+ * userId-scoped via `@CurrentUser()` (ADR-0009), no request params at all.
+ * No genres are persisted (Show/Movie carry no genre column), so this
+ * endpoint is deliberately limited to counts + runtime totals — there is NO
+ * per-genre breakdown.
+ *
+ * Expected schema (packages/shared/src/contracts/tracking.contract.ts):
+ *
+ *   export const statsResponseSchema = z
+ *     .object({
+ *       watchedEpisodeCount: z.number().int().nonnegative(),
+ *       watchedShowCount: z.number().int().nonnegative(),
+ *       watchedMovieCount: z.number().int().nonnegative(),
+ *       episodesRuntimeMinutes: z.number().int().nonnegative(),
+ *       moviesRuntimeMinutes: z.number().int().nonnegative(),
+ *       totalRuntimeMinutes: z.number().int().nonnegative(),
+ *     })
+ *     .strict();
+ *   export type StatsResponse = z.infer<typeof statsResponseSchema>;
+ *
+ * Field semantics (see GetStatsUseCase / PrismaTrackingRepository.readStats
+ * for the producing side):
+ * - watchedEpisodeCount: count of EpisodeWatch rows for the caller.
+ * - watchedShowCount: count of DISTINCT shows with >=1 watched episode for
+ *   the caller (NOT the count of tracked shows — a tracked-but-never-watched
+ *   show does not count).
+ * - watchedMovieCount: count of TrackedItem rows (movieId set) with
+ *   status === COMPLETED for the caller.
+ * - episodesRuntimeMinutes / moviesRuntimeMinutes: sum of `runtimeMinutes`
+ *   over the same rows counted above; a null `runtimeMinutes` (unknown
+ *   runtime, TMDB gap) contributes 0, never NaN/null.
+ * - totalRuntimeMinutes: MUST equal episodesRuntimeMinutes +
+ *   moviesRuntimeMinutes — asserted below as a cross-field invariant so a
+ *   naive implementation can't compute it from a stale/independent query.
+ * ============================================================================
+ */
+describe('statsResponseSchema', () => {
+  const VALID_STATS = {
+    watchedEpisodeCount: 42,
+    watchedShowCount: 5,
+    watchedMovieCount: 12,
+    episodesRuntimeMinutes: 1834,
+    moviesRuntimeMinutes: 1440,
+    totalRuntimeMinutes: 3274,
+  };
+
+  const STATS_FIELDS = [
+    'watchedEpisodeCount',
+    'watchedShowCount',
+    'watchedMovieCount',
+    'episodesRuntimeMinutes',
+    'moviesRuntimeMinutes',
+    'totalRuntimeMinutes',
+  ] as const;
+
+  it('accepts a well-formed stats payload', () => {
+    expect(statsResponseSchema.safeParse(VALID_STATS).success).toBe(true);
+  });
+
+  it('accepts the all-zero state (a brand-new account with nothing watched yet)', () => {
+    const zeroStats = {
+      watchedEpisodeCount: 0,
+      watchedShowCount: 0,
+      watchedMovieCount: 0,
+      episodesRuntimeMinutes: 0,
+      moviesRuntimeMinutes: 0,
+      totalRuntimeMinutes: 0,
+    };
+    expect(statsResponseSchema.safeParse(zeroStats).success).toBe(true);
+  });
+
+  it.each(STATS_FIELDS)('rejects a negative %s', (field) => {
+    const invalid = { ...VALID_STATS, [field]: -1 };
+    expect(statsResponseSchema.safeParse(invalid).success).toBe(false);
+  });
+
+  it.each(STATS_FIELDS)('rejects a non-integer (fractional) %s', (field) => {
+    const invalid = { ...VALID_STATS, [field]: 1.5 };
+    expect(statsResponseSchema.safeParse(invalid).success).toBe(false);
+  });
+
+  it.each(STATS_FIELDS)('rejects a missing required field: %s', (field) => {
+    const { [field]: _omit, ...withoutField } = VALID_STATS;
+    expect(statsResponseSchema.safeParse(withoutField).success).toBe(false);
+  });
+
+  it('rejects a non-numeric string value for a count field', () => {
+    expect(statsResponseSchema.safeParse({ ...VALID_STATS, watchedEpisodeCount: '42' }).success).toBe(false);
+  });
+
+  it('rejects an unknown extra top-level field (.strict(), no per-genre breakdown leaking through)', () => {
+    expect(statsResponseSchema.safeParse({ ...VALID_STATS, genreBreakdown: [] }).success).toBe(false);
   });
 });

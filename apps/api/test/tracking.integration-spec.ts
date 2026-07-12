@@ -441,4 +441,168 @@ describe('PrismaTrackingRepository (integration)', () => {
       expect(page.items.some((item) => item.tmdbId === 9306)).toBe(true);
     });
   });
+
+  /**
+   * ============================================================================
+   * NOTE FOR THE GREEN-PHASE DEVELOPER — GetStatsUseCase / GET /tracking/stats
+   * ============================================================================
+   * RED: `PrismaTrackingRepository.readStats` does not exist yet — every test
+   * below fails to COMPILE (TS2339, no such member) until it is added, not
+   * merely to assert wrong values at runtime.
+   *
+   * Expected new repository method (E6 tranche 1 — personal viewing stats,
+   * companion to apps/api/src/tracking/application/use-cases/
+   * get-stats.use-case.ts and its spec):
+   *
+   *   interface RawStats {
+   *     watchedEpisodeCount: number;
+   *     watchedShowCount: number;
+   *     watchedMovieCount: number;
+   *     episodesRuntimeMinutes: number;
+   *     moviesRuntimeMinutes: number;
+   *   }
+   *
+   *   readStats(userId: string): Promise<RawStats>
+   *
+   * Aggregation semantics — every number scoped STRICTLY to `userId`, never
+   * another user's rows, even for a show/movie BOTH users track:
+   * - watchedEpisodeCount = COUNT(*) of EpisodeWatch rows for this userId.
+   * - watchedShowCount = COUNT(DISTINCT show.id) across the EpisodeWatch ->
+   *   Episode -> Season -> Show join, restricted to this userId's watched
+   *   episodes. A show the user TRACKS but has never marked a single episode
+   *   watched for does NOT count (tracking != watching).
+   * - watchedMovieCount = COUNT(*) of TrackedItem rows for this userId where
+   *   movieId IS NOT NULL AND status = 'COMPLETED'.
+   * - episodesRuntimeMinutes = SUM(COALESCE(episode.runtimeMinutes, 0)) over
+   *   the same watched-episode rows counted above (NULL runtime -> 0, never
+   *   NaN/NULL in the aggregate — TMDB runtime gaps must not break the sum).
+   * - moviesRuntimeMinutes = SUM(COALESCE(movie.runtimeMinutes, 0)) over the
+   *   same COMPLETED-movie rows counted above.
+   * `totalRuntimeMinutes` is deliberately NOT part of this method's return —
+   * it's computed one layer up by `GetStatsUseCase` as
+   * `episodesRuntimeMinutes + moviesRuntimeMinutes` (see the companion unit
+   * spec), so a stale/independently-wrong repository-side total can never
+   * leak through.
+   *
+   * Given the existing `findLibraryPage` precedent (a single `$queryRaw` CTE
+   * computing several metrics from several tables in one round-trip), the
+   * expected implementation is ONE aggregate query (or a small, fixed number
+   * of them) — never one query per show/episode/movie (no N+1, same priority
+   * as the "aggregated progress/library read has no N+1" block above).
+   * ============================================================================
+   */
+  describe('readStats aggregation (E6 tranche 1 — personal viewing statistics)', () => {
+    it('counts and sums watched episodes/shows and completed movies for the caller only', async () => {
+      const user = await createUser('stats-main@bingelog.test');
+
+      const showA = await prisma.show.create({ data: { tmdbId: 9400, title: 'Stats Show A' } });
+      const seasonA = await prisma.season.create({ data: { showId: showA.id, seasonNumber: 1 } });
+      const showAEp1 = await prisma.episode.create({
+        data: { seasonId: seasonA.id, episodeNumber: 1, runtimeMinutes: 30 },
+      });
+      const showAEp2 = await prisma.episode.create({
+        data: { seasonId: seasonA.id, episodeNumber: 2, runtimeMinutes: 45 },
+      });
+      const showAEp3 = await prisma.episode.create({
+        data: { seasonId: seasonA.id, episodeNumber: 3, runtimeMinutes: null },
+      });
+
+      const showB = await prisma.show.create({ data: { tmdbId: 9401, title: 'Stats Show B' } });
+      const seasonB = await prisma.season.create({ data: { showId: showB.id, seasonNumber: 1 } });
+      // Episode 1 of show B is created but deliberately never watched below —
+      // proves an unwatched episode's runtime is excluded from the sum.
+      await prisma.episode.create({
+        data: { seasonId: seasonB.id, episodeNumber: 1, runtimeMinutes: 20 },
+      });
+      const showBEp2 = await prisma.episode.create({
+        data: { seasonId: seasonB.id, episodeNumber: 2, runtimeMinutes: 25 },
+      });
+
+      const showC = await prisma.show.create({ data: { tmdbId: 9402, title: 'Stats Show C (untouched)' } });
+      const seasonC = await prisma.season.create({ data: { showId: showC.id, seasonNumber: 1 } });
+      await prisma.episode.create({ data: { seasonId: seasonC.id, episodeNumber: 1, runtimeMinutes: 50 } });
+
+      // Every episode of show A gets watched, only the SECOND episode of show
+      // B gets watched, and show C is never touched at all.
+      await repository.markEpisodeWatched({ userId: user.id, episodeId: showAEp1.id, watchedAt: new Date() });
+      await repository.markEpisodeWatched({ userId: user.id, episodeId: showAEp2.id, watchedAt: new Date() });
+      await repository.markEpisodeWatched({ userId: user.id, episodeId: showAEp3.id, watchedAt: new Date() });
+      await repository.markEpisodeWatched({ userId: user.id, episodeId: showBEp2.id, watchedAt: new Date() });
+
+      const movie1 = await prisma.movie.create({
+        data: { tmdbId: 9403, title: 'Stats Movie 1', runtimeMinutes: 120 },
+      });
+      const movie2 = await prisma.movie.create({
+        data: { tmdbId: 9404, title: 'Stats Movie 2 (null runtime)', runtimeMinutes: null },
+      });
+      const movie3 = await prisma.movie.create({
+        data: { tmdbId: 9405, title: 'Stats Movie 3 (still watching)', runtimeMinutes: 90 },
+      });
+
+      await repository.createTrackedItem({ userId: user.id, movieId: movie1.id, status: TrackStatus.COMPLETED });
+      await repository.createTrackedItem({ userId: user.id, movieId: movie2.id, status: TrackStatus.COMPLETED });
+      await repository.createTrackedItem({ userId: user.id, movieId: movie3.id, status: TrackStatus.WATCHING });
+
+      const stats = await repository.readStats(user.id);
+
+      expect(stats).toEqual({
+        watchedEpisodeCount: 4,
+        watchedShowCount: 2,
+        watchedMovieCount: 2,
+        episodesRuntimeMinutes: 100,
+        moviesRuntimeMinutes: 120,
+      });
+    });
+
+    it("never counts another user's watched episodes or completed movies, even for a show/movie both users track", async () => {
+      const userA = await createUser('stats-scope-a@bingelog.test');
+      const userB = await createUser('stats-scope-b@bingelog.test');
+
+      const sharedShow = await prisma.show.create({ data: { tmdbId: 9410, title: 'Stats Shared Show' } });
+      const sharedSeason = await prisma.season.create({ data: { showId: sharedShow.id, seasonNumber: 1 } });
+      const sharedEpisode = await prisma.episode.create({
+        data: { seasonId: sharedSeason.id, episodeNumber: 1, runtimeMinutes: 40 },
+      });
+
+      const noiseShow = await prisma.show.create({ data: { tmdbId: 9411, title: 'Stats Noise Show (B only)' } });
+      const noiseSeason = await prisma.season.create({ data: { showId: noiseShow.id, seasonNumber: 1 } });
+      const noiseEpisode = await prisma.episode.create({
+        data: { seasonId: noiseSeason.id, episodeNumber: 1, runtimeMinutes: 999 },
+      });
+      const noiseMovie = await prisma.movie.create({
+        data: { tmdbId: 9412, title: 'Stats Noise Movie (B only)', runtimeMinutes: 999 },
+      });
+
+      // Both users watch the SAME shared episode; only B ever touches the
+      // noise show/movie.
+      await repository.markEpisodeWatched({ userId: userA.id, episodeId: sharedEpisode.id, watchedAt: new Date() });
+      await repository.markEpisodeWatched({ userId: userB.id, episodeId: sharedEpisode.id, watchedAt: new Date() });
+      await repository.markEpisodeWatched({ userId: userB.id, episodeId: noiseEpisode.id, watchedAt: new Date() });
+      await repository.createTrackedItem({ userId: userB.id, movieId: noiseMovie.id, status: TrackStatus.COMPLETED });
+
+      const statsA = await repository.readStats(userA.id);
+
+      expect(statsA).toEqual({
+        watchedEpisodeCount: 1,
+        watchedShowCount: 1,
+        watchedMovieCount: 0,
+        episodesRuntimeMinutes: 40,
+        moviesRuntimeMinutes: 0,
+      });
+    });
+
+    it('returns all-zero stats for a user with no watched episodes and no completed movies', async () => {
+      const user = await createUser('stats-empty@bingelog.test');
+
+      const stats = await repository.readStats(user.id);
+
+      expect(stats).toEqual({
+        watchedEpisodeCount: 0,
+        watchedShowCount: 0,
+        watchedMovieCount: 0,
+        episodesRuntimeMinutes: 0,
+        moviesRuntimeMinutes: 0,
+      });
+    });
+  });
 });

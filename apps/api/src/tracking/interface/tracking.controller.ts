@@ -8,6 +8,7 @@ import {
   nextEpisodeResponseSchema,
   progressResponseSchema,
   showEpisodesViewResponseSchema,
+  statsResponseSchema,
   trackedItemResponseSchema,
   watchedEpisodesResponseSchema,
   type BulkMarkWatchedResponse,
@@ -16,6 +17,7 @@ import {
   type NextEpisodeResponse,
   type ProgressResponse,
   type ShowEpisodesViewResponse,
+  type StatsResponse,
   type TrackedItemResponse,
   type WatchedEpisodesResponse,
 } from '@bingelog/shared';
@@ -32,6 +34,7 @@ import { ListLibraryUseCase } from '../application/use-cases/list-library.use-ca
 import { MarkEpisodeWatchedUseCase } from '../application/use-cases/mark-episode-watched.use-case.js';
 import { MarkSeasonWatchedUseCase } from '../application/use-cases/mark-season-watched.use-case.js';
 import { MarkUpToEpisodeUseCase } from '../application/use-cases/mark-up-to-episode.use-case.js';
+import { GetStatsUseCase } from '../application/use-cases/get-stats.use-case.js';
 import { UnmarkEpisodeWatchedUseCase } from '../application/use-cases/unmark-episode-watched.use-case.js';
 import { UpdateTrackedItemStatusUseCase } from '../application/use-cases/update-tracked-item-status.use-case.js';
 import { toDateOnlyString } from './date.util.js';
@@ -48,6 +51,7 @@ import { NextEpisodeResponseDto } from './dto/next-episode-response.dto.js';
 import { MovieProgressResponseDto, ShowProgressResponseDto } from './dto/progress-response.dto.js';
 import { TrackedItemIdParamDto } from './dto/tracked-item-id-param.dto.js';
 import { ShowEpisodesViewResponseDto } from './dto/show-episodes-view-response.dto.js';
+import { StatsResponseDto } from './dto/stats-response.dto.js';
 import { TrackedItemResponseDto } from './dto/tracked-item-response.dto.js';
 import { TrackingProblemDetailsDto } from './dto/tracking-problem-details.dto.js';
 import { UpdateTrackedItemStatusDto } from './dto/update-tracked-item-status.dto.js';
@@ -87,6 +91,7 @@ export class TrackingController {
     private readonly markSeasonWatchedUseCase: MarkSeasonWatchedUseCase,
     private readonly markUpToEpisodeUseCase: MarkUpToEpisodeUseCase,
     private readonly listLibraryUseCase: ListLibraryUseCase,
+    private readonly getStatsUseCase: GetStatsUseCase,
   ) {}
 
   @Post('items')
@@ -489,5 +494,15 @@ export class TrackingController {
         updatedAt: item.updatedAt.toISOString(),
       })),
     });
+  }
+
+  @Get('stats')
+  @ApiOkResponse({
+    type: StatsResponseDto,
+    description: "The caller's personal viewing statistics (counts + runtime totals).",
+  })
+  async getStats(@CurrentUser() userId: string): Promise<StatsResponse> {
+    const stats = await this.getStatsUseCase.execute({ userId });
+    return statsResponseSchema.parse(stats);
   }
 }

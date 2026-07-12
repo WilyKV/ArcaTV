@@ -12,6 +12,7 @@ import { DeleteTrackedItemUseCase } from '../application/use-cases/delete-tracke
 import { GetNextEpisodeUseCase } from '../application/use-cases/get-next-episode.use-case.js';
 import { GetProgressUseCase } from '../application/use-cases/get-progress.use-case.js';
 import { GetShowEpisodesViewUseCase } from '../application/use-cases/get-show-episodes-view.use-case.js';
+import { GetStatsUseCase } from '../application/use-cases/get-stats.use-case.js';
 import { GetWatchedEpisodesUseCase } from '../application/use-cases/get-watched-episodes.use-case.js';
 import { ListLibraryUseCase } from '../application/use-cases/list-library.use-case.js';
 import { MarkEpisodeWatchedUseCase } from '../application/use-cases/mark-episode-watched.use-case.js';
@@ -206,6 +207,12 @@ function trackedItemReader(
       inject: [PrismaTrackingRepository],
       useFactory: (repository: PrismaTrackingRepository): ListLibraryUseCase =>
         new ListLibraryUseCase({ libraryReader: { findPage: (input) => repository.findLibraryPage(input) } }),
+    },
+    {
+      provide: GetStatsUseCase,
+      inject: [PrismaTrackingRepository],
+      useFactory: (repository: PrismaTrackingRepository): GetStatsUseCase =>
+        new GetStatsUseCase({ statsReader: { readStats: (userId) => repository.readStats(userId) } }),
     },
   ],
 })

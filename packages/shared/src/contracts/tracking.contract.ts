@@ -456,3 +456,24 @@ export const libraryResponseSchema = z
   .strict();
 
 export type LibraryResponse = z.infer<typeof libraryResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/tracking/stats — the caller's personal viewing statistics
+// (E6 tranche 1). No per-genre breakdown (Show/Movie carry no genre column).
+// `totalRuntimeMinutes` always equals `episodesRuntimeMinutes +
+// moviesRuntimeMinutes` (enforced one layer up by `GetStatsUseCase`, never
+// independently computed here).
+// ---------------------------------------------------------------------------
+
+export const statsResponseSchema = z
+  .object({
+    watchedEpisodeCount: z.number().int().nonnegative(),
+    watchedShowCount: z.number().int().nonnegative(),
+    watchedMovieCount: z.number().int().nonnegative(),
+    episodesRuntimeMinutes: z.number().int().nonnegative(),
+    moviesRuntimeMinutes: z.number().int().nonnegative(),
+    totalRuntimeMinutes: z.number().int().nonnegative(),
+  })
+  .strict();
+
+export type StatsResponse = z.infer<typeof statsResponseSchema>;
