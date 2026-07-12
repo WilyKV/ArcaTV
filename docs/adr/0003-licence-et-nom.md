@@ -16,8 +16,8 @@ ouvertes :
 
 ## Décision
 
-- **Nom** : **ArcaTV** (contraction de « binge » et « log », en référence au
-  visionnage en rafale et au journal de suivi). Nom de code utilisé de bout en bout
+- **Nom** : **ArcaTV** (du latin *arca* — arche, coffre, sanctuaire — et de « TV » :
+  l'arche qui préserve tes données de visionnage). Nom de code utilisé de bout en bout
   dans le dépôt : paquets `@arcatv/*`, projet `docker-compose` `arcatv`, manifest
   PWA (`name`/`short_name`).
 - **Licence** : **AGPL-3.0-only** (voir `LICENSE` à la racine).
@@ -28,8 +28,10 @@ ouvertes :
 
 - Ne réutilise ni le nom, ni la marque, ni aucun terme distinctif de « TV Time » —
   satisfait la contrainte légale bloquante du §3.
-- Décrit la proposition de valeur (journal de visionnage) sans dépendre d'une
-  référence à un concurrent ou à une propriété intellectuelle tierce.
+- *Arca* (arche/coffre/sanctuaire en latin) évoque le refuge où sont mises à l'abri
+  les données de visionnage, sauvées du naufrage de la fermeture de TV Time —
+  une proposition de valeur explicite sans dépendre d'une référence à un
+  concurrent ou à une propriété intellectuelle tierce.
 - Disponible comme préfixe de paquet npm (`@arcatv/*`) sans collision apparente au
   moment de la rédaction de cet ADR.
 - Nom court, prononçable, transposable tel quel en anglais et en français — cohérent

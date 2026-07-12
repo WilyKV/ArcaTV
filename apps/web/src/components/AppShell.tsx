@@ -3,6 +3,7 @@ import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useAuth } from '../context/AuthContext.js';
+import { Logo } from './ui/Logo.js';
 
 /**
  * Protected-area layout: header (current user + logout) and nav (library,
@@ -23,7 +24,7 @@ export function AppShell(): JSX.Element {
     <div className="min-h-dvh bg-slate-950 text-slate-100">
       <header className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
         <div className="flex items-center gap-6">
-          <span className="text-lg font-semibold tracking-tight">{t('app.name')}</span>
+          <Logo showWordmark />
           <nav className="flex items-center gap-4 text-sm">
             <a href="/home" className="text-slate-300 hover:text-white">
               {t('nav.home')}
