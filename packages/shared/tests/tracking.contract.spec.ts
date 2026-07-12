@@ -30,6 +30,7 @@ import {
   updateTrackedItemStatusSchema,
   WATCHED_AT_FUTURE_TOLERANCE_MS,
   WATCHED_AT_MIN,
+  watchedEpisodesResponseSchema,
 } from '../src/contracts/tracking.contract.js';
 
 const VALID_UUID = '018f5e3a-9c3e-7c3a-9c3e-9c3e9c3e9c3e';
@@ -404,6 +405,59 @@ describe('nextEpisodeSummarySchema / nextEpisodeResponseSchema', () => {
     expect(nextEpisodeSummarySchema.safeParse({ ...VALID_EPISODE, airDate: '08/05/2011' }).success).toBe(
       false,
     );
+  });
+});
+
+/**
+ * ============================================================================
+ * NOTE FOR THE GREEN-PHASE DEVELOPER — watched-episodes accordion (tranche 1)
+ * ============================================================================
+ * NEW schema backing `GET /api/v1/tracking/items/:trackedItemId/watched-episodes`
+ * (the "fiche série épisodes enrichie" epic's first slice): every watched
+ * episode id for that tracked show, so the frontend can render a ✓ per
+ * episode and an "X/Y" per season without an extra round-trip per episode.
+ * Reuses the EXISTING `trackedItemIdParamSchema` for the path param — no new
+ * param schema needed.
+ *
+ *   export const watchedEpisodesResponseSchema = z
+ *     .object({ episodeIds: z.array(z.string().uuid()) })
+ *     .strict();
+ *   export type WatchedEpisodesResponse = z.infer<typeof watchedEpisodesResponseSchema>;
+ *
+ * A movie TrackedItem (no episodes) reports an empty `episodeIds` array
+ * (mirrors `GetNextEpisodeUseCase`'s movie short-circuit — see
+ * get-watched-episodes.use-case.spec.ts), never a 404/400 — "no episodes to
+ * report" is a valid state for a movie's watched-episodes endpoint, not an
+ * error.
+ * ============================================================================
+ */
+describe('watchedEpisodesResponseSchema', () => {
+  it('accepts a well-formed list of watched episode ids', () => {
+    expect(
+      watchedEpisodesResponseSchema.safeParse({ episodeIds: [VALID_UUID, VALID_UUID_2] }).success,
+    ).toBe(true);
+  });
+
+  it('accepts an empty episodeIds array (nothing watched yet, or a movie tracked item)', () => {
+    expect(watchedEpisodesResponseSchema.safeParse({ episodeIds: [] }).success).toBe(true);
+  });
+
+  it('rejects a missing episodeIds key', () => {
+    expect(watchedEpisodesResponseSchema.safeParse({}).success).toBe(false);
+  });
+
+  it('rejects a non-array episodeIds', () => {
+    expect(watchedEpisodesResponseSchema.safeParse({ episodeIds: VALID_UUID }).success).toBe(false);
+  });
+
+  it('rejects a non-uuid entry inside episodeIds', () => {
+    expect(watchedEpisodesResponseSchema.safeParse({ episodeIds: ['not-a-uuid'] }).success).toBe(false);
+  });
+
+  it('rejects an unexpected extra field (.strict()), e.g. a leaked userId', () => {
+    expect(
+      watchedEpisodesResponseSchema.safeParse({ episodeIds: [VALID_UUID], userId: 'leak' }).success,
+    ).toBe(false);
   });
 });
 

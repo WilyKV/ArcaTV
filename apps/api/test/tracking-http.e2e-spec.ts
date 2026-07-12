@@ -12,12 +12,14 @@ import {
   nextEpisodeResponseSchema,
   progressResponseSchema,
   trackedItemResponseSchema,
+  watchedEpisodesResponseSchema,
   type AccessTokenResponse,
   type LibraryResponse,
   type NextEpisodeResponse,
   type ProblemDetails,
   type ProgressResponse,
   type TrackedItemResponse,
+  type WatchedEpisodesResponse,
 } from '@bingelog/shared';
 import { describe, expect, it, jest, beforeAll, afterEach, afterAll } from '@jest/globals';
 import request from 'supertest';
@@ -45,6 +47,7 @@ import { TmdbHttpClient } from '../src/catalog/infrastructure/tmdb-http-client.j
  *   DELETE /api/v1/tracking/items/:id                                 -> 204 / 404
  *   GET    /api/v1/tracking/items/:id/progress                        -> 200 / 404
  *   GET    /api/v1/tracking/items/:id/next-episode                    -> 200 (episode: {...} | null) / 404
+ *   GET    /api/v1/tracking/items/:id/watched-episodes                 -> 200 (episodeIds: string[]) / 404
  *   POST   /api/v1/tracking/episodes/:episodeId/watched                -> 200 / 400 (bad watchedAt) / 404 (EPISODE_NOT_FOUND)
  *   DELETE /api/v1/tracking/episodes/:episodeId/watched                -> 204 / 404 (EPISODE_NOT_FOUND)
  *   POST   /api/v1/tracking/items/:id/seasons/:seasonNumber/watched    -> 200 / 404
@@ -303,6 +306,18 @@ describe('tracking HTTP endpoints (e2e)', () => {
       expect(body).toMatchObject({ mediaType: 'show', watchedEpisodes: 3, totalEpisodes: 5 });
     });
 
+    it('GET .../watched-episodes reports exactly the 3 watched episode ids (season 1) after it is fully marked', async () => {
+      const response = await request(httpServer())
+        .get(`/api/v1/tracking/items/${trackedItemId}/watched-episodes`)
+        .set(authed());
+
+      expect(response.status).toBe(200);
+      expect(watchedEpisodesResponseSchema.safeParse(response.body).success).toBe(true);
+      const body = response.body as WatchedEpisodesResponse;
+      expect(body.episodeIds).toHaveLength(3);
+      expect(body.episodeIds).toContain(episode1Id);
+    });
+
     it('resolves season 2 episode 1\'s id via GET .../next-episode, to use as the mark-up-to target next', async () => {
       // GET .../next-episode would skip the far-future S2E2 (that exclusion
       // is covered exhaustively by next-episode-policy.spec.ts) — for THIS
@@ -384,6 +399,15 @@ describe('tracking HTTP endpoints (e2e)', () => {
         .expect(200);
 
       expect(response.body).toEqual({ mediaType: 'movie', status: 'COMPLETED' });
+    });
+
+    it('GET .../watched-episodes on a movie returns an empty episodeIds array (no episodes to report), never 404', async () => {
+      const response = await request(httpServer())
+        .get(`/api/v1/tracking/items/${movieTrackedItemId}/watched-episodes`)
+        .set(authed());
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ episodeIds: [] });
     });
 
     it('GET /tracking/library?status=COMPLETED filters down to the movie', async () => {

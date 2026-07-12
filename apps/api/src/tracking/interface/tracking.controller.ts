@@ -8,12 +8,14 @@ import {
   nextEpisodeResponseSchema,
   progressResponseSchema,
   trackedItemResponseSchema,
+  watchedEpisodesResponseSchema,
   type BulkMarkWatchedResponse,
   type EpisodeWatchResponse,
   type LibraryResponse,
   type NextEpisodeResponse,
   type ProgressResponse,
   type TrackedItemResponse,
+  type WatchedEpisodesResponse,
 } from '@bingelog/shared';
 import type { Response } from 'express';
 
@@ -22,6 +24,7 @@ import { CreateTrackedItemUseCase } from '../application/use-cases/create-tracke
 import { DeleteTrackedItemUseCase } from '../application/use-cases/delete-tracked-item.use-case.js';
 import { GetNextEpisodeUseCase } from '../application/use-cases/get-next-episode.use-case.js';
 import { GetProgressUseCase } from '../application/use-cases/get-progress.use-case.js';
+import { GetWatchedEpisodesUseCase } from '../application/use-cases/get-watched-episodes.use-case.js';
 import { ListLibraryUseCase } from '../application/use-cases/list-library.use-case.js';
 import { MarkEpisodeWatchedUseCase } from '../application/use-cases/mark-episode-watched.use-case.js';
 import { MarkSeasonWatchedUseCase } from '../application/use-cases/mark-season-watched.use-case.js';
@@ -44,6 +47,7 @@ import { TrackedItemIdParamDto } from './dto/tracked-item-id-param.dto.js';
 import { TrackedItemResponseDto } from './dto/tracked-item-response.dto.js';
 import { TrackingProblemDetailsDto } from './dto/tracking-problem-details.dto.js';
 import { UpdateTrackedItemStatusDto } from './dto/update-tracked-item-status.dto.js';
+import { WatchedEpisodesResponseDto } from './dto/watched-episodes-response.dto.js';
 import { TrackingErrorFilter } from './tracking-error.filter.js';
 
 /**
@@ -72,6 +76,7 @@ export class TrackingController {
     private readonly deleteTrackedItemUseCase: DeleteTrackedItemUseCase,
     private readonly getProgressUseCase: GetProgressUseCase,
     private readonly getNextEpisodeUseCase: GetNextEpisodeUseCase,
+    private readonly getWatchedEpisodesUseCase: GetWatchedEpisodesUseCase,
     private readonly markEpisodeWatchedUseCase: MarkEpisodeWatchedUseCase,
     private readonly unmarkEpisodeWatchedUseCase: UnmarkEpisodeWatchedUseCase,
     private readonly markSeasonWatchedUseCase: MarkSeasonWatchedUseCase,
@@ -246,6 +251,27 @@ export class TrackingController {
               airDate: toDateOnlyString(episode.airDate),
             },
     });
+  }
+
+  @Get('items/:trackedItemId/watched-episodes')
+  @ApiOkResponse({
+    type: WatchedEpisodesResponseDto,
+    description: 'Every watched episode id for this tracked show (empty array for a movie, never a 404).',
+  })
+  @ApiResponse({
+    status: 404,
+    type: TrackingProblemDetailsDto,
+    description: "No such tracked item, or it doesn't belong to the caller (code TRACKED_ITEM_NOT_FOUND).",
+  })
+  async getWatchedEpisodes(
+    @CurrentUser() userId: string,
+    @Param() params: TrackedItemIdParamDto,
+  ): Promise<WatchedEpisodesResponse> {
+    const episodeIds = await this.getWatchedEpisodesUseCase.execute({
+      userId,
+      trackedItemId: params.trackedItemId,
+    });
+    return watchedEpisodesResponseSchema.parse({ episodeIds });
   }
 
   @Post('episodes/:episodeId/watched')

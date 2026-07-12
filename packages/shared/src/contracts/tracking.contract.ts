@@ -301,6 +301,24 @@ export const nextEpisodeResponseSchema = z
 export type NextEpisodeResponse = z.infer<typeof nextEpisodeResponseSchema>;
 
 // ---------------------------------------------------------------------------
+// GET /api/v1/tracking/items/:trackedItemId/watched-episodes
+//
+// Every watched episode id for a tracked show, so the frontend can render a
+// checkmark per episode and an "X/Y" per season without one round-trip per
+// episode. A movie TrackedItem (no episodes) reports an empty array — an
+// explicit, valid state, never a 404. Reuses `trackedItemIdParamSchema` for
+// the path param.
+// ---------------------------------------------------------------------------
+
+export const watchedEpisodesResponseSchema = z
+  .object({
+    episodeIds: z.array(z.string().uuid()),
+  })
+  .strict();
+
+export type WatchedEpisodesResponse = z.infer<typeof watchedEpisodesResponseSchema>;
+
+// ---------------------------------------------------------------------------
 // GET /api/v1/tracking/library — the user's tracked items, filtered/paginated.
 // ---------------------------------------------------------------------------
 

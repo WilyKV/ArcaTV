@@ -11,6 +11,7 @@ import { CreateTrackedItemUseCase } from '../application/use-cases/create-tracke
 import { DeleteTrackedItemUseCase } from '../application/use-cases/delete-tracked-item.use-case.js';
 import { GetNextEpisodeUseCase } from '../application/use-cases/get-next-episode.use-case.js';
 import { GetProgressUseCase } from '../application/use-cases/get-progress.use-case.js';
+import { GetWatchedEpisodesUseCase } from '../application/use-cases/get-watched-episodes.use-case.js';
 import { ListLibraryUseCase } from '../application/use-cases/list-library.use-case.js';
 import { MarkEpisodeWatchedUseCase } from '../application/use-cases/mark-episode-watched.use-case.js';
 import { MarkSeasonWatchedUseCase } from '../application/use-cases/mark-season-watched.use-case.js';
@@ -129,6 +130,17 @@ function trackedItemReader(
             findWatchedEpisodeIds: (userId, showId) => repository.findWatchedEpisodeIds(userId, showId),
           },
           clock,
+        }),
+    },
+    {
+      provide: GetWatchedEpisodesUseCase,
+      inject: [PrismaTrackingRepository],
+      useFactory: (repository: PrismaTrackingRepository): GetWatchedEpisodesUseCase =>
+        new GetWatchedEpisodesUseCase({
+          trackedItemReader: trackedItemReader(repository),
+          watchReader: {
+            findWatchedEpisodeIds: (userId, showId) => repository.findWatchedEpisodeIds(userId, showId),
+          },
         }),
     },
     {
