@@ -503,17 +503,20 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 
 ---
 
-**Dernière mise à jour** : juillet 2026 — fixes import (statut film via type, résilience TMDB) + ré-import correctif (59 films vus) + E2 fiche série épisodes enrichie livrée (endpoint fusionné + accordéon saisons) | Branche : main
+**Dernière mise à jour** : juillet 2026 — E3 toggle grille/liste & E1 accueil Séance (héro + carrousels) livrés | Branche : main
 
 ## 📋 Backlog inspiré des screenshots TV Time
 
-- [ ] **E1 Accueil « Séance »** (carrousels Séries/Favoris/Films + héro + continuer à regarder)
-- [ ] **E3** barres de progression sur posters + toggle grille/liste (bibliothèque)
+- [x] **E1 Accueil « Séance »** ✅ LIVRÉ — `MediaCarousel` réutilisable (heading + lien « voir plus ») + `HomePage` (`/home`) : héro du 1er show WATCHING, carrousels Séries/Favoris/Films, états charge/erreur/vide, navigation. i18n fr/en. Tests web 972 ✅.
+- [x] **E3 Toggle grille/liste bibliothèque** ✅ LIVRÉ — composant `LibraryList`/`LibraryListItem` (vue lignes : poster + titre + statut + progression + note), toggle accessible (`role=group`, `aria-pressed`) sur `LibraryPage`, état local, pagination/filtres non resettés. i18n fr/en (`library.viewGrid/viewList/viewToggleLabel`). Tests web ✅.
 - [ ] **E4** calendrier « À venir » (prochains épisodes, compte à rebours, plateforme)
 - [ ] **E5** « Où regarder » (watch providers TMDB)
 - [ ] **E6** statistiques (temps de visionnage, genres)
 - (écarté: Explorer/communauté social — hors ADN tracker perso)
 
+**Dettes associées** :
+- **URL-sync filtres + mode d'affichage bibliothèque** : état actuellement local (recherche, filtres, tri, page, grille/liste) → non partageable/rechargeable via URL. Pattern nouveau pour l'app ; à traiter en tranche dédiée.
+
 
 ---
-**Dernière mise à jour** : juillet 2026 — fixes import (statut film via type, résilience TMDB) + ré-import correctif (59 films vus) + E2 fiche série épisodes enrichie livrée (endpoint fusionné + accordéon saisons) | Branche : main
+**Dernière mise à jour** : juillet 2026 — E3 toggle grille/liste & E1 accueil Séance (héro + carrousels) livrés | Branche : main
