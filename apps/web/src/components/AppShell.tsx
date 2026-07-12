@@ -3,6 +3,7 @@ import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useAuth } from '../context/AuthContext.js';
+import { InstallButton } from '../features/pwa/InstallButton.js';
 import { BottomNav } from './BottomNav.js';
 import { Logo } from './ui/Logo.js';
 
@@ -52,6 +53,7 @@ export function AppShell(): JSX.Element {
         </div>
         <div className="flex items-center gap-4 text-sm">
           {auth.user !== null && <span className="text-slate-400">{auth.user.displayName}</span>}
+          <InstallButton />
           <button
             type="button"
             onClick={() => void handleLogout()}

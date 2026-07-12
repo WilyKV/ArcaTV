@@ -19,13 +19,36 @@
  * I18nextProvider.
  */
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import i18n from '../../../src/i18n/index.js';
+
+// RED — PWA install visibility: MorePage must render <InstallButton />
+// (src/features/pwa/InstallButton.tsx, new) so the install affordance is
+// reachable on mobile, where the header install button (AppShell) is
+// hidden. The hook it depends on (src/features/pwa/use-install-prompt.ts)
+// is mocked here — its own beforeinstallprompt/appinstalled capture logic
+// is covered by tests/features/pwa/use-install-prompt.spec.tsx — defaulting
+// to `canInstall: false` so the pre-existing tests below stay unaffected
+// (mirrors the InstallButton "renders nothing" contract from
+// install-button.spec.tsx). This also means the "exactly 5 links" test
+// below still holds: InstallButton renders a <button>, not a <a>/link.
+const installPromptMocks = vi.hoisted(() => ({ useInstallPrompt: vi.fn() }));
+
+vi.mock('../../../src/features/pwa/use-install-prompt.js', () => ({
+  useInstallPrompt: installPromptMocks.useInstallPrompt,
+}));
 
 import { MorePage } from '../../../src/features/more/MorePage.js';
 
 describe('MorePage', () => {
+  beforeEach(() => {
+    installPromptMocks.useInstallPrompt.mockReturnValue({ canInstall: false, promptInstall: vi.fn() });
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
   it('should render the page title', () => {
     render(<MorePage />);
 
@@ -71,5 +94,23 @@ describe('MorePage', () => {
     render(<MorePage />);
 
     expect(screen.getAllByRole('link')).toHaveLength(5);
+  });
+
+  // RED — PWA install visibility. Green wires <InstallButton /> into
+  // src/features/more/MorePage.tsx.
+  it('should render the InstallButton when an install prompt is available', () => {
+    installPromptMocks.useInstallPrompt.mockReturnValue({ canInstall: true, promptInstall: vi.fn() });
+
+    render(<MorePage />);
+
+    expect(screen.getByRole('button', { name: i18n.t('pwa.install') })).toBeInTheDocument();
+  });
+
+  it('should not render an install button when no install prompt is available', () => {
+    installPromptMocks.useInstallPrompt.mockReturnValue({ canInstall: false, promptInstall: vi.fn() });
+
+    render(<MorePage />);
+
+    expect(screen.queryByRole('button', { name: i18n.t('pwa.install') })).not.toBeInTheDocument();
   });
 });

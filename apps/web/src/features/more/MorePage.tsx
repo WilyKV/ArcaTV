@@ -1,6 +1,8 @@
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { InstallButton } from '../pwa/InstallButton.js';
+
 interface MoreLink {
   readonly href: string;
   readonly labelKey: string;
@@ -31,6 +33,7 @@ export function MorePage(): JSX.Element {
           </a>
         ))}
       </nav>
+      <InstallButton />
     </div>
   );
 }

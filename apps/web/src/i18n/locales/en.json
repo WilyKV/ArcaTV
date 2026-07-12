@@ -30,6 +30,9 @@
   "more": {
     "title": "More"
   },
+  "pwa": {
+    "install": "Install app"
+  },
   "home": {
     "title": "Welcome to ArcaTV",
     "subtitle": "Your show and movie library, coming soon.",
