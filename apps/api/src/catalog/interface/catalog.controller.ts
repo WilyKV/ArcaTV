@@ -5,13 +5,16 @@ import {
   movieAggregateSchema,
   searchCatalogResultSchema,
   showAggregateSchema,
+  watchProvidersResponseSchema,
   type MovieAggregate,
   type SearchCatalogResult,
   type ShowAggregate,
+  type WatchProvidersResponse,
 } from '@bingelog/shared';
 
 import { GetMovieAggregateUseCase } from '../application/use-cases/get-movie-aggregate.use-case.js';
 import { GetShowAggregateUseCase } from '../application/use-cases/get-show-aggregate.use-case.js';
+import { GetWatchProvidersUseCase } from '../application/use-cases/get-watch-providers.use-case.js';
 import { SearchCatalogUseCase } from '../application/use-cases/search-catalog.use-case.js';
 import { MediaNotFoundError, TmdbUnavailableError } from '../domain/errors.js';
 import { Public } from '../../common/auth/public.decorator.js';
@@ -22,6 +25,7 @@ import { MovieAggregateDto } from './dto/movie-aggregate.dto.js';
 import { SearchCatalogQueryDto } from './dto/search-catalog-query.dto.js';
 import { SearchCatalogResultDto } from './dto/search-catalog-result.dto.js';
 import { ShowAggregateDto } from './dto/show-aggregate.dto.js';
+import { WatchProvidersQueryDto } from './dto/watch-providers-query.dto.js';
 
 /**
  * Thin HTTP boundary over the catalog use-cases (InitialPrompt.md §4/§9):
@@ -57,6 +61,7 @@ export class CatalogController {
     private readonly searchCatalogUseCase: SearchCatalogUseCase,
     private readonly getShowAggregateUseCase: GetShowAggregateUseCase,
     private readonly getMovieAggregateUseCase: GetMovieAggregateUseCase,
+    private readonly getWatchProvidersUseCase: GetWatchProvidersUseCase,
   ) {}
 
   // InitialPrompt.md §9/§10: dedicated 30 req/60s/IP budget, distinct from
@@ -183,6 +188,97 @@ export class CatalogController {
     // defense-in-depth (repository-level Fiche validation vs. this
     // response-envelope validation), not accidental duplication.
     return movieAggregateSchema.parse({ movie: result.movie });
+  }
+
+  // E5 tranche 1 ("Où regarder"): no DB caching/sync step — availability
+  // changes far too often, and far too cheaply from TMDB's side, for a cache
+  // row to be worth it (see GetWatchProvidersUseCase's doc comment) — so this
+  // route is also a cache-MISS-can-call-TMDB-directly route, reusing the same
+  // 'catalog-detail' budget as the two routes above.
+  @Get('shows/:tmdbId/watch-providers')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'catalog-detail': { limit: 60, ttl: 60_000 } })
+  @SkipThrottle({
+    default: true,
+    'catalog-search': true,
+    'tracking-mutation': true,
+    'favorites-mutation': true,
+    'lists-mutation': true,
+    'ratings-mutation': true,
+    'import-mutation': true,
+  })
+  @ApiOkResponse({ description: 'The show’s flatrate/rent/buy watch providers for the requested region.' })
+  @ApiResponse({
+    status: 400,
+    type: CatalogProblemDetailsDto,
+    description: 'Non-integer/non-positive :tmdbId or malformed region (validated before any TMDB call).',
+  })
+  @ApiResponse({
+    status: 404,
+    type: CatalogProblemDetailsDto,
+    description: 'No such show on TMDB (code MEDIA_NOT_FOUND).',
+  })
+  @ApiResponse({
+    status: 503,
+    type: CatalogProblemDetailsDto,
+    description: 'TMDB is unreachable (code TMDB_UNAVAILABLE).',
+  })
+  async getShowWatchProviders(
+    @Param() params: CatalogTmdbIdParamDto,
+    @Query() query: WatchProvidersQueryDto,
+  ): Promise<WatchProvidersResponse> {
+    const result = await this.getWatchProvidersUseCase.execute({
+      mediaType: 'SHOW',
+      tmdbId: params.tmdbId,
+      region: query.region,
+    });
+    if (result.status !== 'ok') {
+      this.throwOnFailure(result);
+    }
+    return watchProvidersResponseSchema.parse(result.data);
+  }
+
+  @Get('movies/:tmdbId/watch-providers')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'catalog-detail': { limit: 60, ttl: 60_000 } })
+  @SkipThrottle({
+    default: true,
+    'catalog-search': true,
+    'tracking-mutation': true,
+    'favorites-mutation': true,
+    'lists-mutation': true,
+    'ratings-mutation': true,
+    'import-mutation': true,
+  })
+  @ApiOkResponse({ description: 'The movie’s flatrate/rent/buy watch providers for the requested region.' })
+  @ApiResponse({
+    status: 400,
+    type: CatalogProblemDetailsDto,
+    description: 'Non-integer/non-positive :tmdbId or malformed region (validated before any TMDB call).',
+  })
+  @ApiResponse({
+    status: 404,
+    type: CatalogProblemDetailsDto,
+    description: 'No such movie on TMDB (code MEDIA_NOT_FOUND).',
+  })
+  @ApiResponse({
+    status: 503,
+    type: CatalogProblemDetailsDto,
+    description: 'TMDB is unreachable (code TMDB_UNAVAILABLE).',
+  })
+  async getMovieWatchProviders(
+    @Param() params: CatalogTmdbIdParamDto,
+    @Query() query: WatchProvidersQueryDto,
+  ): Promise<WatchProvidersResponse> {
+    const result = await this.getWatchProvidersUseCase.execute({
+      mediaType: 'MOVIE',
+      tmdbId: params.tmdbId,
+      region: query.region,
+    });
+    if (result.status !== 'ok') {
+      this.throwOnFailure(result);
+    }
+    return watchProvidersResponseSchema.parse(result.data);
   }
 
   /**

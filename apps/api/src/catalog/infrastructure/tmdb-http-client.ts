@@ -8,11 +8,13 @@ import {
   seasonFicheSchema,
   showFicheSchema,
   tmdbIdSchema,
+  watchProvidersResponseSchema,
   type EpisodeFiche,
   type MediaSearchResult,
   type MovieFiche,
   type SeasonFiche,
   type ShowFiche,
+  type WatchProvidersResponse,
 } from '@bingelog/shared';
 
 import type { CatalogMediaType } from '../application/ports/catalog-media-type.js';
@@ -158,6 +160,25 @@ interface TmdbMovieResponse {
 interface TmdbFindResponse {
   tv_results?: Array<{ id: number }>;
   movie_results?: Array<{ id: number }>;
+}
+
+interface TmdbWatchProviderEntry {
+  provider_id: number;
+  provider_name: string;
+  logo_path?: string | null;
+  display_priority: number;
+}
+
+interface TmdbWatchProvidersRegion {
+  link?: string | null;
+  flatrate?: TmdbWatchProviderEntry[];
+  rent?: TmdbWatchProviderEntry[];
+  buy?: TmdbWatchProviderEntry[];
+}
+
+interface TmdbWatchProvidersResponse {
+  id?: number;
+  results?: Record<string, TmdbWatchProvidersRegion>;
 }
 
 const DEFAULT_MAX_RETRIES = 3;
@@ -347,6 +368,28 @@ export class TmdbHttpClient {
   }
 
   /**
+   * "Où regarder" (E5 tranche 1): resolves the flatrate/rent/buy watch
+   * providers for a show/movie. `region` is never sent to TMDB as a query
+   * param — TMDB returns every region in one response; filtering happens
+   * client-side in `mapWatchProviders` (anti-SSRF guard unchanged: the URL is
+   * still built purely from `apiBaseUrl` + a path derived only from
+   * `mediaType`/`tmdbId`).
+   */
+  async getWatchProviders(query: {
+    mediaType: CatalogMediaType;
+    tmdbId: number;
+    region: string;
+  }): Promise<WatchProvidersResponse> {
+    tmdbIdSchema.parse(query.tmdbId);
+    const path =
+      query.mediaType === 'SHOW'
+        ? `/tv/${query.tmdbId}/watch/providers`
+        : `/movie/${query.tmdbId}/watch/providers`;
+    const body = (await this.requestJson(this.buildUrl(path))) as TmdbWatchProvidersResponse;
+    return this.mapWatchProviders(body, query.region);
+  }
+
+  /**
    * Resolves a TVDB/IMDB external id to the matching TMDB entity via TMDB's
    * `/find/{external_id}` endpoint. Used by ResolveMediaByExternalIdUseCase's
    * provider port.
@@ -485,6 +528,41 @@ export class TmdbHttpClient {
       releaseDate: raw.release_date ?? null,
       runtimeMinutes: raw.runtime ?? null,
     });
+  }
+
+  /**
+   * `raw.results[region]` absent (TMDB has no providers at all for that
+   * region) is a normal outcome, not an error — returns empty
+   * flatrate/rent/buy lists and a null link rather than throwing. Each
+   * provider list is sorted by `display_priority` ascending (TMDB's own
+   * recommended display order; the raw arrays are not pre-sorted).
+   */
+  private mapWatchProviders(raw: TmdbWatchProvidersResponse, region: string): WatchProvidersResponse {
+    const regionData = raw.results?.[region];
+    if (regionData === undefined) {
+      return watchProvidersResponseSchema.parse({ region, link: null, flatrate: [], rent: [], buy: [] });
+    }
+    return watchProvidersResponseSchema.parse({
+      region,
+      link: regionData.link ?? null,
+      flatrate: this.mapWatchProviderEntries(regionData.flatrate),
+      rent: this.mapWatchProviderEntries(regionData.rent),
+      buy: this.mapWatchProviderEntries(regionData.buy),
+    });
+  }
+
+  private mapWatchProviderEntries(entries: TmdbWatchProviderEntry[] | undefined): Array<{
+    providerId: number;
+    name: string;
+    logoPath: string | null;
+  }> {
+    return [...(entries ?? [])]
+      .sort((a, b) => a.display_priority - b.display_priority)
+      .map((entry) => ({
+        providerId: entry.provider_id,
+        name: entry.provider_name,
+        logoPath: entry.logo_path ?? null,
+      }));
   }
 
   private buildUrl(path: string, params: Record<string, string> = {}): string {

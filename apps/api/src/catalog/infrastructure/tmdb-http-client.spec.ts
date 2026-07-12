@@ -141,6 +141,43 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+const TMDB_WATCH_PROVIDERS_RESPONSE = {
+  id: 1399,
+  results: {
+    FR: {
+      link: 'https://www.themoviedb.org/tv/1399-game-of-thrones/watch?locale=FR',
+      flatrate: [
+        { provider_id: 8, provider_name: 'Netflix', logo_path: '/netflix.jpg', display_priority: 2 },
+        { provider_id: 119, provider_name: 'OCS', logo_path: '/ocs.jpg', display_priority: 0 },
+      ],
+      rent: [{ provider_id: 2, provider_name: 'Apple TV', logo_path: null, display_priority: 1 }],
+      buy: [],
+    },
+    US: {
+      link: 'https://www.themoviedb.org/tv/1399-game-of-thrones/watch?locale=US',
+      flatrate: [
+        { provider_id: 8, provider_name: 'Netflix', logo_path: '/netflix-us.jpg', display_priority: 0 },
+      ],
+      rent: [],
+      buy: [],
+    },
+  },
+};
+
+const TMDB_WATCH_PROVIDERS_RESPONSE_NO_FR = {
+  id: 550,
+  results: {
+    US: {
+      link: 'https://www.themoviedb.org/movie/550-fight-club/watch?locale=US',
+      flatrate: [
+        { provider_id: 8, provider_name: 'Netflix', logo_path: '/netflix-us.jpg', display_priority: 0 },
+      ],
+      rent: [],
+      buy: [],
+    },
+  },
+};
+
 describe('TmdbHttpClient', () => {
   describe('successful mapping (TMDB → DTO)', () => {
     it('should map a movie details response to the movieFiche shape (snake_case → camelCase)', async () => {
@@ -724,6 +761,149 @@ describe('TmdbHttpClient', () => {
 
       expect(result.seasons).toHaveLength(5);
       expect(maxActive).toBeLessThanOrEqual(concurrencyLimit);
+    });
+  });
+
+  describe('getWatchProviders (not yet implemented on TmdbHttpClient — E5 tranche 1, "Où regarder")', () => {
+    /**
+     * NOTE FOR GREEN-PHASE DEVELOPER:
+     * `TmdbHttpClient` has no `getWatchProviders` method today. Add:
+     *
+     *   async getWatchProviders(query: {
+     *     mediaType: CatalogMediaType; tmdbId: number; region: string;
+     *   }): Promise<WatchProvidersResponse> {
+     *     tmdbIdSchema.parse(query.tmdbId);
+     *     const path = query.mediaType === 'SHOW'
+     *       ? `/tv/${query.tmdbId}/watch/providers`
+     *       : `/movie/${query.tmdbId}/watch/providers`;
+     *     const body = (await this.requestJson(this.buildUrl(path))) as TmdbWatchProvidersResponse;
+     *     return this.mapWatchProviders(body, query.region);
+     *   }
+     *
+     * `mapWatchProviders(raw, region)`:
+     *  - reads `raw.results[region]` — TMDB returns EVERY region in a single
+     *    response; no `region` query param is ever sent to TMDB itself, the
+     *    client filters client-side (anti-SSRF guard stays untouched: the
+     *    URL is still built purely from `apiBaseUrl` + a path derived only
+     *    from `mediaType`/`tmdbId`, never from `region`).
+     *  - if that region key is absent from `raw.results`, return
+     *    `{ region, link: null, flatrate: [], rent: [], buy: [] }` — NOT an
+     *    error (see the dedicated test below).
+     *  - otherwise map each of `flatrate`/`rent`/`buy` from
+     *    `{ provider_id, provider_name, logo_path, display_priority }` to
+     *    `{ providerId, name, logoPath }`, SORTED by `display_priority`
+     *    ascending (TMDB's own recommended display order — the raw arrays
+     *    are NOT already sorted).
+     *  - validate the mapped object against `watchProvidersResponseSchema`
+     *    (`@bingelog/shared`, itself not yet added — see
+     *    packages/shared/tests/catalog-watch-providers.contract.spec.ts)
+     *    before returning, mirroring every other `map*` method in this file.
+     *  - reuses the EXISTING `buildUrl`/`requestJson` — no new host-deriving
+     *    logic, no new retry/backoff logic: 404 → MediaNotFoundError,
+     *    429/5xx-exhausted/timeout/network-error → TmdbUnavailableError
+     *    (retryable), exactly like every other method here.
+     *
+     * Until implemented, every test below fails with
+     * `TypeError: client.getWatchProviders is not a function`.
+     */
+
+    it('should build the /tv/{id}/watch/providers URL for a SHOW query [RED: getWatchProviders does not exist yet]', async () => {
+      const { client, fetchFn } = buildClient({
+        fetchFn: jest.fn<TmdbFetchFn>(() => Promise.resolve(jsonResponse(200, TMDB_WATCH_PROVIDERS_RESPONSE))),
+      });
+
+      await client.getWatchProviders({ mediaType: 'SHOW', tmdbId: 1399, region: 'FR' });
+
+      const calledUrl = fetchFn.mock.calls[0]?.[0] as string;
+      expect(calledUrl.startsWith(API_BASE_URL)).toBe(true);
+      expect(calledUrl).toContain('/tv/1399/watch/providers');
+    });
+
+    it('should build the /movie/{id}/watch/providers URL for a MOVIE query [RED: getWatchProviders does not exist yet]', async () => {
+      const { client, fetchFn } = buildClient({
+        fetchFn: jest.fn<TmdbFetchFn>(() =>
+          Promise.resolve(jsonResponse(200, TMDB_WATCH_PROVIDERS_RESPONSE_NO_FR)),
+        ),
+      });
+
+      await client.getWatchProviders({ mediaType: 'MOVIE', tmdbId: 550, region: 'US' });
+
+      const calledUrl = fetchFn.mock.calls[0]?.[0] as string;
+      expect(calledUrl.startsWith(API_BASE_URL)).toBe(true);
+      expect(calledUrl).toContain('/movie/550/watch/providers');
+    });
+
+    it("should map the requested region's providers, sorted by display_priority ascending, across flatrate/rent/buy [RED: getWatchProviders does not exist yet]", async () => {
+      const { client } = buildClient({
+        fetchFn: jest.fn<TmdbFetchFn>(() => Promise.resolve(jsonResponse(200, TMDB_WATCH_PROVIDERS_RESPONSE))),
+      });
+
+      const result = await client.getWatchProviders({
+        mediaType: 'SHOW',
+        tmdbId: 1399,
+        region: 'FR',
+      });
+
+      expect(result).toEqual({
+        region: 'FR',
+        link: 'https://www.themoviedb.org/tv/1399-game-of-thrones/watch?locale=FR',
+        flatrate: [
+          { providerId: 119, name: 'OCS', logoPath: '/ocs.jpg' },
+          { providerId: 8, name: 'Netflix', logoPath: '/netflix.jpg' },
+        ],
+        rent: [{ providerId: 2, name: 'Apple TV', logoPath: null }],
+        buy: [],
+      });
+    });
+
+    it("should return empty lists and a null link (not an error) when the requested region is absent from TMDB's results [RED: getWatchProviders does not exist yet]", async () => {
+      const { client } = buildClient({
+        fetchFn: jest.fn<TmdbFetchFn>(() =>
+          Promise.resolve(jsonResponse(200, TMDB_WATCH_PROVIDERS_RESPONSE_NO_FR)),
+        ),
+      });
+
+      const result = await client.getWatchProviders({
+        mediaType: 'MOVIE',
+        tmdbId: 550,
+        region: 'FR',
+      });
+
+      expect(result).toEqual({ region: 'FR', link: null, flatrate: [], rent: [], buy: [] });
+    });
+
+    it('should reject a non-positive tmdbId without calling fetch [RED: getWatchProviders does not exist yet]', async () => {
+      const { client, fetchFn } = buildClient();
+
+      await expect(
+        client.getWatchProviders({ mediaType: 'SHOW', tmdbId: -1, region: 'FR' }),
+      ).rejects.toThrow();
+      expect(fetchFn).not.toHaveBeenCalled();
+    });
+
+    it('should throw MediaNotFoundError for a 404 [RED: getWatchProviders does not exist yet]', async () => {
+      const { client } = buildClient({
+        fetchFn: jest.fn<TmdbFetchFn>(() => Promise.resolve(jsonResponse(404, { status_message: 'not found' }))),
+      });
+
+      await expect(
+        client.getWatchProviders({ mediaType: 'SHOW', tmdbId: 99999999, region: 'FR' }),
+      ).rejects.toBeInstanceOf(MediaNotFoundError);
+    });
+
+    it('should throw a retryable TmdbUnavailableError once retries are exhausted (5xx) [RED: getWatchProviders does not exist yet]', async () => {
+      const fetchFn = jest.fn<TmdbFetchFn>(() =>
+        Promise.resolve(jsonResponse(503, { status_message: 'service unavailable' })),
+      );
+      const sleepFn = jest.fn<SleepFn>(() => Promise.resolve(undefined));
+      const { client } = buildClient({ fetchFn, sleepFn, maxRetries: 1 });
+
+      const error = await client
+        .getWatchProviders({ mediaType: 'MOVIE', tmdbId: 438631, region: 'FR' })
+        .catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(TmdbUnavailableError);
+      expect((error as TmdbUnavailableError).retryable).toBe(true);
     });
   });
 });

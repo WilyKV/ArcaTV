@@ -8,6 +8,7 @@ import { GetMovieAggregateUseCase } from '../application/use-cases/get-movie-agg
 import { GetMovieDetailsUseCase } from '../application/use-cases/get-movie-details.use-case.js';
 import { GetOrSyncShowUseCase } from '../application/use-cases/get-or-sync-show.use-case.js';
 import { GetShowAggregateUseCase } from '../application/use-cases/get-show-aggregate.use-case.js';
+import { GetWatchProvidersUseCase } from '../application/use-cases/get-watch-providers.use-case.js';
 import { CATALOG_TARGET_LOCATOR } from '../application/ports/catalog-target-locator.port.js';
 import { ResolveMediaByExternalIdUseCase } from '../application/use-cases/resolve-media-by-external-id.use-case.js';
 import { ResolveMediaByTitleUseCase } from '../application/use-cases/resolve-media-by-title.use-case.js';
@@ -15,6 +16,7 @@ import { SearchCatalogUseCase } from '../application/use-cases/search-catalog.us
 import { CatalogMatchCacheAdapter } from '../infrastructure/catalog-match-cache.adapter.js';
 import { GetMovieDetailsCacheAdapter } from '../infrastructure/get-movie-details-cache.adapter.js';
 import { GetMovieDetailsTmdbProviderAdapter } from '../infrastructure/get-movie-details-tmdb-provider.adapter.js';
+import { GetWatchProvidersTmdbProviderAdapter } from '../infrastructure/get-watch-providers-tmdb-provider.adapter.js';
 import { GetOrSyncShowCacheAdapter } from '../infrastructure/get-or-sync-show-cache.adapter.js';
 import { GetOrSyncShowTmdbProviderAdapter } from '../infrastructure/get-or-sync-show-tmdb-provider.adapter.js';
 import { PrismaCatalogCacheRepository } from '../infrastructure/prisma-catalog-cache.repository.js';
@@ -63,6 +65,7 @@ const DEFAULT_TMDB_API_BASE_URL = 'https://api.themoviedb.org/3';
     GetOrSyncShowTmdbProviderAdapter,
     GetMovieDetailsCacheAdapter,
     GetMovieDetailsTmdbProviderAdapter,
+    GetWatchProvidersTmdbProviderAdapter,
     { provide: SystemClock, useFactory: (): SystemClock => new SystemClock() },
     {
       provide: TmdbHttpClient,
@@ -128,6 +131,12 @@ const DEFAULT_TMDB_API_BASE_URL = 'https://api.themoviedb.org/3';
           freshnessTtlMs: MOVIE_CACHE_FRESHNESS_TTL_MS,
         }),
     },
+    {
+      provide: GetWatchProvidersUseCase,
+      inject: [GetWatchProvidersTmdbProviderAdapter],
+      useFactory: (tmdbProvider: GetWatchProvidersTmdbProviderAdapter): GetWatchProvidersUseCase =>
+        new GetWatchProvidersUseCase({ tmdbProvider }),
+    },
     // review m1/m2: `SearchCatalogTmdbProviderAdapter` used to exist purely to
     // rename `TmdbHttpClient.searchByTitle` — same signature, same name, no
     // reshaping — so `SearchCatalogUseCase` now depends on `TmdbHttpClient`
@@ -180,6 +189,7 @@ const DEFAULT_TMDB_API_BASE_URL = 'https://api.themoviedb.org/3';
     ResolveMediaByTitleUseCase,
     GetOrSyncShowUseCase,
     GetMovieDetailsUseCase,
+    GetWatchProvidersUseCase,
     SearchCatalogUseCase,
     CATALOG_TARGET_LOCATOR,
   ],

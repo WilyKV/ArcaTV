@@ -358,3 +358,45 @@ export const movieAggregateSchema = z
   .strict();
 
 export type MovieAggregate = z.infer<typeof movieAggregateSchema>;
+
+/**
+ * E5 tranche 1 ("Où regarder" — TMDB watch providers). `region` is a 2-letter
+ * UPPER-CASE ISO 3166-1 alpha-2 code (TMDB's own convention, e.g. 'FR', 'US');
+ * `logoPath` is nullable (never an empty string, mirroring `posterPath`
+ * elsewhere in this file) for a provider TMDB has no artwork for.
+ */
+export const watchProviderSchema = z
+  .object({
+    providerId: z.number().int().positive(),
+    name: z.string().min(1),
+    logoPath: z.string().min(1).nullable(),
+  })
+  .strict();
+
+export type WatchProvider = z.infer<typeof watchProviderSchema>;
+
+/**
+ * Response envelope for `GET /api/v1/catalog/{shows,movies}/:tmdbId/watch-providers`.
+ * `link`/empty `flatrate`/`rent`/`buy` is a normal outcome (region absent
+ * upstream), never an error.
+ */
+export const watchProvidersResponseSchema = z
+  .object({
+    region: z.string().regex(/^[A-Z]{2}$/u),
+    link: z.string().url().nullable(),
+    flatrate: z.array(watchProviderSchema),
+    rent: z.array(watchProviderSchema),
+    buy: z.array(watchProviderSchema),
+  })
+  .strict();
+
+export type WatchProvidersResponse = z.infer<typeof watchProvidersResponseSchema>;
+
+/** Query params for the watch-providers routes: `region` defaults to 'FR'. */
+export const watchProvidersQuerySchema = z
+  .object({
+    region: z.string().regex(/^[A-Z]{2}$/u).default('FR'),
+  })
+  .strict();
+
+export type WatchProvidersQuery = z.infer<typeof watchProvidersQuerySchema>;
