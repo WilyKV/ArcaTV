@@ -53,3 +53,6 @@ playwright-report/
 # GDPR export drop zone (personal data — never commit its contents)
 /data/export/*
 !/data/export/README.md
+
+# Committed production env template (placeholders only, no secrets)
+!.env.production.example
