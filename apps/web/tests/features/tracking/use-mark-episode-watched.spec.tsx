@@ -7,10 +7,19 @@
  *
  * Mocking strategy: mock the `tracking.api` module (`markEpisodeWatched`)
  * directly via `vi.mock` + `vi.hoisted`, and spy on the QueryClient
- * instance's `invalidateQueries` to verify the three affected caches
+ * instance's `invalidateQueries` to verify the four affected caches
  * (`['tracking', 'progress', trackedItemId]`, `['tracking', 'next-episode',
- * trackedItemId]`, `['library']`) are invalidated after a successful
- * mutation — mirrors tests/features/media/use-add-tracked-item.spec.tsx.
+ * trackedItemId]`, `['tracking', 'episodes-view', trackedItemId]`,
+ * `['library']`) are invalidated after a successful mutation — mirrors
+ * tests/features/media/use-add-tracked-item.spec.tsx.
+ *
+ * RED addition (tranche 3b-ii): the `episodes-view` invalidation assertion
+ * below is new — the hook does not invalidate that cache yet, so marking an
+ * episode watched from the fiche's SeasonsAccordion would leave its
+ * watched/unwatched checkboxes stale until an unrelated refetch happened to
+ * occur. This is a pure addition to the existing "should invalidate ..."
+ * test, not a new test, to keep the single-success-mutation assertion
+ * grouped together as before.
  *
  * Lesson carried over from T4b: mutation state (`isPending`/`isSuccess`/
  * `isError`) is NEVER read synchronously right after calling `mutate()` —
@@ -88,7 +97,7 @@ describe('useMarkEpisodeWatched', () => {
     );
   });
 
-  it('should invalidate the progress, next-episode and library query caches on success', async () => {
+  it('should invalidate the progress, next-episode, episodes-view and library query caches on success', async () => {
     trackingApiMocks.markEpisodeWatched.mockResolvedValue(sampleResponse);
     const queryClient = newQueryClient();
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
@@ -101,6 +110,7 @@ describe('useMarkEpisodeWatched', () => {
     await waitFor(() => {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tracking', 'progress', TRACKED_ITEM_ID] });
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tracking', 'next-episode', TRACKED_ITEM_ID] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tracking', 'episodes-view', TRACKED_ITEM_ID] });
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['library'] });
     });
   });

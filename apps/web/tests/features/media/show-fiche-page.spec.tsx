@@ -1,7 +1,8 @@
 /**
  * RED phase — T4b (Module C, front, fiches média + ajout au suivi), EXTENDED
  * in T5b (Module C, front, progression + marquage — intégration dans les
- * fiches média).
+ * fiches média), EXTENDED AGAIN in tranche 3b-ii (Module « fiche série
+ * épisodes enrichie », front, intégration de SeasonsAccordion dans la fiche).
  *
  * Production code under test does not exist yet:
  *   - src/features/media/ShowFichePage.tsx
@@ -16,24 +17,49 @@
  *     tests/features/tracking/*.spec.tsx — mocked below one level above
  *     their own TanStack Query wiring, same rationale as useShow/
  *     useAddTrackedItem)
- *   - the following i18n keys (developer-added, copy not fixed by these
- *     tests, only the keys and their interpolation variables):
- *       media.notFound              — shown in the ErrorBanner on a 404
- *       media.season                 — interpolated with {{ number }}
- *       media.episodesCount           — interpolated with {{ count }}
- *       media.addToLibrary            — the button's accessible name
- *       media.addedToLibrary          — the post-success confirmation text
- *       media.tmdbAttribution         — footer attribution text
- *       tracking.markWatched          — see next-episode-panel.spec.tsx
- *       tracking.upToDate             — see next-episode-panel.spec.tsx
- *       tracking.markSeasonWatched    — ASSUMPTION (not fixed by the brief):
- *                                       interpolated with {{ number }},
- *                                       mirroring media.season's convention
- *       errors.generic                 (already exists) — non-404 error banner
  *
- * Mocking strategy: mock `useShow`, `useAddTrackedItem` and the five T5a
- * tracking hooks directly (one level above the network/query-cache concerns
- * already covered by their own hook specs) — mirrors
+ * NEW gaps introduced by tranche 3b-ii (this is why the tests added below
+ * are RED, on top of the pre-existing "ShowFichePage.tsx doesn't exist yet"
+ * reason above):
+ *   - ShowFichePage.tsx does not call `useShowEpisodesView` at all yet, and
+ *     does not render `SeasonsAccordion` (src/features/media/components/
+ *     SeasonsAccordion.tsx — already implemented and unit-tested in
+ *     isolation, see seasons-accordion.spec.tsx — it is used here for real,
+ *     NOT mocked, exactly like NextEpisodePanel above: both are pure
+ *     presentational components with no hooks of their own, so integration
+ *     is proven by rendering them for real against mocked hook data).
+ *   - src/features/tracking/hooks/use-unmark-episode-watched.ts
+ *     (useUnmarkEpisodeWatched) DOES NOT EXIST — see
+ *     tests/features/tracking/use-unmark-episode-watched.spec.tsx (new in
+ *     this tranche) for its own isolated coverage. Mocked below exactly like
+ *     the other T5a tracking-mutation hooks.
+ *   - The pre-existing `SeasonWatchedButtons` component/tests (per-season
+ *     "mark watched" buttons keyed on the ASSUMPTION i18n key
+ *     `tracking.markSeasonWatched`) are SUPERSEDED by this tranche:
+ *     SeasonsAccordion already exposes an equivalent (and strictly richer:
+ *     per-episode toggle + per-season progress) "mark season watched"
+ *     control of its own, keyed on the already-implemented
+ *     `media.episodes.markSeason` i18n key. The two former tests asserting
+ *     `tracking.markSeasonWatched`-labelled buttons have been REMOVED from
+ *     this file and replaced by the new SeasonsAccordion-integration tests
+ *     below — the Green-phase developer is expected to delete
+ *     `SeasonWatchedButtons` from ShowFichePage.tsx and wire
+ *     `onMarkSeasonWatched` straight to SeasonsAccordion's prop instead.
+ *     `SeasonList` (the read-only, TMDB-only season/episode-count list) is
+ *     UNCHANGED and stays rendered unconditionally (it doesn't depend on
+ *     tracking status at all).
+ *
+ * i18n keys involved (only new/changed ones listed; the T4b/T5b list is
+ * unchanged and omitted here for brevity):
+ *       media.season / media.episodes.specials / media.episodes.untitled /
+ *       media.episodes.toggleWatched / media.episodes.markSeason
+ *                                     — already implemented, see
+ *                                       SeasonsAccordion.tsx / its own spec.
+ *
+ * Mocking strategy: mock `useShow`, `useAddTrackedItem`, the five T5a
+ * tracking hooks, AND (new) `useShowEpisodesView` / `useUnmarkEpisodeWatched`
+ * directly (one level above the network/query-cache concerns already
+ * covered by their own hook specs) — mirrors
  * tests/features/library/library-page.spec.tsx. This lets each test set
  * `{ data, isPending, isError, error }` / `{ mutate, isPending, isError,
  * isSuccess }` directly without juggling QueryClient/fetch mocking, while
@@ -42,17 +68,23 @@
  * states correctly (including the 404-vs-generic error distinction), (c)
  * wires the "add to library" button to the mutation with the right input
  * and reflects its pending/success/error states when the item is NOT
- * tracked, and (d) — new in T5b — swaps that button for a progress bar, a
- * NextEpisodePanel and per-season "mark watched" buttons, all wired to the
- * T5a tracking hooks, when the item IS already tracked.
+ * tracked, (d) swaps that button for a progress bar, a NextEpisodePanel and
+ * (new in 3b-ii) a SeasonsAccordion fed by useShowEpisodesView, all wired to
+ * the tracking hooks, when the item IS already tracked, and (e) — new in
+ * 3b-ii — dispatches the mark vs. unmark mutation depending on the
+ * `nextWatched` boolean SeasonsAccordion's `onToggleEpisodeWatched` callback
+ * receives.
  *
- * A `beforeEach` gives every one of the five T5a tracking-hook mocks a
- * benign default (not-tracked / idle) so the pre-existing T4b tests below
- * — none of which are about tracking — keep passing unchanged once
+ * A `beforeEach` gives every one of the tracking-hook mocks (now seven,
+ * including useShowEpisodesView/useUnmarkEpisodeWatched) a benign default
+ * (not-tracked / idle / empty seasons) so the pre-existing tests below —
+ * none of which are about tracking — keep passing unchanged once
  * ShowFichePage calls these hooks unconditionally (Rules of Hooks: a
  * component can't call a hook only when "tracked", it must always call it
- * and vary the `enabled` option instead). Only the tests in the new "when
- * the item is already tracked" describe block below override that default.
+ * and vary the `enabled` option — or, for useShowEpisodesView, the
+ * `trackedItemId`-vs-`undefined` argument — instead). Only the tests in the
+ * new "when the item is already tracked" describe block below override that
+ * default.
  *
  * Route mounting: a local TanStack memory router with its own
  * `/shows/$tmdbId` route (not importing src/router.tsx), following the same
@@ -85,6 +117,7 @@ import {
   type NextEpisodeSummary,
   type ProgressResponse,
   type ShowAggregate,
+  type ShowEpisodesViewResponse,
 } from '@bingelog/shared';
 
 import i18n from '../../../src/i18n/index.js';
@@ -150,6 +183,18 @@ interface UseMarkSeasonWatchedResult {
   readonly isPending: boolean;
 }
 
+interface UseShowEpisodesViewResult {
+  readonly data: ShowEpisodesViewResponse | undefined;
+  readonly isPending: boolean;
+  readonly isError: boolean;
+  readonly error: Error | null;
+}
+
+interface UseUnmarkEpisodeWatchedResult {
+  readonly mutate: (episodeId: string) => void;
+  readonly isPending: boolean;
+}
+
 const useShowMock = vi.hoisted(() => vi.fn<(tmdbId: number) => UseShowResult>());
 const useAddTrackedItemMock = vi.hoisted(() => vi.fn<() => UseAddTrackedItemResult>());
 const useTrackedItemByTmdbMock = vi.hoisted(() => vi.fn<(tmdbId: number) => UseTrackedItemByTmdbResult>());
@@ -164,6 +209,12 @@ const useMarkEpisodeWatchedMock = vi.hoisted(() =>
 );
 const useMarkSeasonWatchedMock = vi.hoisted(() =>
   vi.fn<(trackedItemId: string) => UseMarkSeasonWatchedResult>(),
+);
+const useShowEpisodesViewMock = vi.hoisted(() =>
+  vi.fn<(trackedItemId: string | undefined) => UseShowEpisodesViewResult>(),
+);
+const useUnmarkEpisodeWatchedMock = vi.hoisted(() =>
+  vi.fn<(trackedItemId: string) => UseUnmarkEpisodeWatchedResult>(),
 );
 
 vi.mock('../../../src/features/media/hooks/use-show.js', () => ({ useShow: useShowMock }));
@@ -182,6 +233,14 @@ vi.mock('../../../src/features/tracking/hooks/use-mark-episode-watched.js', () =
 }));
 vi.mock('../../../src/features/tracking/hooks/use-mark-season-watched.js', () => ({
   useMarkSeasonWatched: useMarkSeasonWatchedMock,
+}));
+// New in tranche 3b-ii — see the docstring above for why these two hooks
+// don't exist in src/ yet.
+vi.mock('../../../src/features/tracking/hooks/use-show-episodes-view.js', () => ({
+  useShowEpisodesView: useShowEpisodesViewMock,
+}));
+vi.mock('../../../src/features/tracking/hooks/use-unmark-episode-watched.js', () => ({
+  useUnmarkEpisodeWatched: useUnmarkEpisodeWatchedMock,
 }));
 
 // T6a addition: ShowFichePage is expected to render the real FavoriteButton
@@ -382,6 +441,30 @@ function idleMarkSeasonWatched(mutate: (seasonNumber: number) => void = vi.fn())
   return { mutate, isPending: false };
 }
 
+// --- 3b-ii defaults for useShowEpisodesView / useUnmarkEpisodeWatched -------
+//
+// The `{ seasons: [] }` shape mirrors what the real endpoint returns for a
+// movie TrackedItem or (here) for a not-yet-fetched/idle show; every
+// pre-existing test below (none of which are about episode-level tracking)
+// gets this benign default so SeasonsAccordion never crashes on `undefined`
+// seasons.
+
+function idleEpisodesView(): UseShowEpisodesViewResult {
+  return { data: { seasons: [] }, isPending: false, isError: false, error: null };
+}
+
+function pendingEpisodesView(): UseShowEpisodesViewResult {
+  return { data: undefined, isPending: true, isError: false, error: null };
+}
+
+function episodesViewState(seasons: ShowEpisodesViewResponse['seasons']): UseShowEpisodesViewResult {
+  return { data: { seasons }, isPending: false, isError: false, error: null };
+}
+
+function idleUnmarkEpisodeWatched(mutate: (episodeId: string) => void = vi.fn()): UseUnmarkEpisodeWatchedResult {
+  return { mutate, isPending: false };
+}
+
 describe('ShowFichePage', () => {
   beforeEach(() => {
     useTrackedItemByTmdbMock.mockReturnValue(notTrackedState());
@@ -389,6 +472,8 @@ describe('ShowFichePage', () => {
     useNextEpisodeMock.mockReturnValue(idleNextEpisodeState());
     useMarkEpisodeWatchedMock.mockReturnValue(idleMarkEpisodeWatched());
     useMarkSeasonWatchedMock.mockReturnValue(idleMarkSeasonWatched());
+    useShowEpisodesViewMock.mockReturnValue(idleEpisodesView());
+    useUnmarkEpisodeWatchedMock.mockReturnValue(idleUnmarkEpisodeWatched());
   });
 
   afterEach(() => {
@@ -555,6 +640,26 @@ describe('ShowFichePage', () => {
     await waitFor(() => expect(useTrackedItemByTmdbMock).toHaveBeenCalledWith(1399));
   });
 
+  it('should call useShowEpisodesView with undefined when the show is not tracked', async () => {
+    useShowMock.mockReturnValue(successState(sampleShow));
+    useAddTrackedItemMock.mockReturnValue(idleMutation());
+
+    renderShowFichePage(1399);
+
+    await waitFor(() => expect(useShowEpisodesViewMock).toHaveBeenCalledWith(undefined));
+  });
+
+  it('should NOT render a SeasonsAccordion episode checkbox when the show is not tracked', async () => {
+    useShowMock.mockReturnValue(successState(sampleShow));
+    useAddTrackedItemMock.mockReturnValue(idleMutation());
+
+    renderShowFichePage(1399);
+
+    await screen.findByText('Game of Thrones');
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: i18n.t('media.episodes.markSeason') })).not.toBeInTheDocument();
+  });
+
   describe('when the item is already tracked', () => {
     const trackedItemId = '33333333-3333-4333-8333-333333333333';
 
@@ -582,12 +687,42 @@ describe('ShowFichePage', () => {
       airDate: '2011-05-01',
     };
 
+    const watchedEpisodeId = '11111111-1111-4111-8111-111111111111';
+    const unwatchedEpisodeId = '22222222-2222-4222-8222-222222222222';
+
+    const episodesViewSeasons: ShowEpisodesViewResponse['seasons'] = [
+      {
+        seasonNumber: 1,
+        watchedCount: 1,
+        totalCount: 2,
+        isComplete: false,
+        episodes: [
+          {
+            episodeId: watchedEpisodeId,
+            episodeNumber: 1,
+            title: 'Winter Is Coming',
+            airDate: '2011-04-17',
+            watched: true,
+          },
+          {
+            episodeId: unwatchedEpisodeId,
+            episodeNumber: 2,
+            title: 'The Kingsroad',
+            airDate: '2011-04-24',
+            watched: false,
+          },
+        ],
+      },
+    ];
+
     beforeEach(() => {
       useShowMock.mockReturnValue(successState(sampleShow));
       useAddTrackedItemMock.mockReturnValue(idleMutation());
       useTrackedItemByTmdbMock.mockReturnValue(trackedState(trackedItem));
       useProgressMock.mockReturnValue(showProgressState(40, 4, 10));
       useNextEpisodeMock.mockReturnValue(nextEpisodeState(upcomingEpisode));
+      useShowEpisodesViewMock.mockReturnValue(episodesViewState(episodesViewSeasons));
+      useUnmarkEpisodeWatchedMock.mockReturnValue(idleUnmarkEpisodeWatched());
     });
 
     it('should query progress and next-episode with the resolved trackedItemId, enabled', async () => {
@@ -599,6 +734,14 @@ describe('ShowFichePage', () => {
     });
 
     it('should render a progressbar reflecting the show percent from useProgress', async () => {
+      // Override the describe-level beforeEach's non-empty seasons: with
+      // seasons present, SeasonsAccordion renders its own per-season
+      // `role="progressbar"`, making a bare `findByRole('progressbar')`
+      // ambiguous (multiple matches). Only the page-level percent is under
+      // test here, so empty seasons keep the accordion from rendering any
+      // progressbar of its own — neutral for this test's intent.
+      useShowEpisodesViewMock.mockReturnValue(episodesViewState([]));
+
       renderShowFichePage(1399);
 
       const progressbar = await screen.findByRole('progressbar');
@@ -643,32 +786,106 @@ describe('ShowFichePage', () => {
       expect(button).toHaveAttribute('aria-busy', 'true');
     });
 
-    it('should render a "mark season watched" button for each season of the show aggregate', async () => {
+    // --- 3b-ii: SeasonsAccordion integration --------------------------------
+    //
+    // SeasonsAccordion itself (season headers, open/close, episode rows,
+    // ordering, season-0 labelling, etc.) is already fully covered in
+    // isolation by seasons-accordion.spec.tsx. The tests below only prove
+    // ShowFichePage wires it correctly: fed by useShowEpisodesView, and its
+    // two callback props dispatching to the right tracking mutation with the
+    // right argument.
+
+    it('should call useShowEpisodesView with the resolved trackedItemId when tracked', async () => {
       renderShowFichePage(1399);
 
       await screen.findByText('Game of Thrones');
-      expect(
-        screen.getByRole('button', { name: i18n.t('tracking.markSeasonWatched', { number: 1 }) }),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole('button', { name: i18n.t('tracking.markSeasonWatched', { number: 2 }) }),
-      ).toBeInTheDocument();
+      expect(useShowEpisodesViewMock).toHaveBeenCalledWith(trackedItemId);
     });
 
-    it('should call useMarkSeasonWatched().mutate with the season number when a "mark season watched" button is clicked', async () => {
+    it('should call useUnmarkEpisodeWatched with the resolved trackedItemId', async () => {
+      renderShowFichePage(1399);
+
+      await screen.findByText('Game of Thrones');
+      expect(useUnmarkEpisodeWatchedMock).toHaveBeenCalledWith(trackedItemId);
+    });
+
+    it('should render the SeasonsAccordion fed by useShowEpisodesView\'s seasons', async () => {
+      renderShowFichePage(1399);
+
+      await screen.findByText('Game of Thrones');
+      expect(screen.getByText(i18n.t('media.season', { number: 1 }))).toBeInTheDocument();
+      expect(screen.getByText('1/2')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: i18n.t('media.episodes.markSeason') })).toBeInTheDocument();
+    });
+
+    it('should NOT render the SeasonsAccordion while useShowEpisodesView is pending', async () => {
+      useShowEpisodesViewMock.mockReturnValue(pendingEpisodesView());
+
+      renderShowFichePage(1399);
+
+      await screen.findByText('Game of Thrones');
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: i18n.t('media.episodes.markSeason') })).not.toBeInTheDocument();
+    });
+
+    it('should call useMarkSeasonWatched().mutate with the season number when the SeasonsAccordion "mark season" button is clicked', async () => {
       const mutate = vi.fn();
       useMarkSeasonWatchedMock.mockReturnValue(idleMarkSeasonWatched(mutate));
       const user = userEvent.setup();
 
       renderShowFichePage(1399);
 
-      await user.click(
-        await screen.findByRole('button', { name: i18n.t('tracking.markSeasonWatched', { number: 1 }) }),
-      );
-      expect(mutate).toHaveBeenCalledWith(1);
+      await user.click(await screen.findByRole('button', { name: i18n.t('media.episodes.markSeason') }));
 
-      await user.click(screen.getByRole('button', { name: i18n.t('tracking.markSeasonWatched', { number: 2 }) }));
-      expect(mutate).toHaveBeenCalledWith(2);
+      expect(mutate).toHaveBeenCalledWith(1);
+    });
+
+    it('should call useMarkEpisodeWatched().mutate with { episodeId } when an unwatched episode is checked via the accordion', async () => {
+      const mutate = vi.fn();
+      useMarkEpisodeWatchedMock.mockReturnValue(idleMarkEpisodeWatched(mutate));
+      const user = userEvent.setup();
+
+      renderShowFichePage(1399);
+
+      const seasonToggle = (await screen.findByText(i18n.t('media.season', { number: 1 }))).closest('button')!;
+      await user.click(seasonToggle);
+      const checkboxes = screen.getAllByRole('checkbox');
+
+      await user.click(checkboxes[1]!);
+
+      expect(mutate).toHaveBeenCalledWith({ episodeId: unwatchedEpisodeId });
+    });
+
+    it('should call useUnmarkEpisodeWatched().mutate with the episodeId when a watched episode is unchecked via the accordion', async () => {
+      const mutate = vi.fn();
+      useUnmarkEpisodeWatchedMock.mockReturnValue(idleUnmarkEpisodeWatched(mutate));
+      const user = userEvent.setup();
+
+      renderShowFichePage(1399);
+
+      const seasonToggle = (await screen.findByText(i18n.t('media.season', { number: 1 }))).closest('button')!;
+      await user.click(seasonToggle);
+      const checkboxes = screen.getAllByRole('checkbox');
+
+      await user.click(checkboxes[0]!);
+
+      expect(mutate).toHaveBeenCalledWith(watchedEpisodeId);
+    });
+
+    it('should NOT call useMarkEpisodeWatched when a watched episode is unchecked via the accordion', async () => {
+      const markEpisodeMutate = vi.fn();
+      useMarkEpisodeWatchedMock.mockReturnValue(idleMarkEpisodeWatched(markEpisodeMutate));
+      const user = userEvent.setup();
+
+      renderShowFichePage(1399);
+
+      const seasonToggle = (await screen.findByText(i18n.t('media.season', { number: 1 }))).closest('button')!;
+      await user.click(seasonToggle);
+      const checkboxes = screen.getAllByRole('checkbox');
+
+      await user.click(checkboxes[0]!);
+
+      expect(markEpisodeMutate).not.toHaveBeenCalled();
     });
 
     it('should call useMarkSeasonWatched with the resolved trackedItemId', async () => {

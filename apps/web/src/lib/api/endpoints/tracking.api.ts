@@ -18,7 +18,7 @@ import {
   type ShowEpisodesViewResponse,
 } from '@bingelog/shared';
 
-import { apiRequestParsed } from '../client.js';
+import { apiRequest, apiRequestParsed } from '../client.js';
 
 /**
  * Input accepted by `addTrackedItem`. Deliberately narrower than the shared
@@ -100,6 +100,10 @@ export async function getShowEpisodesView(trackedItemId: string): Promise<ShowEp
   return apiRequestParsed(showEpisodesViewResponseSchema, `/tracking/items/${trackedItemId}/episodes`, {
     auth: true,
   });
+}
+
+export async function unmarkEpisodeWatched(episodeId: string): Promise<void> {
+  await apiRequest(`/tracking/episodes/${episodeId}/watched`, { auth: true, method: 'DELETE' });
 }
 
 export async function markSeasonWatched(

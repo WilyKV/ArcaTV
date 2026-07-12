@@ -9,13 +9,18 @@
  * directly via `vi.mock` + `vi.hoisted`, and spy on the QueryClient
  * instance's `invalidateQueries` — mirrors
  * use-mark-episode-watched.spec.tsx / use-add-tracked-item.spec.tsx. Same
- * three affected caches are expected: `['tracking', 'progress',
+ * four affected caches are expected: `['tracking', 'progress',
  * trackedItemId]`, `['tracking', 'next-episode', trackedItemId]`,
- * `['library']`.
+ * `['tracking', 'episodes-view', trackedItemId]`, `['library']`.
  *
  * Same T4b lesson applies: mutation state and `invalidateQueries` calls are
  * only ever asserted through `waitFor`, never read synchronously right
  * after `mutate()`.
+ *
+ * RED addition (tranche 3b-ii): the `episodes-view` invalidation assertion
+ * below is new — the hook does not invalidate that cache yet, so marking a
+ * whole season watched from the fiche's SeasonsAccordion would leave every
+ * one of that season's episode checkboxes stale.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
@@ -63,7 +68,7 @@ describe('useMarkSeasonWatched', () => {
     await waitFor(() => expect(trackingApiMocks.markSeasonWatched).toHaveBeenCalledWith(TRACKED_ITEM_ID, 2));
   });
 
-  it('should invalidate the progress, next-episode and library query caches on success', async () => {
+  it('should invalidate the progress, next-episode, episodes-view and library query caches on success', async () => {
     trackingApiMocks.markSeasonWatched.mockResolvedValue(sampleResponse);
     const queryClient = newQueryClient();
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
@@ -76,6 +81,7 @@ describe('useMarkSeasonWatched', () => {
     await waitFor(() => {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tracking', 'progress', TRACKED_ITEM_ID] });
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tracking', 'next-episode', TRACKED_ITEM_ID] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tracking', 'episodes-view', TRACKED_ITEM_ID] });
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['library'] });
     });
   });

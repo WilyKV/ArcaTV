@@ -23,6 +23,7 @@ export function useMarkEpisodeWatched(
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['tracking', 'progress', trackedItemId] });
       void queryClient.invalidateQueries({ queryKey: ['tracking', 'next-episode', trackedItemId] });
+      void queryClient.invalidateQueries({ queryKey: ['tracking', 'episodes-view', trackedItemId] });
       void queryClient.invalidateQueries({ queryKey: ['library'] });
     },
   });

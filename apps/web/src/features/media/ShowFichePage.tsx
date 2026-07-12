@@ -2,7 +2,7 @@ import { useParams } from '@tanstack/react-router';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { NextEpisodeSummary, ShowAggregate, ShowSeasonAggregate } from '@bingelog/shared';
+import type { NextEpisodeSummary, ShowAggregate, ShowEpisodesViewResponse, ShowSeasonAggregate } from '@bingelog/shared';
 
 import { Button } from '../../components/ui/Button.js';
 import { ErrorBanner } from '../../components/ui/ErrorBanner.js';
@@ -16,8 +16,11 @@ import { useMarkEpisodeWatched } from '../tracking/hooks/use-mark-episode-watche
 import { useMarkSeasonWatched } from '../tracking/hooks/use-mark-season-watched.js';
 import { useNextEpisode } from '../tracking/hooks/use-next-episode.js';
 import { useProgress } from '../tracking/hooks/use-progress.js';
+import { useShowEpisodesView } from '../tracking/hooks/use-show-episodes-view.js';
 import { useTrackedItemByTmdb } from '../tracking/hooks/use-tracked-item.js';
+import { useUnmarkEpisodeWatched } from '../tracking/hooks/use-unmark-episode-watched.js';
 import { NextEpisodePanel } from './components/NextEpisodePanel.js';
+import { SeasonsAccordion } from './components/SeasonsAccordion.js';
 import { useAddTrackedItem } from './hooks/use-add-tracked-item.js';
 import { useShow } from './hooks/use-show.js';
 
@@ -97,46 +100,24 @@ function ProgressBar({ percent }: { readonly percent: number }): JSX.Element {
   );
 }
 
-interface SeasonWatchedButtonsProps {
-  readonly seasons: readonly ShowSeasonAggregate[];
-  readonly onMarkSeasonWatched: (seasonNumber: number) => void;
-}
-
-function SeasonWatchedButtons({
-  seasons,
-  onMarkSeasonWatched,
-}: SeasonWatchedButtonsProps): JSX.Element {
-  const { t } = useTranslation();
-
-  return (
-    <ul className="flex flex-col gap-2">
-      {seasons.map((season) => (
-        <li key={season.season.seasonNumber}>
-          <Button type="button" onClick={() => onMarkSeasonWatched(season.season.seasonNumber)}>
-            {t('tracking.markSeasonWatched', { number: season.season.seasonNumber })}
-          </Button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 interface TrackingSectionProps {
-  readonly seasons: readonly ShowSeasonAggregate[];
   readonly percent: number | null;
   readonly nextEpisode: NextEpisodeSummary | null;
   readonly isMarkingEpisode: boolean;
   readonly onMarkEpisodeWatched: (episodeId: string) => void;
   readonly onMarkSeasonWatched: (seasonNumber: number) => void;
+  readonly episodesViewSeasons: ShowEpisodesViewResponse['seasons'] | undefined;
+  readonly onToggleEpisodeWatched: (episodeId: string, nextWatched: boolean) => void;
 }
 
 function TrackingSection({
-  seasons,
   percent,
   nextEpisode,
   isMarkingEpisode,
   onMarkEpisodeWatched,
   onMarkSeasonWatched,
+  episodesViewSeasons,
+  onToggleEpisodeWatched,
 }: TrackingSectionProps): JSX.Element {
   return (
     <div className="flex flex-col gap-3">
@@ -146,7 +127,13 @@ function TrackingSection({
         isMarking={isMarkingEpisode}
         onMarkWatched={onMarkEpisodeWatched}
       />
-      <SeasonWatchedButtons seasons={seasons} onMarkSeasonWatched={onMarkSeasonWatched} />
+      {episodesViewSeasons !== undefined && (
+        <SeasonsAccordion
+          seasons={episodesViewSeasons}
+          onToggleEpisodeWatched={onToggleEpisodeWatched}
+          onMarkSeasonWatched={onMarkSeasonWatched}
+        />
+      )}
     </div>
   );
 }
@@ -198,8 +185,16 @@ export function ShowFichePage(): JSX.Element {
   const next = useNextEpisode(trackedItemId, { enabled: isTracked });
   const markEpisode = useMarkEpisodeWatched(trackedItemId);
   const markSeason = useMarkSeasonWatched(trackedItemId);
+  const unmarkEpisode = useUnmarkEpisodeWatched(trackedItemId);
+  const episodesView = useShowEpisodesView(tracked?.trackedItemId);
 
+  // Defensive guard: useProgress is expected to resolve show-shaped data for
+  // a show's TrackedItem. If it unexpectedly resolves movie-shaped data
+  // (data desync), neither the overall percent bar nor the episodes
+  // accordion (which both assume a show) are rendered.
+  const isShowProgressShape = progress.data === undefined || progress.data.mediaType === 'show';
   const showPercent = progress.data?.mediaType === 'show' ? progress.data.percent : null;
+  const episodesViewSeasons = isShowProgressShape ? episodesView.data?.seasons : undefined;
 
   return (
     <div className="flex flex-col gap-6">
@@ -210,15 +205,18 @@ export function ShowFichePage(): JSX.Element {
           <ShowDetails show={data.show} tmdbId={tmdbId} isTracked={isTracked} />
           {isTracked && (
             <TrackingSection
-              seasons={data.seasons}
               percent={showPercent}
               nextEpisode={next.data?.episode ?? null}
               isMarkingEpisode={markEpisode.isPending}
               onMarkEpisodeWatched={(episodeId) => markEpisode.mutate({ episodeId })}
               onMarkSeasonWatched={(seasonNumber) => markSeason.mutate(seasonNumber)}
+              episodesViewSeasons={episodesViewSeasons}
+              onToggleEpisodeWatched={(episodeId, nextWatched) =>
+                nextWatched ? markEpisode.mutate({ episodeId }) : unmarkEpisode.mutate(episodeId)
+              }
             />
           )}
-          <SeasonList seasons={data.seasons} />
+          {!isTracked && <SeasonList seasons={data.seasons} />}
         </>
       )}
       <footer className="text-xs text-slate-500">{t('media.tmdbAttribution')}</footer>
