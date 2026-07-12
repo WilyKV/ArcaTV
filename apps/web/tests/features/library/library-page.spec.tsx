@@ -905,3 +905,224 @@ describe('LibraryPage — search bar (debounced)', () => {
     });
   });
 });
+
+/**
+ * RED phase — E3 (Library grid/list view toggle).
+ *
+ * Production code under test does not exist yet:
+ *   - LibraryPage renders no grid/list toggle control at all, so every
+ *     `screen.findByRole('button', { name: i18n.t('library.viewGrid') | ... })`
+ *     lookup below fails to find its element (timeout) — RED by construction.
+ *   - `src/features/library/components/LibraryList.tsx` (LibraryList +
+ *     LibraryListItem) does not exist yet — see library-list.spec.tsx for its
+ *     isolated, field-by-field spec.
+ *   - The `library.viewGrid` / `library.viewList` / `library.viewToggleLabel`
+ *     i18n keys do not exist yet in src/i18n/locales/{fr,en}.json. Per the
+ *     tdd-writer mandate these locale files (under src/) are NOT edited here;
+ *     the exact fr/en strings to add are handed back in the accompanying
+ *     report for the Green-phase developer:
+ *       library.viewGrid        fr "Grille"    en "Grid"
+ *       library.viewList        fr "Liste"     en "List"
+ *       library.viewToggleLabel fr "Affichage" en "View"
+ *     Until those keys exist, i18n.t() falls back to returning the raw key
+ *     itself, which is fine here: these tests always resolve the expected
+ *     name through i18n.t(), so they stay correct once real strings land.
+ *
+ * Design decisions baked into these tests (for the Green-phase developer):
+ *
+ *   - Two `<button>` elements (already `role="button"` natively), wrapped in
+ *     a container with `role="group"` and an accessible name of
+ *     `library.viewToggleLabel`. Each button's accessible name is
+ *     `library.viewGrid` / `library.viewList` (text content or `aria-label`
+ *     if icon-only).
+ *   - Both buttons carry `aria-pressed` reflecting the CURRENT mode. On
+ *     first render: grid button `aria-pressed="true"`, list button
+ *     `aria-pressed="false"` — grid is the default view.
+ *   - View mode is local component state (`useState<'grid' | 'list'>('grid')`),
+ *     NOT URL-synced (tracked debt) and NOT forwarded to useLibrary —
+ *     switching views must never change the params object passed to the
+ *     hook (no page reset, no filter reset, in either direction).
+ *   - "grid" mode renders the existing `LibraryGrid` UNCHANGED: still a
+ *     plain `<div className="grid ...">`, with NO `role="list"` /
+ *     `"listitem"` anywhere — these tests rely on that absence to prove grid
+ *     mode is active.
+ *   - "list" mode renders the new `LibraryList` component instead of
+ *     `LibraryGrid`: a container with `role="list"` whose children are
+ *     `role="listitem"` rows (one per item).
+ *   - "list" mode must still show the EmptyState (with its `/search` CTA
+ *     link) when there are no items, exactly like grid mode does today.
+ */
+describe('LibraryPage — grid/list view toggle', () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function pagedState(
+    page: number,
+    totalPages: number,
+    items: readonly LibraryItem[] = [showItem],
+  ): UseLibraryResult {
+    return {
+      data: { page, pageSize: 20, totalItems: totalPages * 20, totalPages, items: [...items] },
+      isPending: false,
+      isError: false,
+      error: null,
+    };
+  }
+
+  const gridButtonName = i18n.t('library.viewGrid');
+  const listButtonName = i18n.t('library.viewList');
+  const nextName = i18n.t('common.pagination.next');
+
+  it('should render the view toggle group with an accessible name', async () => {
+    useLibraryMock.mockReturnValue(successState([showItem]));
+
+    renderLibraryPage();
+
+    expect(await screen.findByRole('group', { name: i18n.t('library.viewToggleLabel') })).toBeInTheDocument();
+  });
+
+  it('should render both a grid toggle button and a list toggle button', async () => {
+    useLibraryMock.mockReturnValue(successState([showItem]));
+
+    renderLibraryPage();
+
+    expect(await screen.findByRole('button', { name: gridButtonName })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: listButtonName })).toBeInTheDocument();
+  });
+
+  it('should default to grid view: grid button pressed, list button not pressed', async () => {
+    useLibraryMock.mockReturnValue(successState([showItem]));
+
+    renderLibraryPage();
+
+    const gridButton = await screen.findByRole('button', { name: gridButtonName });
+    const listButton = screen.getByRole('button', { name: listButtonName });
+
+    expect(gridButton).toHaveAttribute('aria-pressed', 'true');
+    expect(listButton).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('should render items in a grid structure (no listitem role) on first render', async () => {
+    useLibraryMock.mockReturnValue(successState([showItem, movieItem]));
+
+    renderLibraryPage();
+
+    expect(await screen.findByText('A Great Show')).toBeInTheDocument();
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+  });
+
+  it('should switch aria-pressed and render items as rows when the list button is clicked', async () => {
+    useLibraryMock.mockReturnValue(successState([showItem, movieItem]));
+    const user = userEvent.setup();
+
+    renderLibraryPage();
+    await screen.findByText('A Great Show');
+
+    await user.click(screen.getByRole('button', { name: listButtonName }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: listButtonName })).toHaveAttribute('aria-pressed', 'true');
+    });
+    expect(screen.getByRole('button', { name: gridButtonName })).toHaveAttribute('aria-pressed', 'false');
+    expect(await screen.findAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('should switch back to a grid structure when the grid button is clicked again', async () => {
+    useLibraryMock.mockReturnValue(successState([showItem]));
+    const user = userEvent.setup();
+
+    renderLibraryPage();
+    await screen.findByText('A Great Show');
+
+    await user.click(screen.getByRole('button', { name: listButtonName }));
+    await waitFor(() => {
+      expect(screen.getAllByRole('listitem').length).toBeGreaterThan(0);
+    });
+
+    await user.click(screen.getByRole('button', { name: gridButtonName }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: gridButtonName })).toHaveAttribute('aria-pressed', 'true');
+    });
+    expect(screen.getByRole('button', { name: listButtonName })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+  });
+
+  it('should not reset the current page when switching to list view', async () => {
+    useLibraryMock.mockImplementation((params) => pagedState(params.page ?? 1, 10));
+    const user = userEvent.setup();
+
+    renderLibraryPage();
+
+    await user.click(await screen.findByRole('button', { name: nextName }));
+    await waitFor(() => {
+      expect(useLibraryMock.mock.calls.at(-1)?.[0]?.page).toBe(2);
+    });
+
+    await user.click(screen.getByRole('button', { name: listButtonName }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: listButtonName })).toHaveAttribute('aria-pressed', 'true');
+    });
+    expect(useLibraryMock.mock.calls.at(-1)?.[0]?.page).toBe(2);
+  });
+
+  it('should not clear the media type filter when switching to list view', async () => {
+    useLibraryMock.mockReturnValue(successState([showItem]));
+    const user = userEvent.setup();
+
+    renderLibraryPage();
+
+    const mediaTypeSelect = await screen.findByRole('combobox', { name: i18n.t('library.mediaTypeFilterLabel') });
+    await user.selectOptions(mediaTypeSelect, 'movie');
+    await waitFor(() => {
+      expect(useLibraryMock.mock.calls.at(-1)?.[0]?.mediaType).toBe('movie');
+    });
+
+    await user.click(screen.getByRole('button', { name: listButtonName }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: listButtonName })).toHaveAttribute('aria-pressed', 'true');
+    });
+    expect(useLibraryMock.mock.calls.at(-1)?.[0]?.mediaType).toBe('movie');
+  });
+
+  it('should not reset the page when switching back to grid view either', async () => {
+    useLibraryMock.mockImplementation((params) => pagedState(params.page ?? 1, 10));
+    const user = userEvent.setup();
+
+    renderLibraryPage();
+
+    await user.click(await screen.findByRole('button', { name: nextName }));
+    await waitFor(() => {
+      expect(useLibraryMock.mock.calls.at(-1)?.[0]?.page).toBe(2);
+    });
+
+    await user.click(screen.getByRole('button', { name: listButtonName }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: listButtonName })).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    await user.click(screen.getByRole('button', { name: gridButtonName }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: gridButtonName })).toHaveAttribute('aria-pressed', 'true');
+    });
+    expect(useLibraryMock.mock.calls.at(-1)?.[0]?.page).toBe(2);
+  });
+
+  it('should render the EmptyState CTA link to /search in list view too, when there are no items', async () => {
+    useLibraryMock.mockReturnValue(successState([]));
+    const user = userEvent.setup();
+
+    renderLibraryPage();
+
+    await user.click(await screen.findByRole('button', { name: listButtonName }));
+
+    await waitFor(() => {
+      const links = screen.getAllByRole('link');
+      expect(links.some((link) => link.getAttribute('href') === '/search')).toBe(true);
+    });
+  });
+});

@@ -16,7 +16,10 @@ import { Pagination } from '../../components/ui/Pagination.js';
 import { Spinner } from '../../components/ui/Spinner.js';
 import { useDebouncedValue } from '../../lib/hooks/use-debounced-value.js';
 import { LibraryCard } from './components/LibraryCard.js';
+import { LibraryList } from './components/LibraryList.js';
 import { useLibrary, type UseLibraryParams } from './hooks/use-library.js';
+
+type LibraryViewMode = 'grid' | 'list';
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -226,6 +229,37 @@ function LibraryGrid({ items }: { readonly items: readonly LibraryItem[] }): JSX
   );
 }
 
+function ViewToggle({
+  mode,
+  onChange,
+}: {
+  readonly mode: LibraryViewMode;
+  readonly onChange: (mode: LibraryViewMode) => void;
+}): JSX.Element {
+  const { t } = useTranslation();
+
+  return (
+    <div role="group" aria-label={t('library.viewToggleLabel')} className="flex gap-2">
+      <button
+        type="button"
+        aria-pressed={mode === 'grid'}
+        onClick={() => onChange('grid')}
+        className="rounded-md border border-slate-700 px-2 py-1 text-sm text-slate-300 aria-pressed:border-sky-500 aria-pressed:text-sky-400"
+      >
+        {t('library.viewGrid')}
+      </button>
+      <button
+        type="button"
+        aria-pressed={mode === 'list'}
+        onClick={() => onChange('list')}
+        className="rounded-md border border-slate-700 px-2 py-1 text-sm text-slate-300 aria-pressed:border-sky-500 aria-pressed:text-sky-400"
+      >
+        {t('library.viewList')}
+      </button>
+    </div>
+  );
+}
+
 interface LibraryFilters {
   readonly status: TrackStatus | undefined;
   readonly page: number;
@@ -303,6 +337,7 @@ function useLibraryFilters() {
 export function LibraryPage(): JSX.Element {
   const { t } = useTranslation();
   const filters = useLibraryFilters();
+  const [viewMode, setViewMode] = useState<LibraryViewMode>('grid');
   const params = buildLibraryParams({ ...filters, search: filters.debouncedSearch });
   const { data, isPending, isError } = useLibrary(params);
 
@@ -314,6 +349,7 @@ export function LibraryPage(): JSX.Element {
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-slate-100">{t('library.title')}</h1>
+        <ViewToggle mode={viewMode} onChange={setViewMode} />
       </div>
 
       <div className="flex flex-wrap items-end gap-3">
@@ -329,7 +365,7 @@ export function LibraryPage(): JSX.Element {
       {isError && <ErrorBanner message={t('errors.generic')} />}
       {!isPending && !isError && (
         <>
-          <LibraryGrid items={data.items} />
+          {viewMode === 'grid' ? <LibraryGrid items={data.items} /> : <LibraryList items={data.items} />}
           <Pagination page={data.page} totalPages={data.totalPages} onPageChange={filters.setPage} />
         </>
       )}

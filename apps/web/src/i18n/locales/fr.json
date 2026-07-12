@@ -71,7 +71,10 @@
       "asc": "Croissant",
       "desc": "Décroissant"
     },
-    "searchLabel": "Rechercher dans ma bibliothèque"
+    "searchLabel": "Rechercher dans ma bibliothèque",
+    "viewGrid": "Grille",
+    "viewList": "Liste",
+    "viewToggleLabel": "Affichage"
   },
   "favorites": {
     "add": "Ajouter aux favoris",

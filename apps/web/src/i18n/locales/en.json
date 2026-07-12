@@ -71,7 +71,10 @@
       "asc": "Ascending",
       "desc": "Descending"
     },
-    "searchLabel": "Search my library"
+    "searchLabel": "Search my library",
+    "viewGrid": "Grid",
+    "viewList": "List",
+    "viewToggleLabel": "View"
   },
   "favorites": {
     "add": "Add to favorites",
