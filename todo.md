@@ -503,4 +503,17 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 
 ---
 
-**Dernière mise à jour** : 11 juillet 2026 | **État** : Library overhaul v2 (L1-L4) livrée + correctif fiabilité import (matching titre exact-wins, ~300 films récupérables au retry) + migration port web 5180→5181 | Branche : feat/library-v2
+**Dernière mise à jour** : juillet 2026 — fixes import (statut film via type, résilience TMDB) + ré-import correctif (59 films vus) + E2 fiche série épisodes enrichie livrée (endpoint fusionné + accordéon saisons) | Branche : main
+
+## 📋 Backlog inspiré des screenshots TV Time
+
+- [ ] **E1 Accueil « Séance »** (carrousels Séries/Favoris/Films + héro + continuer à regarder)
+- [ ] **E3** barres de progression sur posters + toggle grille/liste (bibliothèque)
+- [ ] **E4** calendrier « À venir » (prochains épisodes, compte à rebours, plateforme)
+- [ ] **E5** « Où regarder » (watch providers TMDB)
+- [ ] **E6** statistiques (temps de visionnage, genres)
+- (écarté: Explorer/communauté social — hors ADN tracker perso)
+
+
+---
+**Dernière mise à jour** : juillet 2026 — fixes import (statut film via type, résilience TMDB) + ré-import correctif (59 films vus) + E2 fiche série épisodes enrichie livrée (endpoint fusionné + accordéon saisons) | Branche : main
