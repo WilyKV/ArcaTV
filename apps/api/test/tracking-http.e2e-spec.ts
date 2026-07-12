@@ -11,6 +11,7 @@ import {
   libraryResponseSchema,
   nextEpisodeResponseSchema,
   progressResponseSchema,
+  showEpisodesViewResponseSchema,
   trackedItemResponseSchema,
   watchedEpisodesResponseSchema,
   type AccessTokenResponse,
@@ -18,6 +19,7 @@ import {
   type NextEpisodeResponse,
   type ProblemDetails,
   type ProgressResponse,
+  type ShowEpisodesViewResponse,
   type TrackedItemResponse,
   type WatchedEpisodesResponse,
 } from '@bingelog/shared';
@@ -48,6 +50,7 @@ import { TmdbHttpClient } from '../src/catalog/infrastructure/tmdb-http-client.j
  *   GET    /api/v1/tracking/items/:id/progress                        -> 200 / 404
  *   GET    /api/v1/tracking/items/:id/next-episode                    -> 200 (episode: {...} | null) / 404
  *   GET    /api/v1/tracking/items/:id/watched-episodes                 -> 200 (episodeIds: string[]) / 404
+ *   GET    /api/v1/tracking/items/:id/episodes                        -> 200 (seasons: [...], specials last) / 404 — tranche 2bis ("fiche série épisodes enrichie")
  *   POST   /api/v1/tracking/episodes/:episodeId/watched                -> 200 / 400 (bad watchedAt) / 404 (EPISODE_NOT_FOUND)
  *   DELETE /api/v1/tracking/episodes/:episodeId/watched                -> 204 / 404 (EPISODE_NOT_FOUND)
  *   POST   /api/v1/tracking/items/:id/seasons/:seasonNumber/watched    -> 200 / 404
@@ -365,6 +368,34 @@ describe('tracking HTTP endpoints (e2e)', () => {
       const item = body.items.find((entry) => entry.trackedItemId === trackedItemId);
       expect(item?.progress).toMatchObject({ mediaType: 'show', watchedEpisodes: 4, totalEpisodes: 5 });
     });
+
+    // NEW (tranche 2bis — "fiche série épisodes enrichie", Option B): at this
+    // point season 1 (E1, E2, E3) is fully watched and season 2 has E1
+    // watched (via mark-up-to) but E2 (the far-future finale) unwatched — see
+    // this describe block's own setup above.
+    it('GET .../episodes returns seasons/episodes merged with watched flags, internal episodeIds and per-season counts', async () => {
+      const response = await request(httpServer())
+        .get(`/api/v1/tracking/items/${trackedItemId}/episodes`)
+        .set(authed());
+
+      expect(response.status).toBe(200);
+      expect(showEpisodesViewResponseSchema.safeParse(response.body).success).toBe(true);
+      const body = response.body as ShowEpisodesViewResponse;
+      expect(body.seasons.map((season) => season.seasonNumber)).toEqual([1, 2]);
+
+      const season1 = body.seasons.find((season) => season.seasonNumber === 1);
+      expect(season1).toMatchObject({ watchedCount: 3, totalCount: 3, isComplete: true });
+      expect(season1?.episodes.map((episode) => episode.episodeNumber)).toEqual([1, 2, 3]);
+      expect(season1?.episodes.every((episode) => episode.watched)).toBe(true);
+      expect(season1?.episodes.find((episode) => episode.episodeNumber === 1)?.episodeId).toBe(episode1Id);
+
+      const season2 = body.seasons.find((season) => season.seasonNumber === 2);
+      expect(season2).toMatchObject({ watchedCount: 1, totalCount: 2, isComplete: false });
+      const season2Episode1 = season2?.episodes.find((episode) => episode.episodeNumber === 1);
+      expect(season2Episode1).toMatchObject({ episodeId: season2Episode1Id, watched: true });
+      const finale = season2?.episodes.find((episode) => episode.episodeNumber === 2);
+      expect(finale?.watched).toBe(false);
+    });
   });
 
   describe('the movie-tracking journey (status only, no percent)', () => {
@@ -408,6 +439,15 @@ describe('tracking HTTP endpoints (e2e)', () => {
 
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ episodeIds: [] });
+    });
+
+    it('GET .../episodes on a movie returns an empty seasons array (no episodes to report), never a 404', async () => {
+      const response = await request(httpServer())
+        .get(`/api/v1/tracking/items/${movieTrackedItemId}/episodes`)
+        .set(authed());
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ seasons: [] });
     });
 
     it('GET /tracking/library?status=COMPLETED filters down to the movie', async () => {
@@ -655,6 +695,16 @@ describe('tracking HTTP endpoints (e2e)', () => {
       expect(response.status).toBe(404);
       const body = response.body as ProblemDetails;
       expect(body.code).toBe('EPISODE_NOT_FOUND');
+    });
+
+    it('GET .../episodes on a well-formed but unknown trackedItemId returns 404', async () => {
+      const response = await request(httpServer())
+        .get('/api/v1/tracking/items/00000000-0000-7000-8000-000000000000/episodes')
+        .set(authed());
+
+      expect(response.status).toBe(404);
+      const body = response.body as ProblemDetails;
+      expect(body.code).toBe('TRACKED_ITEM_NOT_FOUND');
     });
   });
 

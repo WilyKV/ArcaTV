@@ -319,6 +319,49 @@ export const watchedEpisodesResponseSchema = z
 export type WatchedEpisodesResponse = z.infer<typeof watchedEpisodesResponseSchema>;
 
 // ---------------------------------------------------------------------------
+// GET /api/v1/tracking/items/:trackedItemId/episodes
+//
+// The full seasons/episodes tree for a tracked show, pre-merged with watch
+// status (tranche 2bis of the "fiche série épisodes enrichie" epic). Unlike
+// `watchedEpisodesResponseSchema` (a flat array of ids), this response gives
+// the frontend everything needed to render a season-by-season checklist in
+// one round-trip. Season 0 ("Épisodes spéciaux" in TV Time) is always sorted
+// last; regular seasons ascending by seasonNumber; episodes ascending by
+// episodeNumber within a season. A movie TrackedItem reports `{ seasons: [] }`.
+// Reuses `trackedItemIdParamSchema` for the path param.
+// ---------------------------------------------------------------------------
+
+export const showEpisodesViewEpisodeSchema = z
+  .object({
+    episodeId: z.string().uuid(),
+    episodeNumber: z.number().int().min(0),
+    title: z.string().min(1).nullable(),
+    airDate: z.string().date().nullable(),
+    watched: z.boolean(),
+  })
+  .strict();
+
+export type ShowEpisodesViewEpisode = z.infer<typeof showEpisodesViewEpisodeSchema>;
+
+export const showEpisodesViewSeasonSchema = z
+  .object({
+    seasonNumber: z.number().int().min(0),
+    watchedCount: z.number().int().nonnegative(),
+    totalCount: z.number().int().nonnegative(),
+    isComplete: z.boolean(),
+    episodes: z.array(showEpisodesViewEpisodeSchema),
+  })
+  .strict();
+
+export type ShowEpisodesViewSeason = z.infer<typeof showEpisodesViewSeasonSchema>;
+
+export const showEpisodesViewResponseSchema = z
+  .object({ seasons: z.array(showEpisodesViewSeasonSchema) })
+  .strict();
+
+export type ShowEpisodesViewResponse = z.infer<typeof showEpisodesViewResponseSchema>;
+
+// ---------------------------------------------------------------------------
 // GET /api/v1/tracking/library — the user's tracked items, filtered/paginated.
 // ---------------------------------------------------------------------------
 

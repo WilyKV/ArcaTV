@@ -60,6 +60,7 @@ import { TmdbHttpClient } from '../src/catalog/infrastructure/tmdb-http-client.j
  *   POST   /api/v1/tracking/items/:trackedItemId/seasons/1/watched        |   401    |    404
  *   POST   /api/v1/tracking/items/:trackedItemId/episodes/:epId/watched-up-to | 401  |    404
  *   GET    /api/v1/tracking/items/:trackedItemId/watched-episodes         |   401    |    404
+ *   GET    /api/v1/tracking/items/:trackedItemId/episodes                 |   401    |    404 — tranche 2bis ("fiche série épisodes enrichie")
  * ============================================================================
  */
 
@@ -287,6 +288,17 @@ describe('tracking isolation (e2e) — strict per-user scoping, 404 not 403', ()
       expect(body.code).toBe('TRACKED_ITEM_NOT_FOUND');
     });
 
+    it("returns 404 (not 403) when B reads A's episodes view (tranche 2bis)", async () => {
+      const response = await request(httpServer())
+        .get(`/api/v1/tracking/items/${trackedItemIdA}/episodes`)
+        .set(authed(tokenB));
+
+      expect(response.status).toBe(404);
+      expect(response.status).not.toBe(403);
+      const body = response.body as ProblemDetails;
+      expect(body.code).toBe('TRACKED_ITEM_NOT_FOUND');
+    });
+
     it("returns 404 (not 403) when B tries to bulk-mark A's season watched", async () => {
       const response = await request(httpServer())
         .post(`/api/v1/tracking/items/${trackedItemIdA}/seasons/1/watched`)
@@ -351,6 +363,7 @@ describe('tracking isolation (e2e) — strict per-user scoping, 404 not 403', ()
       ['delete', `/api/v1/tracking/items/${arbitraryId}`],
       ['get', `/api/v1/tracking/items/${arbitraryId}/next-episode`],
       ['get', `/api/v1/tracking/items/${arbitraryId}/watched-episodes`],
+      ['get', `/api/v1/tracking/items/${arbitraryId}/episodes`],
       ['post', `/api/v1/tracking/items/${arbitraryId}/seasons/1/watched`],
       ['post', `/api/v1/tracking/episodes/${arbitraryId}/watched`],
       ['delete', `/api/v1/tracking/episodes/${arbitraryId}/watched`],

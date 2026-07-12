@@ -23,6 +23,7 @@ import {
   nextEpisodeResponseSchema,
   nextEpisodeSummarySchema,
   progressResponseSchema,
+  showEpisodesViewResponseSchema,
   showProgressSchema,
   trackedItemIdParamSchema,
   trackedItemMediaTypeSchema,
@@ -659,6 +660,278 @@ describe('libraryQuerySchema', () => {
 
   it('rejects an unexpected extra query param (.strict())', () => {
     expect(libraryQuerySchema.safeParse({ genre: 'drama' }).success).toBe(false);
+  });
+});
+
+/**
+ * ============================================================================
+ * NOTE FOR THE GREEN-PHASE DEVELOPER — "fiche série épisodes enrichie" tranche 2bis
+ * ============================================================================
+ * NEW schema backing `GET /api/v1/tracking/items/:trackedItemId/episodes`
+ * (Option B): the show-detail episode accordion PRE-MERGED with watch status
+ * + the internal `episodeId`, so the frontend never has to reconcile
+ * `episodeFicheSchema` (catalog contract, no internal id) against
+ * `watchedEpisodesResponseSchema` (tracking contract, ids only, no season/
+ * episode numbers) itself.
+ *
+ *   export const showEpisodesViewEpisodeSchema = z
+ *     .object({
+ *       episodeId: z.string().uuid(),
+ *       episodeNumber: z.number().int().min(0),
+ *       title: z.string().min(1).nullable(),
+ *       airDate: z.string().date().nullable(),
+ *       watched: z.boolean(),
+ *     })
+ *     .strict();
+ *   export type ShowEpisodesViewEpisode = z.infer<typeof showEpisodesViewEpisodeSchema>;
+ *
+ *   export const showEpisodesViewSeasonSchema = z
+ *     .object({
+ *       seasonNumber: z.number().int().min(0),
+ *       watchedCount: z.number().int().nonnegative(),
+ *       totalCount: z.number().int().nonnegative(),
+ *       /** watchedCount > 0 && watchedCount === totalCount * /
+ *       isComplete: z.boolean(),
+ *       episodes: z.array(showEpisodesViewEpisodeSchema),
+ *     })
+ *     .strict();
+ *   export type ShowEpisodesViewSeason = z.infer<typeof showEpisodesViewSeasonSchema>;
+ *
+ *   export const showEpisodesViewResponseSchema = z
+ *     .object({ seasons: z.array(showEpisodesViewSeasonSchema) })
+ *     .strict();
+ *   export type ShowEpisodesViewResponse = z.infer<typeof showEpisodesViewResponseSchema>;
+ *
+ * Ordering (regular seasons ASC by seasonNumber, season 0 — "Épisodes
+ * spéciaux" in TV Time — placed LAST; episodes ASC by episodeNumber within a
+ * season) is a USE-CASE-level guarantee, not something this schema can
+ * enforce (a schema cannot assert array order) — see
+ * get-show-episodes-view.use-case.spec.ts for that. A MOVIE TrackedItem
+ * (showId null) reports `{ seasons: [] }`, never a 404/400 — same "no
+ * episodes to report is a valid state" convention as
+ * `watchedEpisodesResponseSchema`. Reuses the EXISTING
+ * `trackedItemIdParamSchema` for the path param — no new param schema needed.
+ * ============================================================================
+ */
+describe('showEpisodesViewResponseSchema', () => {
+  const VALID_WATCHED_EPISODE = {
+    episodeId: VALID_UUID,
+    episodeNumber: 1,
+    title: 'Pilot',
+    airDate: '2011-04-17',
+    watched: true,
+  };
+
+  const VALID_UNWATCHED_EPISODE = {
+    episodeId: VALID_UUID_2,
+    episodeNumber: 2,
+    title: null,
+    airDate: null,
+    watched: false,
+  };
+
+  const VALID_RESPONSE = {
+    seasons: [
+      {
+        seasonNumber: 1,
+        watchedCount: 1,
+        totalCount: 2,
+        isComplete: false,
+        episodes: [VALID_WATCHED_EPISODE, VALID_UNWATCHED_EPISODE],
+      },
+      {
+        // Specials placed last in the fixture too — this schema itself does
+        // not enforce ordering, but a well-formed payload still has to parse
+        // regardless of WHERE season 0 sits in the array.
+        seasonNumber: 0,
+        watchedCount: 0,
+        totalCount: 1,
+        isComplete: false,
+        episodes: [{ ...VALID_UNWATCHED_EPISODE, episodeId: VALID_UUID, episodeNumber: 1 }],
+      },
+    ],
+  };
+
+  it('accepts a well-formed response with a regular season and a specials (season 0) season', () => {
+    expect(showEpisodesViewResponseSchema.safeParse(VALID_RESPONSE).success).toBe(true);
+  });
+
+  it('accepts an empty seasons array (a movie tracked item has no episodes)', () => {
+    expect(showEpisodesViewResponseSchema.safeParse({ seasons: [] }).success).toBe(true);
+  });
+
+  it('accepts a null title/airDate on an episode', () => {
+    const result = showEpisodesViewResponseSchema.safeParse({
+      seasons: [
+        {
+          seasonNumber: 1,
+          watchedCount: 0,
+          totalCount: 1,
+          isComplete: false,
+          episodes: [{ ...VALID_UNWATCHED_EPISODE, title: null, airDate: null }],
+        },
+      ],
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('rejects a non-uuid episodeId', () => {
+    expect(
+      showEpisodesViewResponseSchema.safeParse({
+        seasons: [
+          {
+            seasonNumber: 1,
+            watchedCount: 0,
+            totalCount: 1,
+            isComplete: false,
+            episodes: [{ ...VALID_UNWATCHED_EPISODE, episodeId: 'not-a-uuid' }],
+          },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects a non-date-formatted airDate (not a bare YYYY-MM-DD date)', () => {
+    expect(
+      showEpisodesViewResponseSchema.safeParse({
+        seasons: [
+          {
+            seasonNumber: 1,
+            watchedCount: 1,
+            totalCount: 1,
+            isComplete: true,
+            episodes: [{ ...VALID_WATCHED_EPISODE, airDate: '17/04/2011' }],
+          },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects a missing "watched" key on an episode', () => {
+    const { watched: _omit, ...withoutWatched } = VALID_WATCHED_EPISODE;
+    expect(
+      showEpisodesViewResponseSchema.safeParse({
+        seasons: [
+          { seasonNumber: 1, watchedCount: 1, totalCount: 1, isComplete: true, episodes: [withoutWatched] },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects a non-boolean "watched" value', () => {
+    expect(
+      showEpisodesViewResponseSchema.safeParse({
+        seasons: [
+          {
+            seasonNumber: 1,
+            watchedCount: 0,
+            totalCount: 1,
+            isComplete: false,
+            episodes: [{ ...VALID_UNWATCHED_EPISODE, watched: 'true' }],
+          },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects a negative seasonNumber', () => {
+    expect(
+      showEpisodesViewResponseSchema.safeParse({
+        seasons: [
+          { seasonNumber: -1, watchedCount: 0, totalCount: 1, isComplete: false, episodes: [VALID_UNWATCHED_EPISODE] },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects a negative episodeNumber', () => {
+    expect(
+      showEpisodesViewResponseSchema.safeParse({
+        seasons: [
+          {
+            seasonNumber: 1,
+            watchedCount: 0,
+            totalCount: 1,
+            isComplete: false,
+            episodes: [{ ...VALID_UNWATCHED_EPISODE, episodeNumber: -1 }],
+          },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects a negative watchedCount', () => {
+    expect(
+      showEpisodesViewResponseSchema.safeParse({
+        seasons: [
+          { seasonNumber: 1, watchedCount: -1, totalCount: 1, isComplete: false, episodes: [VALID_UNWATCHED_EPISODE] },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects a negative totalCount', () => {
+    expect(
+      showEpisodesViewResponseSchema.safeParse({
+        seasons: [
+          { seasonNumber: 1, watchedCount: 0, totalCount: -1, isComplete: false, episodes: [VALID_UNWATCHED_EPISODE] },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects a non-boolean isComplete value', () => {
+    expect(
+      showEpisodesViewResponseSchema.safeParse({
+        seasons: [
+          {
+            seasonNumber: 1,
+            watchedCount: 0,
+            totalCount: 1,
+            isComplete: 'false',
+            episodes: [VALID_UNWATCHED_EPISODE],
+          },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects an unexpected extra field on an episode (.strict()), e.g. a leaked tmdbId', () => {
+    expect(
+      showEpisodesViewResponseSchema.safeParse({
+        seasons: [
+          {
+            seasonNumber: 1,
+            watchedCount: 0,
+            totalCount: 1,
+            isComplete: false,
+            episodes: [{ ...VALID_UNWATCHED_EPISODE, tmdbId: 1 }],
+          },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects an unexpected extra field on a season (.strict())', () => {
+    expect(
+      showEpisodesViewResponseSchema.safeParse({
+        seasons: [
+          { seasonNumber: 1, watchedCount: 0, totalCount: 0, isComplete: false, episodes: [], title: 'Season 1' },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects an unexpected extra top-level field (.strict()), e.g. a leaked userId', () => {
+    expect(showEpisodesViewResponseSchema.safeParse({ seasons: [], userId: 'leak' }).success).toBe(false);
+  });
+
+  it('rejects a missing seasons key', () => {
+    expect(showEpisodesViewResponseSchema.safeParse({}).success).toBe(false);
+  });
+
+  it('rejects a non-array seasons value', () => {
+    expect(showEpisodesViewResponseSchema.safeParse({ seasons: 'none' }).success).toBe(false);
   });
 });
 

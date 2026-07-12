@@ -7,6 +7,7 @@ import {
   libraryResponseSchema,
   nextEpisodeResponseSchema,
   progressResponseSchema,
+  showEpisodesViewResponseSchema,
   trackedItemResponseSchema,
   watchedEpisodesResponseSchema,
   type BulkMarkWatchedResponse,
@@ -14,6 +15,7 @@ import {
   type LibraryResponse,
   type NextEpisodeResponse,
   type ProgressResponse,
+  type ShowEpisodesViewResponse,
   type TrackedItemResponse,
   type WatchedEpisodesResponse,
 } from '@bingelog/shared';
@@ -24,6 +26,7 @@ import { CreateTrackedItemUseCase } from '../application/use-cases/create-tracke
 import { DeleteTrackedItemUseCase } from '../application/use-cases/delete-tracked-item.use-case.js';
 import { GetNextEpisodeUseCase } from '../application/use-cases/get-next-episode.use-case.js';
 import { GetProgressUseCase } from '../application/use-cases/get-progress.use-case.js';
+import { GetShowEpisodesViewUseCase } from '../application/use-cases/get-show-episodes-view.use-case.js';
 import { GetWatchedEpisodesUseCase } from '../application/use-cases/get-watched-episodes.use-case.js';
 import { ListLibraryUseCase } from '../application/use-cases/list-library.use-case.js';
 import { MarkEpisodeWatchedUseCase } from '../application/use-cases/mark-episode-watched.use-case.js';
@@ -44,6 +47,7 @@ import { MarkUpToEpisodeParamDto } from './dto/mark-up-to-episode-param.dto.js';
 import { NextEpisodeResponseDto } from './dto/next-episode-response.dto.js';
 import { MovieProgressResponseDto, ShowProgressResponseDto } from './dto/progress-response.dto.js';
 import { TrackedItemIdParamDto } from './dto/tracked-item-id-param.dto.js';
+import { ShowEpisodesViewResponseDto } from './dto/show-episodes-view-response.dto.js';
 import { TrackedItemResponseDto } from './dto/tracked-item-response.dto.js';
 import { TrackingProblemDetailsDto } from './dto/tracking-problem-details.dto.js';
 import { UpdateTrackedItemStatusDto } from './dto/update-tracked-item-status.dto.js';
@@ -77,6 +81,7 @@ export class TrackingController {
     private readonly getProgressUseCase: GetProgressUseCase,
     private readonly getNextEpisodeUseCase: GetNextEpisodeUseCase,
     private readonly getWatchedEpisodesUseCase: GetWatchedEpisodesUseCase,
+    private readonly getShowEpisodesViewUseCase: GetShowEpisodesViewUseCase,
     private readonly markEpisodeWatchedUseCase: MarkEpisodeWatchedUseCase,
     private readonly unmarkEpisodeWatchedUseCase: UnmarkEpisodeWatchedUseCase,
     private readonly markSeasonWatchedUseCase: MarkSeasonWatchedUseCase,
@@ -272,6 +277,36 @@ export class TrackingController {
       trackedItemId: params.trackedItemId,
     });
     return watchedEpisodesResponseSchema.parse({ episodeIds });
+  }
+
+  @Get('items/:trackedItemId/episodes')
+  @ApiOkResponse({
+    type: ShowEpisodesViewResponseDto,
+    description:
+      'Every season and episode for this tracked show, pre-merged with watch status (empty array for a movie, never a 404).',
+  })
+  @ApiResponse({
+    status: 404,
+    type: TrackingProblemDetailsDto,
+    description: "No such tracked item, or it doesn't belong to the caller (code TRACKED_ITEM_NOT_FOUND).",
+  })
+  async getShowEpisodesView(
+    @CurrentUser() userId: string,
+    @Param() params: TrackedItemIdParamDto,
+  ): Promise<ShowEpisodesViewResponse> {
+    const view = await this.getShowEpisodesViewUseCase.execute({
+      userId,
+      trackedItemId: params.trackedItemId,
+    });
+    return showEpisodesViewResponseSchema.parse({
+      seasons: view.seasons.map((season) => ({
+        ...season,
+        episodes: season.episodes.map((episode) => ({
+          ...episode,
+          airDate: toDateOnlyString(episode.airDate),
+        })),
+      })),
+    });
   }
 
   @Post('episodes/:episodeId/watched')
