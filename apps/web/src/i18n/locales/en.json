@@ -183,7 +183,13 @@
     "episodesCount_other": "{{count}} episodes",
     "addToLibrary": "Add to my library",
     "addedToLibrary": "Added to your library",
-    "tmdbAttribution": "Data provided by TMDB"
+    "tmdbAttribution": "Data provided by TMDB",
+    "episodes": {
+      "specials": "Specials",
+      "markSeason": "Mark season as watched",
+      "untitled": "Episode {{number}} untitled",
+      "toggleWatched": "Toggle watched"
+    }
   },
   "auth": {
     "register": {

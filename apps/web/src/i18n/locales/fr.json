@@ -183,7 +183,13 @@
     "episodesCount_other": "{{count}} épisodes",
     "addToLibrary": "Ajouter à ma bibliothèque",
     "addedToLibrary": "Ajouté à votre bibliothèque",
-    "tmdbAttribution": "Données fournies par TMDB"
+    "tmdbAttribution": "Données fournies par TMDB",
+    "episodes": {
+      "specials": "Épisodes spéciaux",
+      "markSeason": "Marquer la saison vue",
+      "untitled": "Épisode {{number}} sans titre",
+      "toggleWatched": "Marquer vu/non vu"
+    }
   },
   "auth": {
     "register": {
