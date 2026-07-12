@@ -19,7 +19,16 @@
     "lists": "Listes",
     "import": "Import",
     "stats": "Statistiques",
-    "logout": "Déconnexion"
+    "logout": "Déconnexion",
+    "shows": "Séries",
+    "movies": "Films",
+    "explore": "Explorer",
+    "profile": "Profil",
+    "more": "Autre",
+    "primary": "Navigation principale"
+  },
+  "more": {
+    "title": "Autre"
   },
   "home": {
     "title": "Bienvenue sur ArcaTV",

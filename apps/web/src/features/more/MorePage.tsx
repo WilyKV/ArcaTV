@@ -1,0 +1,36 @@
+import type { JSX } from 'react';
+import { useTranslation } from 'react-i18next';
+
+interface MoreLink {
+  readonly href: string;
+  readonly labelKey: string;
+}
+
+const MORE_LINKS: readonly MoreLink[] = [
+  { href: '/library', labelKey: 'nav.library' },
+  { href: '/favorites', labelKey: 'nav.favorites' },
+  { href: '/lists', labelKey: 'nav.lists' },
+  { href: '/import', labelKey: 'nav.import' },
+  { href: '/stats', labelKey: 'nav.stats' },
+];
+
+/**
+ * "More" tab page (5th bottom-nav tab): lists the secondary protected
+ * pages that don't get their own bottom-nav slot.
+ */
+export function MorePage(): JSX.Element {
+  const { t } = useTranslation();
+
+  return (
+    <div className="flex flex-col gap-4">
+      <h1 className="text-xl font-semibold text-slate-100">{t('more.title')}</h1>
+      <nav className="flex flex-col gap-2">
+        {MORE_LINKS.map((link) => (
+          <a key={link.href} href={link.href} className="rounded-md border border-slate-800 px-4 py-3 text-slate-200 hover:bg-slate-900">
+            {t(link.labelKey)}
+          </a>
+        ))}
+      </nav>
+    </div>
+  );
+}

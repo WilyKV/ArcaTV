@@ -294,10 +294,13 @@ function withPageReset<T>(setValue: (value: T) => void, resetPage: () => void): 
  * Holds every library filter/sort/page/search state and wires the debounced
  * search field: once the debounce elapses (and only after the first render),
  * the page resets to 1, exactly like every other filter change.
+ *
+ * `initialMediaType` only seeds the media type filter's initial state (first
+ * render) — it stays freely changeable afterwards via the media type select.
  */
-function useLibraryFilters() {
+function useLibraryFilters(initialMediaType?: TrackedItemMediaType) {
   const [status, setStatus] = useState<TrackStatus | undefined>(undefined);
-  const [mediaType, setMediaType] = useState<TrackedItemMediaType | undefined>(undefined);
+  const [mediaType, setMediaType] = useState<TrackedItemMediaType | undefined>(initialMediaType);
   const [ratingMin, setRatingMin] = useState<number | undefined>(undefined);
   const [sort, setSort] = useState<LibrarySort | undefined>(undefined);
   const [order, setOrder] = useState<LibrarySortOrder | undefined>(undefined);
@@ -334,9 +337,13 @@ function useLibraryFilters() {
   };
 }
 
-export function LibraryPage(): JSX.Element {
+export interface LibraryPageProps {
+  readonly initialMediaType?: TrackedItemMediaType;
+}
+
+export function LibraryPage({ initialMediaType }: LibraryPageProps = {}): JSX.Element {
   const { t } = useTranslation();
-  const filters = useLibraryFilters();
+  const filters = useLibraryFilters(initialMediaType);
   const [viewMode, setViewMode] = useState<LibraryViewMode>('grid');
   const params = buildLibraryParams({ ...filters, search: filters.debouncedSearch });
   const { data, isPending, isError } = useLibrary(params);

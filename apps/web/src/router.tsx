@@ -11,6 +11,7 @@ import { ListDetailPage } from './features/lists/ListDetailPage.js';
 import { ListsPage } from './features/lists/ListsPage.js';
 import { MovieFichePage } from './features/media/MovieFichePage.js';
 import { ShowFichePage } from './features/media/ShowFichePage.js';
+import { MorePage } from './features/more/MorePage.js';
 import { SearchPage } from './features/search/SearchPage.js';
 import { StatsPage } from './features/stats/StatsPage.js';
 
@@ -114,6 +115,24 @@ const movieFicheRoute = createRoute({
   component: MovieFichePage,
 });
 
+const showsRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: '/shows',
+  component: () => <LibraryPage initialMediaType="show" />,
+});
+
+const moviesRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: '/movies',
+  component: () => <LibraryPage initialMediaType="movie" />,
+});
+
+const moreRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: '/more',
+  component: MorePage,
+});
+
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
@@ -150,6 +169,9 @@ export const routeTree = rootRoute.addChildren([
     listDetailRoute,
     showFicheRoute,
     movieFicheRoute,
+    showsRoute,
+    moviesRoute,
+    moreRoute,
   ]),
   loginRoute,
   registerRoute,

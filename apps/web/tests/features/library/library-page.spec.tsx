@@ -1126,3 +1126,101 @@ describe('LibraryPage — grid/list view toggle', () => {
     });
   });
 });
+
+/**
+ * RED phase — mobile bottom navigation bar (TV Time style): new
+ * `initialMediaType` prop on LibraryPage, used by the new `/shows` and
+ * `/movies` routes to render a pre-filtered library.
+ *
+ * Production code under test does not exist yet: `LibraryPage` currently
+ * takes no props at all, so passing `initialMediaType` below is silently
+ * ignored by the current implementation — the mocked `useLibrary`'s first
+ * call still has `mediaType: undefined`, failing the `.toBe('movie')` /
+ * `.toBe('show')` assertions. RED by a real (failing) assertion, not a
+ * module-resolution error.
+ *
+ * Contract asserted here: `initialMediaType` only SEEDS the filter's
+ * initial state (first render) — the user must still be able to change it
+ * afterwards via the existing media type <select>, and omitting the prop
+ * entirely must preserve the current no-filter-by-default behaviour (see
+ * "should call useLibrary without a mediaType filter initially" in the
+ * "LibraryPage — media type and rating filters" describe block above,
+ * which must keep passing unmodified).
+ */
+describe('LibraryPage — initialMediaType prop', () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function renderLibraryPageWithInitialMediaType(initialMediaType: 'show' | 'movie') {
+    const rootRoute = createRootRoute({ component: (): JSX.Element => <Outlet /> });
+    const libraryRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/library',
+      component: (): JSX.Element => <LibraryPage initialMediaType={initialMediaType} />,
+    });
+    const searchRoute = createRoute({ getParentRoute: () => rootRoute, path: '/search', component: SearchStub });
+    const routeTree = rootRoute.addChildren([libraryRoute, searchRoute]);
+    const history = createMemoryHistory({ initialEntries: ['/library'] });
+    const router = createRouter({ routeTree, history });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    return router;
+  }
+
+  it('should call useLibrary with mediaType: "movie" on first render when initialMediaType="movie" is passed', async () => {
+    useLibraryMock.mockReturnValue(successState([]));
+
+    renderLibraryPageWithInitialMediaType('movie');
+
+    await waitFor(() => {
+      const firstCall = useLibraryMock.mock.calls[0]?.[0];
+      expect(firstCall?.mediaType).toBe('movie');
+    });
+  });
+
+  it('should call useLibrary with mediaType: "show" on first render when initialMediaType="show" is passed', async () => {
+    useLibraryMock.mockReturnValue(successState([]));
+
+    renderLibraryPageWithInitialMediaType('show');
+
+    await waitFor(() => {
+      const firstCall = useLibraryMock.mock.calls[0]?.[0];
+      expect(firstCall?.mediaType).toBe('show');
+    });
+  });
+
+  it('should keep mediaType undefined on first render when LibraryPage is used without the initialMediaType prop (no regression)', async () => {
+    useLibraryMock.mockReturnValue(successState([]));
+
+    renderLibraryPage();
+
+    await waitFor(() => {
+      const firstCall = useLibraryMock.mock.calls[0]?.[0];
+      expect(firstCall?.mediaType).toBeUndefined();
+    });
+  });
+
+  it('should still allow the user to change the media type filter away from the seeded "movie" value', async () => {
+    useLibraryMock.mockReturnValue(successState([]));
+    const user = userEvent.setup();
+
+    renderLibraryPageWithInitialMediaType('movie');
+
+    const select = await screen.findByRole('combobox', { name: i18n.t('library.mediaTypeFilterLabel') });
+    await waitFor(() => {
+      expect(select).toHaveValue('movie');
+    });
+
+    await user.selectOptions(select, 'show');
+
+    await waitFor(() => {
+      const lastCall = useLibraryMock.mock.calls.at(-1)?.[0];
+      expect(lastCall?.mediaType).toBe('show');
+    });
+  });
+});

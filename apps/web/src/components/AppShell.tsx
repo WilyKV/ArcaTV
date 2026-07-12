@@ -3,12 +3,13 @@ import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useAuth } from '../context/AuthContext.js';
+import { BottomNav } from './BottomNav.js';
 import { Logo } from './ui/Logo.js';
 
 /**
- * Protected-area layout: header (current user + logout) and nav (library,
- * search), with the routed screen rendered through `Outlet`. Shared by every
- * route nested under the app's authenticated section.
+ * Protected-area layout: header (current user + logout, desktop-only) and
+ * mobile bottom tab bar, with the routed screen rendered through `Outlet`.
+ * Shared by every route nested under the app's authenticated section.
  */
 export function AppShell(): JSX.Element {
   const { t } = useTranslation();
@@ -25,7 +26,7 @@ export function AppShell(): JSX.Element {
       <header className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
         <div className="flex items-center gap-6">
           <Logo showWordmark />
-          <nav className="flex items-center gap-4 text-sm">
+          <nav className="hidden md:flex items-center gap-4 text-sm">
             <a href="/home" className="text-slate-300 hover:text-white">
               {t('nav.home')}
             </a>
@@ -60,9 +61,10 @@ export function AppShell(): JSX.Element {
           </button>
         </div>
       </header>
-      <main className="px-6 py-8">
+      <main className="px-6 py-8 pb-24 md:pb-8">
         <Outlet />
       </main>
+      <BottomNav />
     </div>
   );
 }

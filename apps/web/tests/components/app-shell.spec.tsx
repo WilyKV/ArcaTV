@@ -166,4 +166,18 @@ describe('AppShell', () => {
     await waitFor(() => expect(authMocks.logout).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
   });
+
+  // RED — mobile bottom navigation bar (TV Time style, 5 tabs). AppShell must
+  // render <BottomNav /> (src/components/BottomNav.tsx, new) alongside the
+  // existing header nav, which becomes desktop-only (`hidden md:flex`) —
+  // CSS visibility classes are not asserted here (not accessibility-relevant),
+  // only that the bottom nav's own labelled landmark exists in the DOM. This
+  // test fails until Green wires <BottomNav /> into AppShell and adds the
+  // `nav.primary` i18n key to both locales. The header's own <nav> currently
+  // has no aria-label, so it cannot collide with this name-scoped query.
+  it('should render the mobile bottom navigation landmark', async () => {
+    renderAppShell();
+
+    expect(await screen.findByRole('navigation', { name: i18n.t('nav.primary') })).toBeInTheDocument();
+  });
 });

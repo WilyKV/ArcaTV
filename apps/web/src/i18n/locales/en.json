@@ -19,7 +19,16 @@
     "lists": "Lists",
     "import": "Import",
     "stats": "Stats",
-    "logout": "Log out"
+    "logout": "Log out",
+    "shows": "Shows",
+    "movies": "Movies",
+    "explore": "Explore",
+    "profile": "Profile",
+    "more": "More",
+    "primary": "Primary navigation"
+  },
+  "more": {
+    "title": "More"
   },
   "home": {
     "title": "Welcome to ArcaTV",
