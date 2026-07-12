@@ -1,7 +1,7 @@
 # TODO — Suivi d'avancement Bingelog
 
 > **Source de vérité** : ce fichier synthétise l'état du projet. À tenir à jour après chaque jalon.
-> Branche actuelle : `feat/library-v2` | État : Juillet 2026
+> Branche actuelle : `main` | État : Juillet 2026
 
 ---
 
@@ -494,6 +494,39 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 
 ---
 
+## 🔒 Accès restreint (bêta fermée)
+
+**Commit e890faa** — Inscription ET connexion restreintes par allowlist d'emails via env `AUTH_ALLOWED_EMAILS` (CSV ; vide = ouvert).
+
+- **Policy domaine** : `EmailAllowlistPolicy` pur (zéro logique métier)
+- **Inscription refusée** → 403 `EMAIL_NOT_ALLOWED`
+- **Connexion non-autorisée** → réponse `InvalidCredentials` (anti-énumération, aucune fuite de l'allowlist)
+- **Déploiement** : `AUTH_ALLOWED_EMAILS=kevin.nicol@hotmail.fr` verrouille l'accès à ce seul compte
+- **Tests** : API 1276 verts, typecheck + lint ✅
+
+---
+
+## 🚀 Déploiement Coolify (production)
+
+**Commit 41e2408** — Stack production Docker-composée, prête pour Coolify.
+
+### Infrastructure
+- **docker-compose.prod.yml** : Postgres + API + web (NODE_ENV=production, secrets via env Coolify, volume postgres persistant, healthchecks)
+- Dev `docker-compose.yml` inchangé
+- Migrations Prisma appliquées au boot de l'API (`migrate deploy` via entrypoint)
+
+### Configuration
+- **.env.production.example** : template placeholders, **zéro secret**
+- **docs/deploy-coolify.md** : guide pas-à-pas
+
+### Points d'attention
+- **VITE_API_BASE_URL** : BUILD ARG (figé dans bundle web) → doit valoir l'URL publique de l'API *avant* le build
+- **Secrets requis** : `JWT_ACCESS_SECRET` (≥32), `POSTGRES_PASSWORD` → générer dans Coolify
+- **AUTH_ALLOWED_EMAILS** : définir selon politique d'accès (vide = ouvert)
+- **Tests** : setup production ✅
+
+---
+
 ## Références
 
 - **CLAUDE.md** : mémoire projet (stack, conventions, priorités)
@@ -507,9 +540,11 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 
 ## 📋 Backlog inspiré des screenshots TV Time
 
+**État UX** : 4 épics livrés / **E4 seul épic restant** — calendrier en attente (RED partiel abandonné/reverté sur main ; faisable : `Episode.airDate` stocké, ~25 épisodes futurs en base).
+
 - [x] **E1 Accueil « Séance »** ✅ LIVRÉ — `MediaCarousel` réutilisable (heading + lien « voir plus ») + `HomePage` (`/home`) : héro du 1er show WATCHING, carrousels Séries/Favoris/Films, états charge/erreur/vide, navigation. i18n fr/en. Tests web 972 ✅.
 - [x] **E3 Toggle grille/liste bibliothèque** ✅ LIVRÉ — composant `LibraryList`/`LibraryListItem` (vue lignes : poster + titre + statut + progression + note), toggle accessible (`role=group`, `aria-pressed`) sur `LibraryPage`, état local, pagination/filtres non resettés. i18n fr/en (`library.viewGrid/viewList/viewToggleLabel`). Tests web ✅.
-- [ ] **E4** calendrier « À venir » (prochains épisodes, compte à rebours, plateforme)
+- [ ] **E4** calendrier « À venir » (prochains épisodes, compte à rebours, plateforme) — **SEUL ÉPIC NON FAIT**
 - [x] **E5** « Où regarder » (watch providers TMDB) ✅ LIVRÉ — Backend : endpoints `GET /catalog/{shows,movies}/:tmdbId/watch-providers?region=FR` (défaut FR), fournisseurs flatrate/rent/buy (nom, logo), triés par display_priority, région absente → listes vides. Schémas `watchProviderSchema`/`watchProvidersResponseSchema`/`watchProvidersQuerySchema`. Client TMDB `getWatchProviders` (mapping région, 404→not_found, down→503). Tests contrat/client/use-case/e2e ✅. Frontend : client + hook `useWatchProviders` + composant `WhereToWatch` (streaming/location/achat avec logos, état « indisponible ») intégré sur `ShowFichePage` et `MovieFichePage`. i18n fr/en (`media.whereToWatch.*`). Tests web 1014 ✅.
 - [x] **E6 — Statistiques** ✅ LIVRÉ — Backend : endpoint `GET /tracking/stats` (userId-scoped), agrégation CTE (pas de N+1) → `watchedEpisodeCount`, `watchedShowCount` (shows distincts avec ≥1 épisode vu), `watchedMovieCount` (COMPLETED), `episodesRuntimeMinutes`, `moviesRuntimeMinutes`, `totalRuntimeMinutes`. Schéma shared `statsResponseSchema`. Use-case + port + méthode repo `readStats`. Tests contrat/use-case/intégration ✅. Frontend : client `getStats` + hook `useStats` + helper pur `formatWatchDuration` (minutes → mois/jours/heures) + page `StatsPage` (`/stats`, carte « temps de visionnage » façon TV Time + compteurs épisodes/séries/films, états charge/erreur, a11y `role=group`). i18n fr/en. Tests web 1045 ✅. Limite connue : genres non persistés (TMDB genres non stockés).
 - (écarté: Explorer/communauté social — hors ADN tracker perso)
@@ -519,4 +554,4 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 
 
 ---
-**Dernière mise à jour** : juillet 2026 — E6 Statistiques (temps de visionnage + compteurs), E1 Accueil Séance, E3 toggle grille/liste, E5 « Où regarder » (watch providers TMDB) livrés | Branche : main
+**Dernière mise à jour** : juillet 2026 — accès restreint (allowlist email, bêta fermée) & déploiement Coolify prêt ; E4 calendrier = seul épic restant | Branche : main
