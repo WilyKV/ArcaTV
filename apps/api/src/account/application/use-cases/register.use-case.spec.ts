@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from '@jest/globals';
 
-import { EmailAlreadyExistsError } from '../../domain/errors.js';
+import { EmailAlreadyExistsError, EmailNotAllowedError } from '../../domain/errors.js';
+import { EmailAllowlistPolicy } from '../../domain/email-allowlist-policy.js';
 import { RegisterUseCase } from './register.use-case.js';
 
 /**
@@ -22,10 +23,26 @@ import { RegisterUseCase } from './register.use-case.js';
  *     verify(hash: string, plain: string): Promise<boolean>;
  *   }
  *
+ *   interface EmailAllowlistPolicyPort { isAllowed(email: string): boolean }
+ *
  *   class RegisterUseCase {
- *     constructor(deps: { userRepository: UserRepositoryPort; passwordHasher: PasswordHasherPort });
+ *     constructor(deps: {
+ *       userRepository: UserRepositoryPort;
+ *       passwordHasher: PasswordHasherPort;
+ *       policy: EmailAllowlistPolicyPort;
+ *     });
  *     execute(input: { email: string; password: string; displayName: string }): Promise<PublicUser>;
  *   }
+ *
+ * RED phase addition (bêta fermée allowlist, CLAUDE.md "Priorités" §2
+ * Sécurité): `RegisterUseCaseDeps` does not have a `policy` field yet and
+ * `../../domain/email-allowlist-policy.js` does not exist yet, so every test
+ * below — and, transitively, every test in this file, since they share one
+ * module — currently fails (import/compile error). That failure is the
+ * expected Red signal: the Green phase must add the `policy` dependency to
+ * `RegisterUseCase` and check it *before* the email-uniqueness check, since
+ * a closed beta should refuse an unregistered address outright rather than
+ * report whether it's already taken.
  */
 
 interface PublicUser {
@@ -65,11 +82,24 @@ function createPasswordHasherMock() {
   };
 }
 
+/**
+ * Defaults to "allow everyone" (equivalent to an empty allowlist / no
+ * AUTH_ALLOWED_EMAILS configured — today's behavior), so every pre-existing
+ * test below keeps working unchanged once `policy` becomes a required
+ * dependency. Individual allowlist-specific tests override `isAllowed` via
+ * `.mockReturnValue(false)`.
+ */
+function createPolicyMock() {
+  return {
+    isAllowed: jest.fn((_email: string): boolean => true),
+  };
+}
+
 describe('RegisterUseCase', () => {
   it('hashes the password and persists the account when the email is not already taken', async () => {
     const userRepository = createUserRepositoryMock();
     const passwordHasher = createPasswordHasherMock();
-    const useCase = new RegisterUseCase({ userRepository, passwordHasher });
+    const useCase = new RegisterUseCase({ userRepository, passwordHasher, policy: createPolicyMock() });
 
     const result = await useCase.execute({
       email: 'new-user@bingelog.test',
@@ -97,6 +127,7 @@ describe('RegisterUseCase', () => {
     const useCase = new RegisterUseCase({
       userRepository: createUserRepositoryMock(),
       passwordHasher: createPasswordHasherMock(),
+      policy: createPolicyMock(),
     });
 
     const result = await useCase.execute({
@@ -114,7 +145,7 @@ describe('RegisterUseCase', () => {
     const userRepository = createUserRepositoryMock();
     userRepository.findByEmail.mockResolvedValue({ id: 'existing-user' });
     const passwordHasher = createPasswordHasherMock();
-    const useCase = new RegisterUseCase({ userRepository, passwordHasher });
+    const useCase = new RegisterUseCase({ userRepository, passwordHasher, policy: createPolicyMock() });
 
     await expect(
       useCase.execute({
@@ -129,7 +160,7 @@ describe('RegisterUseCase', () => {
     const userRepository = createUserRepositoryMock();
     userRepository.findByEmail.mockResolvedValue({ id: 'existing-user' });
     const passwordHasher = createPasswordHasherMock();
-    const useCase = new RegisterUseCase({ userRepository, passwordHasher });
+    const useCase = new RegisterUseCase({ userRepository, passwordHasher, policy: createPolicyMock() });
 
     await expect(
       useCase.execute({
@@ -141,5 +172,95 @@ describe('RegisterUseCase', () => {
 
     expect(passwordHasher.hash).not.toHaveBeenCalled();
     expect(userRepository.create).not.toHaveBeenCalled();
+  });
+
+  describe('email allowlist (bêta fermée, CLAUDE.md "Priorités" §2 Sécurité)', () => {
+    it('rejects registration with EmailNotAllowedError when the email is not in the allowlist', async () => {
+      const userRepository = createUserRepositoryMock();
+      const passwordHasher = createPasswordHasherMock();
+      const policy = createPolicyMock();
+      policy.isAllowed.mockReturnValue(false);
+      const useCase = new RegisterUseCase({ userRepository, passwordHasher, policy });
+
+      await expect(
+        useCase.execute({
+          email: 'not-invited@bingelog.test',
+          password: 'Correct-Horse-9!',
+          displayName: 'Jane Doe',
+        }),
+      ).rejects.toBeInstanceOf(EmailNotAllowedError);
+    });
+
+    it('never checks email uniqueness, hashes the password, or creates the user when the email is not in the allowlist', async () => {
+      const userRepository = createUserRepositoryMock();
+      const passwordHasher = createPasswordHasherMock();
+      const policy = createPolicyMock();
+      policy.isAllowed.mockReturnValue(false);
+      const useCase = new RegisterUseCase({ userRepository, passwordHasher, policy });
+
+      await expect(
+        useCase.execute({
+          email: 'not-invited@bingelog.test',
+          password: 'Correct-Horse-9!',
+          displayName: 'Jane Doe',
+        }),
+      ).rejects.toThrow();
+
+      expect(userRepository.findByEmail).not.toHaveBeenCalled();
+      expect(passwordHasher.hash).not.toHaveBeenCalled();
+      expect(userRepository.create).not.toHaveBeenCalled();
+    });
+
+    it('checks the allowlist against the exact email supplied by the caller', async () => {
+      const userRepository = createUserRepositoryMock();
+      const passwordHasher = createPasswordHasherMock();
+      const policy = createPolicyMock();
+      policy.isAllowed.mockReturnValue(false);
+      const useCase = new RegisterUseCase({ userRepository, passwordHasher, policy });
+
+      await useCase
+        .execute({
+          email: 'not-invited@bingelog.test',
+          password: 'Correct-Horse-9!',
+          displayName: 'Jane Doe',
+        })
+        .catch(() => undefined);
+
+      expect(policy.isAllowed).toHaveBeenCalledWith('not-invited@bingelog.test');
+    });
+
+    it('proceeds with the normal registration flow when the email is present in a restrictive allowlist', async () => {
+      const userRepository = createUserRepositoryMock();
+      const passwordHasher = createPasswordHasherMock();
+      const policy = createPolicyMock();
+      policy.isAllowed.mockImplementation((email: string) => email === 'invited@bingelog.test');
+      const useCase = new RegisterUseCase({ userRepository, passwordHasher, policy });
+
+      const result = await useCase.execute({
+        email: 'invited@bingelog.test',
+        password: 'Correct-Horse-9!',
+        displayName: 'Jane Doe',
+      });
+
+      expect(passwordHasher.hash).toHaveBeenCalledWith('Correct-Horse-9!');
+      expect(userRepository.create).toHaveBeenCalled();
+      expect(result.email).toBe('invited@bingelog.test');
+    });
+
+    it('proceeds with the normal registration flow when the allowlist is empty (no restriction), using the real EmailAllowlistPolicy', async () => {
+      const userRepository = createUserRepositoryMock();
+      const passwordHasher = createPasswordHasherMock();
+      const policy = new EmailAllowlistPolicy([]);
+      const useCase = new RegisterUseCase({ userRepository, passwordHasher, policy });
+
+      const result = await useCase.execute({
+        email: 'anyone@bingelog.test',
+        password: 'Correct-Horse-9!',
+        displayName: 'Jane Doe',
+      });
+
+      expect(userRepository.create).toHaveBeenCalled();
+      expect(result.email).toBe('anyone@bingelog.test');
+    });
   });
 });

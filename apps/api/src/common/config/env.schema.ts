@@ -23,6 +23,7 @@ export const envSchema = z.object({
   TMDB_API_KEY: optionalString(z.string().min(1)),
   TMDB_API_BASE_URL: optionalString(z.string().url()),
   SENTRY_DSN: optionalString(z.string()),
+  AUTH_ALLOWED_EMAILS: optionalString(z.string().min(1)),
 });
 
 export type Env = z.infer<typeof envSchema>;

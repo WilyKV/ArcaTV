@@ -6,6 +6,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { PrismaModule } from '../../common/prisma/prisma.module.js';
 import { THROTTLER_CONFIG } from '../../common/throttler/throttler.config.js';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
+import { EmailAllowlistPolicy } from '../domain/email-allowlist-policy.js';
 import { DeleteAccountUseCase } from '../application/use-cases/delete-account.use-case.js';
 import { ExportAccountDataUseCase } from '../application/use-cases/export-account-data.use-case.js';
 import { GetMeUseCase } from '../application/use-cases/get-me.use-case.js';
@@ -30,6 +31,22 @@ const LOCKOUT_DURATION_MS = 15 * 60 * 1000;
 /** Access/refresh token lifetimes. */
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * Splits the raw `AUTH_ALLOWED_EMAILS` CSV env value into a list of email
+ * strings. The env schema deliberately leaves this string unparsed (see
+ * env.schema.ts); an empty/undefined value yields an empty list, which
+ * `EmailAllowlistPolicy` treats as "no restriction configured".
+ */
+function parseAllowedEmails(raw: string | undefined): string[] {
+  if (raw === undefined) {
+    return [];
+  }
+  return raw
+    .split(',')
+    .map((email) => email.trim())
+    .filter((email) => email.length > 0);
+}
 
 @Module({
   // Per-IP throttling dedicated to /auth/* (InitialPrompt.md §10): the
@@ -86,12 +103,19 @@ const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
         }),
     },
     {
+      provide: EmailAllowlistPolicy,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService): EmailAllowlistPolicy =>
+        new EmailAllowlistPolicy(parseAllowedEmails(config.get<string>('AUTH_ALLOWED_EMAILS'))),
+    },
+    {
       provide: RegisterUseCase,
-      inject: [PrismaUserRepository, Argon2PasswordHasher],
+      inject: [PrismaUserRepository, Argon2PasswordHasher, EmailAllowlistPolicy],
       useFactory: (
         userRepository: PrismaUserRepository,
         passwordHasher: Argon2PasswordHasher,
-      ): RegisterUseCase => new RegisterUseCase({ userRepository, passwordHasher }),
+        policy: EmailAllowlistPolicy,
+      ): RegisterUseCase => new RegisterUseCase({ userRepository, passwordHasher, policy }),
     },
     {
       provide: LoginUseCase,
@@ -103,6 +127,7 @@ const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
         JwtTokenService,
         SystemClock,
         NodeCryptoIdGenerator,
+        EmailAllowlistPolicy,
       ],
       useFactory: (
         userRepository: PrismaUserRepository,
@@ -112,6 +137,7 @@ const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
         tokenService: JwtTokenService,
         clock: SystemClock,
         idGenerator: NodeCryptoIdGenerator,
+        policy: EmailAllowlistPolicy,
       ): LoginUseCase =>
         new LoginUseCase({
           userRepository,
@@ -121,6 +147,7 @@ const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
           tokenService,
           clock,
           idGenerator,
+          policy,
           lockout: { maxFailedAttempts: MAX_FAILED_ATTEMPTS, lockoutDurationMs: LOCKOUT_DURATION_MS },
         }),
     },

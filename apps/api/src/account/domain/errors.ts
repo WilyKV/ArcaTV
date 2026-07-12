@@ -55,6 +55,15 @@ export class RefreshTokenReusedError extends Error {
   }
 }
 
+export class EmailNotAllowedError extends Error {
+  readonly code = AuthErrorCode.EMAIL_NOT_ALLOWED;
+
+  constructor() {
+    super('This email address is not part of the closed beta.');
+    this.name = 'EmailNotAllowedError';
+  }
+}
+
 export class UserNotFoundError extends Error {
   readonly code = AuthErrorCode.USER_NOT_FOUND;
 

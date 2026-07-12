@@ -104,3 +104,71 @@ describe('envSchema — JWT_ACCESS_SECRET minimum length (security audit Low)', 
     ).not.toThrow();
   });
 });
+
+/**
+ * ============================================================================
+ * RED phase (bêta fermée allowlist, CLAUDE.md "Priorités" §2 Sécurité)
+ * ============================================================================
+ * `AUTH_ALLOWED_EMAILS` does not exist yet on `envSchema`, so
+ * `result.data.AUTH_ALLOWED_EMAILS` below does not type-check against the
+ * current `Env` type (property doesn't exist) and every test in this block
+ * currently fails — the expected Red signal.
+ *
+ * Target shape, same `optionalString(...)` convention already used for
+ * DATABASE_URL/JWT_ACCESS_SECRET/TMDB_API_KEY (this file's sibling
+ * `env.schema.ts`):
+ *
+ *   AUTH_ALLOWED_EMAILS: optionalString(z.string().min(1)),
+ *
+ * This field is intentionally validated as a raw string only — CSV parsing
+ * ("a@b.com,c@d.com" -> string[]) is NOT this schema's job. It belongs to
+ * the DI/config-provider layer that builds the `EmailAllowlistPolicy` (see
+ * apps/api/src/account/domain/email-allowlist-policy.spec.ts), which is why
+ * the tests below only assert the raw value round-trips unchanged.
+ * ============================================================================
+ */
+describe('envSchema — AUTH_ALLOWED_EMAILS (bêta fermée allowlist, CLAUDE.md "Priorités" §2 Sécurité)', () => {
+  it('accepts AUTH_ALLOWED_EMAILS being entirely omitted (no restriction by default)', () => {
+    const result = envSchema.safeParse(baseConfig());
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.AUTH_ALLOWED_EMAILS).toBeUndefined();
+    }
+  });
+
+  it('treats an empty-string AUTH_ALLOWED_EMAILS as "not provided" (docker-compose forwarding, same convention as the other optional keys)', () => {
+    const result = envSchema.safeParse(baseConfig({ AUTH_ALLOWED_EMAILS: '' }));
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.AUTH_ALLOWED_EMAILS).toBeUndefined();
+    }
+  });
+
+  it('accepts a single-email AUTH_ALLOWED_EMAILS value and preserves it verbatim (no parsing at the schema layer)', () => {
+    const result = envSchema.safeParse(baseConfig({ AUTH_ALLOWED_EMAILS: 'a@bingelog.test' }));
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.AUTH_ALLOWED_EMAILS).toBe('a@bingelog.test');
+    }
+  });
+
+  it('accepts a CSV AUTH_ALLOWED_EMAILS value verbatim, deferring comma-splitting to the DI wiring layer, not the env schema', () => {
+    const csv = 'a@bingelog.test,b@bingelog.test, c@bingelog.test ';
+
+    const result = envSchema.safeParse(baseConfig({ AUTH_ALLOWED_EMAILS: csv }));
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.AUTH_ALLOWED_EMAILS).toBe(csv);
+    }
+  });
+
+  it('validateEnv() does not throw when AUTH_ALLOWED_EMAILS is a CSV list', () => {
+    expect(() =>
+      validateEnv(baseConfig({ AUTH_ALLOWED_EMAILS: 'a@bingelog.test,b@bingelog.test' })),
+    ).not.toThrow();
+  });
+});

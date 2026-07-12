@@ -3,6 +3,7 @@ import { describe, expect, it } from '@jest/globals';
 import {
   AccountLockedError,
   EmailAlreadyExistsError,
+  EmailNotAllowedError,
   InvalidCredentialsError,
   RefreshTokenInvalidError,
   RefreshTokenReusedError,
@@ -56,5 +57,28 @@ describe('account domain errors', () => {
 
     expect(error.code).toBe('REFRESH_TOKEN_REUSED');
     expect(error.familyId).toBe('family-42');
+  });
+
+  /**
+   * RED phase (bêta fermée allowlist, CLAUDE.md "Priorités" §2 Sécurité):
+   * `EmailNotAllowedError` does not exist yet in ./errors.ts, so this import
+   * (and every test below) currently fails — the expected Red signal.
+   * Constructor takes no caller-supplied input, same anti-PII-leak
+   * convention as every other error in this file (InitialPrompt.md §10):
+   * the allowlist itself must never be revealed via an error message.
+   */
+  it('EmailNotAllowedError carries the EMAIL_NOT_ALLOWED code without leaking an email in its message', () => {
+    const error = new EmailNotAllowedError();
+
+    expect(error).toBeInstanceOf(Error);
+    expect(error.code).toBe('EMAIL_NOT_ALLOWED');
+    expect(error.message).not.toMatch(/@/);
+  });
+
+  it('EmailNotAllowedError always produces the exact same message regardless of the rejected email (anti-enumeration)', () => {
+    const first = new EmailNotAllowedError();
+    const second = new EmailNotAllowedError();
+
+    expect(first.message).toBe(second.message);
   });
 });

@@ -34,6 +34,14 @@ export const AuthErrorCode = {
    * InitialPrompt.md §10).
    */
   USER_NOT_FOUND: 'USER_NOT_FOUND',
+  /**
+   * Registration or login attempted with an email not present in the
+   * closed-beta allowlist (`AUTH_ALLOWED_EMAILS`). Registration reports this
+   * outright (403); login instead reports the anti-enumeration
+   * `INVALID_CREDENTIALS` code (never this one) so a non-invited visitor
+   * cannot distinguish it from an unknown email or wrong password.
+   */
+  EMAIL_NOT_ALLOWED: 'EMAIL_NOT_ALLOWED',
 } as const;
 
 export type AuthErrorCode = (typeof AuthErrorCode)[keyof typeof AuthErrorCode];

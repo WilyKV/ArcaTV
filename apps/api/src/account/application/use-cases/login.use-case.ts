@@ -51,6 +51,15 @@ export interface LoginClockPort {
   now(): Date;
 }
 
+// Closed beta (CLAUDE.md "Priorités" §2 Sécurité): an email rejected by the
+// allowlist fails exactly like an unknown email — same InvalidCredentialsError,
+// same decoy password-hasher call, no findByEmail lookup — so a non-invited
+// visitor cannot distinguish it from "no such account" (anti-enumeration,
+// InitialPrompt.md §10).
+export interface LoginEmailAllowlistPolicyPort {
+  isAllowed(email: string): boolean;
+}
+
 export interface LoginUseCaseDeps {
   userRepository: LoginUserRepositoryPort;
   passwordHasher: LoginPasswordHasherPort;
@@ -60,6 +69,7 @@ export interface LoginUseCaseDeps {
   clock: LoginClockPort;
   idGenerator: LoginIdGeneratorPort;
   lockout: LockoutPolicyConfig;
+  policy: LoginEmailAllowlistPolicyPort;
 }
 
 export interface LoginInput {
@@ -99,6 +109,14 @@ export class LoginUseCase {
 
   async execute(input: LoginInput): Promise<LoginResult> {
     const now = this.deps.clock.now();
+
+    if (!this.deps.policy.isAllowed(input.email)) {
+      // Anti-enumeration: short-circuit before ever querying the user
+      // repository, but still pay the decoy verify() cost below.
+      await this.deps.passwordHasher.verify(DECOY_PASSWORD_HASH, input.password);
+      throw new InvalidCredentialsError();
+    }
+
     const user = await this.deps.userRepository.findByEmail(input.email);
 
     if (user === null) {

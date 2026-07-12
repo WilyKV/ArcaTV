@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from '@jest/globals';
 
 import { AccountLockedError, InvalidCredentialsError } from '../../domain/errors.js';
+import { EmailAllowlistPolicy } from '../../domain/email-allowlist-policy.js';
 import { LoginUseCase } from './login.use-case.js';
 
 /**
@@ -51,6 +52,23 @@ import { LoginUseCase } from './login.use-case.js';
  *       accessToken: string; expiresIn: number; refreshToken: string;
  *     }>;
  *   }
+ *
+ * RED phase addition (bêta fermée allowlist, CLAUDE.md "Priorités" §2
+ * Sécurité): `LoginUseCaseDeps` does not have a `policy` field yet and
+ * `../../domain/email-allowlist-policy.js` does not exist yet, so every test
+ * below currently fails (import/compile error) — the expected Red signal.
+ * Contract addition:
+ *
+ *   interface EmailAllowlistPolicyPort { isAllowed(email: string): boolean }
+ *   LoginUseCaseDeps also gets: policy: EmailAllowlistPolicyPort;
+ *
+ * Anti-enumeration (InitialPrompt.md §10): an email rejected by the
+ * allowlist must fail EXACTLY like an unknown email — same
+ * InvalidCredentialsError, same decoy password-hasher call, and (per the
+ * tests below) without ever reaching `userRepository.findByEmail` — so a
+ * non-invited visitor cannot distinguish "you're not on the beta list" from
+ * "no such account" from "wrong password", whether by error shape or by
+ * timing.
  */
 
 const NOW = new Date('2026-07-05T12:00:00.000Z');
@@ -74,7 +92,18 @@ function buildUser(overrides: Partial<UserAccountRecord> = {}): UserAccountRecor
   };
 }
 
-function createDeps(user: UserAccountRecord | null) {
+/**
+ * Defaults to "allow everyone" (equivalent to an empty allowlist / no
+ * AUTH_ALLOWED_EMAILS configured — today's behavior), so every pre-existing
+ * test below keeps working unchanged once `policy` becomes a required
+ * dependency. `isAllowedOverride` lets allowlist-specific tests substitute a
+ * restrictive predicate without touching the rest of the fixture.
+ */
+function createDeps(
+  user: UserAccountRecord | null,
+  isAllowedOverride?: (email: string) => boolean,
+) {
+  const policy = { isAllowed: jest.fn((email: string): boolean => isAllowedOverride?.(email) ?? true) };
   const userRepository = {
     findByEmail: jest.fn(
       (_email: string): Promise<UserAccountRecord | null> => Promise.resolve(user),
@@ -134,6 +163,7 @@ function createDeps(user: UserAccountRecord | null) {
     tokenService,
     clock,
     idGenerator,
+    policy,
   };
 }
 
@@ -352,5 +382,88 @@ describe('LoginUseCase', () => {
 
     expect(result.accessToken).toBe('access-token');
     expect(deps.passwordHasher.verify).toHaveBeenCalled();
+  });
+
+  describe('email allowlist (bêta fermée, CLAUDE.md "Priorités" §2 Sécurité)', () => {
+    it('rejects a login attempt with InvalidCredentialsError when the email is not in the allowlist, exactly like an unknown email', async () => {
+      const deps = createDeps(buildUser(), () => false);
+      const useCase = createUseCase(deps);
+
+      await expect(
+        useCase.execute({ email: 'not-invited@bingelog.test', password: 'whatever' }),
+      ).rejects.toBeInstanceOf(InvalidCredentialsError);
+    });
+
+    it('never queries the user repository when the email is not in the allowlist (short-circuits before findByEmail)', async () => {
+      const deps = createDeps(buildUser(), () => false);
+      const useCase = createUseCase(deps);
+
+      await expect(
+        useCase.execute({ email: 'not-invited@bingelog.test', password: 'whatever' }),
+      ).rejects.toBeInstanceOf(InvalidCredentialsError);
+
+      expect(deps.userRepository.findByEmail).not.toHaveBeenCalled();
+    });
+
+    it('still calls the decoy password verify when the email is not in the allowlist, to equalize timing with the unknown-email and wrong-password paths (anti-timing-enumeration)', async () => {
+      const deps = createDeps(buildUser(), () => false);
+      const useCase = createUseCase(deps);
+
+      await expect(
+        useCase.execute({ email: 'not-invited@bingelog.test', password: 'whatever' }),
+      ).rejects.toBeInstanceOf(InvalidCredentialsError);
+
+      expect(deps.passwordHasher.verify).toHaveBeenCalledTimes(1);
+      expect(deps.passwordHasher.verify).toHaveBeenCalledWith(expect.any(String), 'whatever');
+    });
+
+    it('produces the exact same InvalidCredentialsError message for an allowlist-rejected email as for an unknown email (anti-enumeration)', async () => {
+      const notAllowedDeps = createDeps(buildUser(), () => false);
+      const unknownEmailDeps = createDeps(null);
+
+      const [notAllowedError, unknownEmailError] = await Promise.all([
+        createUseCase(notAllowedDeps)
+          .execute({ email: 'not-invited@bingelog.test', password: 'whatever' })
+          .catch((error: unknown) => error),
+        createUseCase(unknownEmailDeps)
+          .execute({ email: 'ghost@bingelog.test', password: 'whatever' })
+          .catch((error: unknown) => error),
+      ]);
+
+      expect(notAllowedError).toBeInstanceOf(InvalidCredentialsError);
+      expect(unknownEmailError).toBeInstanceOf(InvalidCredentialsError);
+      expect((notAllowedError as InvalidCredentialsError).message).toBe(
+        (unknownEmailError as InvalidCredentialsError).message,
+      );
+    });
+
+    it('allows login to proceed normally when the email is present in a restrictive allowlist', async () => {
+      const deps = createDeps(buildUser(), (email) => email === 'jane@bingelog.test');
+      const useCase = createUseCase(deps);
+
+      const result = await useCase.execute({
+        email: 'jane@bingelog.test',
+        password: 'correct-password',
+      });
+
+      expect(result.accessToken).toBe('access-token');
+      expect(deps.userRepository.findByEmail).toHaveBeenCalledWith('jane@bingelog.test');
+    });
+
+    it('allows login to proceed normally when the allowlist is empty (no restriction), using the real EmailAllowlistPolicy', async () => {
+      const deps = createDeps(buildUser());
+      const useCase = new LoginUseCase({
+        ...deps,
+        policy: new EmailAllowlistPolicy([]),
+        lockout: { maxFailedAttempts: 5, lockoutDurationMs: 15 * 60 * 1000 },
+      });
+
+      const result = await useCase.execute({
+        email: 'jane@bingelog.test',
+        password: 'correct-password',
+      });
+
+      expect(result.accessToken).toBe('access-token');
+    });
   });
 });

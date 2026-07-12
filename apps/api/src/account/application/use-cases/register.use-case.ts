@@ -1,4 +1,4 @@
-import { EmailAlreadyExistsError } from '../../domain/errors.js';
+import { EmailAlreadyExistsError, EmailNotAllowedError } from '../../domain/errors.js';
 import type { PublicUser } from '../../domain/public-user.js';
 
 export interface RegisterUserRepositoryPort {
@@ -19,9 +19,17 @@ export interface RegisterPasswordHasherPort {
   hash(plain: string): Promise<string>;
 }
 
+// Closed beta (CLAUDE.md "Priorités" §2 Sécurité): checked before the
+// email-uniqueness lookup so an unregistered address is refused outright
+// rather than incidentally revealing whether it's already taken.
+export interface RegisterEmailAllowlistPolicyPort {
+  isAllowed(email: string): boolean;
+}
+
 export interface RegisterUseCaseDeps {
   userRepository: RegisterUserRepositoryPort;
   passwordHasher: RegisterPasswordHasherPort;
+  policy: RegisterEmailAllowlistPolicyPort;
 }
 
 export interface RegisterInput {
@@ -35,6 +43,10 @@ export class RegisterUseCase {
   constructor(private readonly deps: RegisterUseCaseDeps) {}
 
   async execute(input: RegisterInput): Promise<PublicUser> {
+    if (!this.deps.policy.isAllowed(input.email)) {
+      throw new EmailNotAllowedError();
+    }
+
     const existing = await this.deps.userRepository.findByEmail(input.email);
     if (existing !== null) {
       throw new EmailAlreadyExistsError();

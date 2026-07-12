@@ -6,6 +6,7 @@ import type { Request, Response } from 'express';
 import {
   AccountLockedError,
   EmailAlreadyExistsError,
+  EmailNotAllowedError,
   InvalidCredentialsError,
   RefreshTokenInvalidError,
   RefreshTokenReusedError,
@@ -14,6 +15,7 @@ import {
 
 type AccountDomainError =
   | EmailAlreadyExistsError
+  | EmailNotAllowedError
   | InvalidCredentialsError
   | AccountLockedError
   | RefreshTokenInvalidError
@@ -23,6 +25,12 @@ type AccountDomainError =
 function statusFor(exception: AccountDomainError): number {
   if (exception instanceof EmailAlreadyExistsError) {
     return 409;
+  }
+  if (exception instanceof EmailNotAllowedError) {
+    // Deliberate policy decision (not anti-enumeration, unlike login's
+    // InvalidCredentialsError): registration reports the closed-beta
+    // rejection outright so the front-end can show a dedicated message.
+    return 403;
   }
   if (exception instanceof AccountLockedError) {
     return 423;
@@ -42,6 +50,7 @@ function statusFor(exception: AccountDomainError): number {
  */
 @Catch(
   EmailAlreadyExistsError,
+  EmailNotAllowedError,
   InvalidCredentialsError,
   AccountLockedError,
   RefreshTokenInvalidError,
