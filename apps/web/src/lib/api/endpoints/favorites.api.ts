@@ -4,7 +4,7 @@ import {
   type AddFavorite,
   type FavoriteResponse,
   type ListFavoritesResponse,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 
 import { apiRequest, apiRequestParsed } from '../client.js';
 

@@ -26,7 +26,7 @@ export interface GetProgressWatchCountReaderPort {
 }
 
 /**
- * `status` is a plain `string` here (not `@bingelog/shared`'s `TrackStatus`
+ * `status` is a plain `string` here (not `@arcatv/shared`'s `TrackStatus`
  * literal union) for the same reason as `TrackedItemRecord.status` — see its
  * doc comment. `tracking.controller.ts` runs the response through
  * `progressResponseSchema` for real literal validation at the HTTP boundary.

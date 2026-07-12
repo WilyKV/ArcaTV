@@ -54,7 +54,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { WatchProvidersResponse } from '@bingelog/shared';
+import type { WatchProvidersResponse } from '@arcatv/shared';
 
 import i18n from '../../../src/i18n/index.js';
 // Imported after the type-only imports above; the module itself does not

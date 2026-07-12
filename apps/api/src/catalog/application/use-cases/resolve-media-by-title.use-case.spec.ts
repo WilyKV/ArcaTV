@@ -51,7 +51,7 @@ import { ResolveMediaByTitleUseCase } from './resolve-media-by-title.use-case.js
  *       cacheRepository: ResolveByTitleCacheRepositoryPort;
  *       matching?: TitleMatchingPolicyConfig; // same config type TitleMatchingPolicy's constructor takes
  *     });
- *     execute(query: TitleQuery): Promise<MatchResult>; // MatchResult from @bingelog/shared
+ *     execute(query: TitleQuery): Promise<MatchResult>; // MatchResult from @arcatv/shared
  *   }
  *
  * NOTE FOR THE GREEN-PHASE DEVELOPER — MatchedResult gains `mediaType`:

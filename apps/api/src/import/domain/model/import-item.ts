@@ -1,4 +1,4 @@
-import type { ListItemMediaType } from '@bingelog/shared';
+import type { ListItemMediaType } from '@arcatv/shared';
 
 /**
  * Pure domain model — no I/O, no Prisma, no NestJS DI. A normalized,

@@ -1,4 +1,4 @@
-import type { ProblemDetails } from '@bingelog/shared';
+import type { ProblemDetails } from '@arcatv/shared';
 
 /**
  * Error thrown by the API client for every non-2xx response. Wraps the raw

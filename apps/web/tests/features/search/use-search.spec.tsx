@@ -17,7 +17,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import type { JSX, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { CatalogSearchType, SearchCatalogResult } from '@bingelog/shared';
+import type { CatalogSearchType, SearchCatalogResult } from '@arcatv/shared';
 
 interface SearchCatalogQueryInput {
   readonly query: string;

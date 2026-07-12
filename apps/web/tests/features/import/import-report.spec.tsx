@@ -35,7 +35,7 @@ import { render, screen, within } from '@testing-library/react';
 import type { JSX } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { ImportJobResponse, ImportSummary } from '@bingelog/shared';
+import type { ImportJobResponse, ImportSummary } from '@arcatv/shared';
 
 import i18n from '../../../src/i18n/index.js';
 

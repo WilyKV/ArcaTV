@@ -1,6 +1,6 @@
 import { Controller, Get } from '@nestjs/common';
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
-import { healthResponseSchema, type HealthResponse } from '@bingelog/shared';
+import { healthResponseSchema, type HealthResponse } from '@arcatv/shared';
 
 import { Public } from '../common/auth/public.decorator.js';
 

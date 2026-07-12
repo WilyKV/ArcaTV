@@ -47,7 +47,7 @@ const apiRootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
  * Two files to create:
  *
  *   // apps/api/src/import/application/ports/import-watch-writer.port.ts
- *   import type { TrackStatus } from '@bingelog/shared';
+ *   import type { TrackStatus } from '@arcatv/shared';
  *
  *   export interface ImportWatchWriterPort {
  *     markManyWatched(userId: string, watches: Array<{ episodeId: string; watchedAt: Date }>): Promise<void>;
@@ -197,9 +197,9 @@ describe('import watch writer (integration)', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -275,7 +275,7 @@ describe('import watch writer (integration)', () => {
 
   describe('markManyWatched — persists each row with its OWN watchedAt', () => {
     it('persists two episode watches with two DIFFERENT watchedAt values, per-row (not one shared timestamp)', async () => {
-      const user = await createUser('watch-writer-per-row@bingelog.test');
+      const user = await createUser('watch-writer-per-row@arcatv.test');
       const { episodes } = await createShowWithEpisodes(900001, 2);
       const [episodeA, episodeB] = episodes;
       if (episodeA === undefined || episodeB === undefined) {
@@ -301,7 +301,7 @@ describe('import watch writer (integration)', () => {
     });
 
     it('supports being called with an empty array without error and without persisting anything', async () => {
-      const user = await createUser('watch-writer-empty@bingelog.test');
+      const user = await createUser('watch-writer-empty@arcatv.test');
 
       await expect(writer.markManyWatched(user.id, [])).resolves.toBeUndefined();
 
@@ -311,7 +311,7 @@ describe('import watch writer (integration)', () => {
 
   describe('markManyWatched — idempotence (skipDuplicates, the writer never compares dates)', () => {
     it('replaying the EXACT SAME batch a second time does not error and does not duplicate rows', async () => {
-      const user = await createUser('watch-writer-replay-same@bingelog.test');
+      const user = await createUser('watch-writer-replay-same@arcatv.test');
       const { episodes } = await createShowWithEpisodes(900002, 1);
       const [episode] = episodes;
       if (episode === undefined) {
@@ -329,7 +329,7 @@ describe('import watch writer (integration)', () => {
     });
 
     it('replaying with a DIFFERENT (later) watchedAt for an already-persisted (userId, episodeId) leaves the ORIGINAL row untouched — the writer never overwrites on conflict', async () => {
-      const user = await createUser('watch-writer-replay-different-date@bingelog.test');
+      const user = await createUser('watch-writer-replay-different-date@arcatv.test');
       const { episodes } = await createShowWithEpisodes(900003, 1);
       const [episode] = episodes;
       if (episode === undefined) {
@@ -356,7 +356,7 @@ describe('import watch writer (integration)', () => {
     });
 
     it('a single batch containing two entries for the SAME episodeId with different watchedAt values persists only ONE row (intra-batch ON CONFLICT DO NOTHING)', async () => {
-      const user = await createUser('watch-writer-intra-batch-dup@bingelog.test');
+      const user = await createUser('watch-writer-intra-batch-dup@arcatv.test');
       const { episodes } = await createShowWithEpisodes(900004, 1);
       const [episode] = episodes;
       if (episode === undefined) {
@@ -377,8 +377,8 @@ describe('import watch writer (integration)', () => {
 
   describe('markManyWatched — isolation (scoped by userId)', () => {
     it('marking episodes watched for user A never creates or affects any row for user B', async () => {
-      const userA = await createUser('watch-writer-isolation-a@bingelog.test');
-      const userB = await createUser('watch-writer-isolation-b@bingelog.test');
+      const userA = await createUser('watch-writer-isolation-a@arcatv.test');
+      const userB = await createUser('watch-writer-isolation-b@arcatv.test');
       const { episodes } = await createShowWithEpisodes(900005, 1);
       const [episode] = episodes;
       if (episode === undefined) {
@@ -396,8 +396,8 @@ describe('import watch writer (integration)', () => {
     });
 
     it('the SAME episode can be independently marked watched by TWO DIFFERENT users, each with their own watchedAt', async () => {
-      const userA = await createUser('watch-writer-isolation-shared-episode-a@bingelog.test');
-      const userB = await createUser('watch-writer-isolation-shared-episode-b@bingelog.test');
+      const userA = await createUser('watch-writer-isolation-shared-episode-a@arcatv.test');
+      const userB = await createUser('watch-writer-isolation-shared-episode-b@arcatv.test');
       const { episodes } = await createShowWithEpisodes(900006, 1);
       const [episode] = episodes;
       if (episode === undefined) {
@@ -422,7 +422,7 @@ describe('import watch writer (integration)', () => {
 
   describe('upsertTrackedShow — idempotent create-or-update, one row per (userId, showId)', () => {
     it('creates a new TrackedItem with the given status when none exists yet', async () => {
-      const user = await createUser('watch-writer-upsert-create@bingelog.test');
+      const user = await createUser('watch-writer-upsert-create@arcatv.test');
       const { show } = await createShowWithEpisodes(900007, 0);
 
       await writer.upsertTrackedShow(user.id, show.id, 'WATCHING');
@@ -435,7 +435,7 @@ describe('import watch writer (integration)', () => {
     });
 
     it('re-upserting with the SAME status is idempotent — still exactly one row', async () => {
-      const user = await createUser('watch-writer-upsert-idempotent@bingelog.test');
+      const user = await createUser('watch-writer-upsert-idempotent@arcatv.test');
       const { show } = await createShowWithEpisodes(900008, 0);
 
       await writer.upsertTrackedShow(user.id, show.id, 'PLANNED');
@@ -447,7 +447,7 @@ describe('import watch writer (integration)', () => {
     });
 
     it('re-upserting with a DIFFERENT status updates the existing row in place (last-write-wins — current status, not a history log)', async () => {
-      const user = await createUser('watch-writer-upsert-status-change@bingelog.test');
+      const user = await createUser('watch-writer-upsert-status-change@arcatv.test');
       const { show } = await createShowWithEpisodes(900009, 0);
 
       await writer.upsertTrackedShow(user.id, show.id, 'WATCHING');
@@ -459,8 +459,8 @@ describe('import watch writer (integration)', () => {
     });
 
     it('is scoped by userId — two different users tracking the SAME show each get their own TrackedItem row', async () => {
-      const userA = await createUser('watch-writer-upsert-isolation-a@bingelog.test');
-      const userB = await createUser('watch-writer-upsert-isolation-b@bingelog.test');
+      const userA = await createUser('watch-writer-upsert-isolation-a@arcatv.test');
+      const userB = await createUser('watch-writer-upsert-isolation-b@arcatv.test');
       const { show } = await createShowWithEpisodes(900010, 0);
 
       await writer.upsertTrackedShow(userA.id, show.id, 'WATCHING');
@@ -484,7 +484,7 @@ describe('import watch writer (integration)', () => {
   // test in the file failing), which is the expected Red state.
   describe('upsertTrackedMovie — idempotent create-or-update, one row per (userId, movieId)', () => {
     it('creates a new TrackedItem with the given status when none exists yet', async () => {
-      const user = await createUser('watch-writer-upsert-movie-create@bingelog.test');
+      const user = await createUser('watch-writer-upsert-movie-create@arcatv.test');
       const movie = await createMovie(910001);
 
       await writer.upsertTrackedMovie(user.id, movie.id, 'COMPLETED');
@@ -500,7 +500,7 @@ describe('import watch writer (integration)', () => {
     });
 
     it('re-upserting with the SAME status is idempotent — still exactly one row', async () => {
-      const user = await createUser('watch-writer-upsert-movie-idempotent@bingelog.test');
+      const user = await createUser('watch-writer-upsert-movie-idempotent@arcatv.test');
       const movie = await createMovie(910002);
 
       await writer.upsertTrackedMovie(user.id, movie.id, 'PLANNED');
@@ -512,7 +512,7 @@ describe('import watch writer (integration)', () => {
     });
 
     it('re-upserting with a DIFFERENT status updates the existing row in place (last-write-wins — current status, not a history log)', async () => {
-      const user = await createUser('watch-writer-upsert-movie-status-change@bingelog.test');
+      const user = await createUser('watch-writer-upsert-movie-status-change@arcatv.test');
       const movie = await createMovie(910003);
 
       await writer.upsertTrackedMovie(user.id, movie.id, 'WATCHING');
@@ -524,8 +524,8 @@ describe('import watch writer (integration)', () => {
     });
 
     it('is scoped by userId — two different users tracking the SAME movie each get their own TrackedItem row', async () => {
-      const userA = await createUser('watch-writer-upsert-movie-isolation-a@bingelog.test');
-      const userB = await createUser('watch-writer-upsert-movie-isolation-b@bingelog.test');
+      const userA = await createUser('watch-writer-upsert-movie-isolation-a@arcatv.test');
+      const userB = await createUser('watch-writer-upsert-movie-isolation-b@arcatv.test');
       const movie = await createMovie(910004);
 
       await writer.upsertTrackedMovie(userA.id, movie.id, 'WATCHING');
@@ -645,7 +645,7 @@ describe('import watch writer (integration)', () => {
     }
 
     it('persists ALL rows of a batch exceeding WATCH_INSERT_BATCH_SIZE (2500 watches spanning 3 chunks of 1000/1000/500), each with its own watchedAt', async () => {
-      const user = await createUser('watch-writer-batch-large@bingelog.test');
+      const user = await createUser('watch-writer-batch-large@arcatv.test');
       const { episodes } = await createShowWithManyEpisodes(950001, 2500);
       const baseTime = new Date('2010-01-01T00:00:00.000Z').getTime();
       const watches = episodes.map((episode, index) => ({
@@ -676,7 +676,7 @@ describe('import watch writer (integration)', () => {
     });
 
     it('replaying the EXACT SAME >2000-row batch a second time stays idempotent — no duplicate rows across any chunk', async () => {
-      const user = await createUser('watch-writer-batch-large-replay@bingelog.test');
+      const user = await createUser('watch-writer-batch-large-replay@arcatv.test');
       const { episodes } = await createShowWithManyEpisodes(950002, 2200);
       const baseTime = new Date('2012-06-01T00:00:00.000Z').getTime();
       const watches = episodes.map((episode, index) => ({

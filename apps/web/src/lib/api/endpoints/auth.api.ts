@@ -7,7 +7,7 @@ import {
   type MeResponse,
   type RegisterRequest,
   type RegisterResponse,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 
 import { apiRequest, apiRequestParsed } from '../client.js';
 

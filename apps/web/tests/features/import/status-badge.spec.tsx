@@ -26,7 +26,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { ImportStatus } from '@bingelog/shared';
+import { ImportStatus } from '@arcatv/shared';
 
 import i18n from '../../../src/i18n/index.js';
 import { StatusBadge } from '../../../src/features/import/components/StatusBadge.js';

@@ -117,9 +117,9 @@ describe('import favorite writer (integration)', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -168,7 +168,7 @@ describe('import favorite writer (integration)', () => {
 
   describe('upsertFavoriteShow — creates a Favorite when none exists yet', () => {
     it('creates a new Favorite(userId, showId) with no movie set', async () => {
-      const user = await createUser('favorite-writer-create@bingelog.test');
+      const user = await createUser('favorite-writer-create@arcatv.test');
       const show = await createShow(920001);
 
       await writer.upsertFavoriteShow(user.id, show.id);
@@ -187,7 +187,7 @@ describe('import favorite writer (integration)', () => {
 
   describe('upsertFavoriteShow — idempotence (create + catch P2002, no-op on replay)', () => {
     it('replaying the EXACT SAME (userId, showId) a second time does not error and does not duplicate the row', async () => {
-      const user = await createUser('favorite-writer-replay-twice@bingelog.test');
+      const user = await createUser('favorite-writer-replay-twice@arcatv.test');
       const show = await createShow(920002);
 
       await writer.upsertFavoriteShow(user.id, show.id);
@@ -199,7 +199,7 @@ describe('import favorite writer (integration)', () => {
     });
 
     it('replaying the SAME (userId, showId) a THIRD time still does not error and still leaves exactly one row', async () => {
-      const user = await createUser('favorite-writer-replay-thrice@bingelog.test');
+      const user = await createUser('favorite-writer-replay-thrice@arcatv.test');
       const show = await createShow(920003);
 
       await writer.upsertFavoriteShow(user.id, show.id);
@@ -213,8 +213,8 @@ describe('import favorite writer (integration)', () => {
 
   describe('upsertFavoriteShow — isolation (scoped by userId)', () => {
     it('is scoped by userId — two different users favoriting the SAME show each get their own Favorite row', async () => {
-      const userA = await createUser('favorite-writer-isolation-a@bingelog.test');
-      const userB = await createUser('favorite-writer-isolation-b@bingelog.test');
+      const userA = await createUser('favorite-writer-isolation-a@arcatv.test');
+      const userB = await createUser('favorite-writer-isolation-b@arcatv.test');
       const show = await createShow(920004);
 
       await writer.upsertFavoriteShow(userA.id, show.id);
@@ -231,8 +231,8 @@ describe('import favorite writer (integration)', () => {
     });
 
     it('favoriting a show for user A never creates or affects any Favorite row for user B', async () => {
-      const userA = await createUser('favorite-writer-isolation-no-leak-a@bingelog.test');
-      const userB = await createUser('favorite-writer-isolation-no-leak-b@bingelog.test');
+      const userA = await createUser('favorite-writer-isolation-no-leak-a@arcatv.test');
+      const userB = await createUser('favorite-writer-isolation-no-leak-b@arcatv.test');
       const show = await createShow(920005);
 
       await writer.upsertFavoriteShow(userA.id, show.id);

@@ -10,10 +10,10 @@ const prisma = new PrismaClient();
 
 async function main(): Promise<void> {
   const devUser = await prisma.user.upsert({
-    where: { email: 'dev@bingelog.local' },
+    where: { email: 'dev@arcatv.local' },
     update: {},
     create: {
-      email: 'dev@bingelog.local',
+      email: 'dev@arcatv.local',
       // Placeholder hash — auth (argon2id) is not implemented yet (see
       // InitialPrompt.md §6/§16); this seed only exists to have a stable
       // dev user id to reference while building out other modules.

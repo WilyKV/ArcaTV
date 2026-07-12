@@ -7,7 +7,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { PrismaClient } from '@prisma/client';
 import { ZodValidationPipe } from 'nestjs-zod';
-import { importJobResponseSchema, type AccessTokenResponse, type ImportJobResponse } from '@bingelog/shared';
+import { importJobResponseSchema, type AccessTokenResponse, type ImportJobResponse } from '@arcatv/shared';
 import { describe, expect, it, jest, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 
@@ -238,9 +238,9 @@ describe('import ASYNC processing (e2e) — T-f6', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -314,24 +314,24 @@ describe('import ASYNC processing (e2e) — T-f6', () => {
 
     await request(app.getHttpServer() as Parameters<typeof request>[0])
       .post('/api/v1/auth/register')
-      .send({ email: 'import-async-suite-a@bingelog.test', password: STRONG_PASSWORD, displayName: 'Import Async A' })
+      .send({ email: 'import-async-suite-a@arcatv.test', password: STRONG_PASSWORD, displayName: 'Import Async A' })
       .expect(201);
     const loginA = await request(app.getHttpServer() as Parameters<typeof request>[0])
       .post('/api/v1/auth/login')
-      .send({ email: 'import-async-suite-a@bingelog.test', password: STRONG_PASSWORD })
+      .send({ email: 'import-async-suite-a@arcatv.test', password: STRONG_PASSWORD })
       .expect(200);
     accessTokenA = (loginA.body as AccessTokenResponse).accessToken;
 
-    const userA = await prisma.user.findFirstOrThrow({ where: { email: 'import-async-suite-a@bingelog.test' } });
+    const userA = await prisma.user.findFirstOrThrow({ where: { email: 'import-async-suite-a@arcatv.test' } });
     userIdA = userA.id;
 
     await request(app.getHttpServer() as Parameters<typeof request>[0])
       .post('/api/v1/auth/register')
-      .send({ email: 'import-async-suite-b@bingelog.test', password: STRONG_PASSWORD, displayName: 'Import Async B' })
+      .send({ email: 'import-async-suite-b@arcatv.test', password: STRONG_PASSWORD, displayName: 'Import Async B' })
       .expect(201);
     const loginB = await request(app.getHttpServer() as Parameters<typeof request>[0])
       .post('/api/v1/auth/login')
-      .send({ email: 'import-async-suite-b@bingelog.test', password: STRONG_PASSWORD })
+      .send({ email: 'import-async-suite-b@arcatv.test', password: STRONG_PASSWORD })
       .expect(200);
     accessTokenB = (loginB.body as AccessTokenResponse).accessToken;
   }, 120_000);

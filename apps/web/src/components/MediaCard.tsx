@@ -1,7 +1,7 @@
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { MediaType, type MediaSearchResult } from '@bingelog/shared';
+import { MediaType, type MediaSearchResult } from '@arcatv/shared';
 
 import { toWireMediaType } from '../lib/media/media-type.js';
 import { PosterImage } from './ui/PosterImage.js';

@@ -3,7 +3,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useState, type FormEvent, type JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { loginRequestSchema } from '@bingelog/shared';
+import { loginRequestSchema } from '@arcatv/shared';
 
 import { Button } from '../../components/ui/Button.js';
 import { ErrorBanner } from '../../components/ui/ErrorBanner.js';

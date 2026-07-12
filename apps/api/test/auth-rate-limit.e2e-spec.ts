@@ -7,7 +7,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { PrismaClient } from '@prisma/client';
 import { ZodValidationPipe } from 'nestjs-zod';
-import type { ProblemDetails } from '@bingelog/shared';
+import type { ProblemDetails } from '@arcatv/shared';
 import { describe, expect, it, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 
@@ -50,9 +50,9 @@ describe('auth rate limiting (InitialPrompt.md §10) — integration', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -98,7 +98,7 @@ describe('auth rate limiting (InitialPrompt.md §10) — integration', () => {
       // brute-force lockout (InitialPrompt.md §10's *other* control, already
       // covered by account.integration-spec.ts).
       const probeCredentials = {
-        email: 'rate-limit-login-probe@bingelog.test',
+        email: 'rate-limit-login-probe@arcatv.test',
         password: 'irrelevant-9!',
       };
 
@@ -128,7 +128,7 @@ describe('auth rate limiting (InitialPrompt.md §10) — integration', () => {
         const response = await request(httpServer())
           .post('/api/v1/auth/register')
           .send({
-            email: `rate-limit-register-${attempt}@bingelog.test`,
+            email: `rate-limit-register-${attempt}@arcatv.test`,
             password: STRONG_PASSWORD,
             displayName: 'Rate Limit Probe',
           });
@@ -138,7 +138,7 @@ describe('auth rate limiting (InitialPrompt.md §10) — integration', () => {
       const throttledResponse = await request(httpServer())
         .post('/api/v1/auth/register')
         .send({
-          email: 'rate-limit-register-overflow@bingelog.test',
+          email: 'rate-limit-register-overflow@arcatv.test',
           password: STRONG_PASSWORD,
           displayName: 'Rate Limit Probe',
         });

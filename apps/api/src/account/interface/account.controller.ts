@@ -21,7 +21,7 @@ import {
   type AccountExport,
   type MeResponse,
   type RegisterResponse,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 import type { Request, Response } from 'express';
 
 import { DeleteAccountUseCase } from '../application/use-cases/delete-account.use-case.js';

@@ -42,7 +42,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MediaType, type SearchCatalogResult } from '@bingelog/shared';
+import { MediaType, type SearchCatalogResult } from '@arcatv/shared';
 
 interface UseSearchParams {
   readonly query: string;

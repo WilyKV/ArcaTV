@@ -1,4 +1,4 @@
-import { libraryResponseSchema } from '@bingelog/shared';
+import { libraryResponseSchema } from '@arcatv/shared';
 import { createZodDto } from 'nestjs-zod';
 
 /**

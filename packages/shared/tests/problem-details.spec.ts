@@ -5,7 +5,7 @@ import { createProblemDetails, problemDetailsSchema } from '../src/errors/proble
 describe('problemDetailsSchema', () => {
   it('accepts a well-formed RFC 7807 payload', () => {
     const result = problemDetailsSchema.safeParse({
-      type: 'https://bingelog.app/problems/validation-error',
+      type: 'https://arcatv.app/problems/validation-error',
       title: 'Validation failed',
       status: 422,
       detail: 'Field "email" must be a valid email address.',

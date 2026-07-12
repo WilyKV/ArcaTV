@@ -30,7 +30,7 @@ import userEvent from '@testing-library/user-event';
 import type { JSX } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { MeResponse } from '@bingelog/shared';
+import type { MeResponse } from '@arcatv/shared';
 
 import i18n from '../../src/i18n/index.js';
 

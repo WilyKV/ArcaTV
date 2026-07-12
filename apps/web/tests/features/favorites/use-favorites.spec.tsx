@@ -35,7 +35,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { JSX, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { AddFavorite, FavoriteResponse, ListFavoritesResponse } from '@bingelog/shared';
+import type { AddFavorite, FavoriteResponse, ListFavoritesResponse } from '@arcatv/shared';
 
 const favoritesApiMocks = vi.hoisted(() => ({
   listFavorites: vi.fn<() => Promise<ListFavoritesResponse>>(),

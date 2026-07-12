@@ -5,7 +5,7 @@ import type {
   AccountExportListItem,
   AccountExportRating,
   RatingTarget,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 
 import { PrismaService } from '../../common/prisma/prisma.service.js';
 import { UserNotFoundError } from '../domain/errors.js';

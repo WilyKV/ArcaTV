@@ -1,4 +1,4 @@
-import { searchCatalogResultSchema } from '@bingelog/shared';
+import { searchCatalogResultSchema } from '@arcatv/shared';
 import { createZodDto } from 'nestjs-zod';
 
 /**

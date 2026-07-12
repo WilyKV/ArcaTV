@@ -4,7 +4,7 @@
  * Production code under test does not exist yet:
  *   - src/lib/media/media-type.ts (toWireMediaType)
  *
- * `mediaSearchResultSchema.mediaType` (from `@bingelog/shared`) is upper-case
+ * `mediaSearchResultSchema.mediaType` (from `@arcatv/shared`) is upper-case
  * ('SHOW' | 'MOVIE'), but the detail routing (T4b) and tracking features use
  * the lower-case wire literals ('show' | 'movie'). `toWireMediaType` is the
  * single place that bridges the two so MediaCard (and later the "add to
@@ -12,7 +12,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { MediaType } from '@bingelog/shared';
+import { MediaType } from '@arcatv/shared';
 
 import { toWireMediaType } from '../../../src/lib/media/media-type.js';
 

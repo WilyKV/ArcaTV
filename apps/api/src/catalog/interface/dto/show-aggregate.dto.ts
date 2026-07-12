@@ -1,4 +1,4 @@
-import { showAggregateSchema } from '@bingelog/shared';
+import { showAggregateSchema } from '@arcatv/shared';
 import { createZodDto } from 'nestjs-zod';
 
 /**

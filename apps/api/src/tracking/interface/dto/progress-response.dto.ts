@@ -1,4 +1,4 @@
-import { movieProgressSchema, showProgressSchema } from '@bingelog/shared';
+import { movieProgressSchema, showProgressSchema } from '@arcatv/shared';
 import { createZodDto } from 'nestjs-zod';
 
 /**

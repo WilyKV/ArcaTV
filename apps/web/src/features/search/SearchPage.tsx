@@ -2,7 +2,7 @@ import type { JSX } from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { CatalogSearchType, MediaSearchResult } from '@bingelog/shared';
+import type { CatalogSearchType, MediaSearchResult } from '@arcatv/shared';
 
 import { MediaCard } from '../../components/MediaCard.js';
 import { SearchBar } from '../../components/SearchBar.js';

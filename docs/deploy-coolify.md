@@ -1,6 +1,6 @@
 # Déploiement production — Coolify
 
-Guide pas-à-pas pour déployer Bingelog sur [Coolify](https://coolify.io) en mode
+Guide pas-à-pas pour déployer ArcaTV sur [Coolify](https://coolify.io) en mode
 « Docker Compose », à partir du dépôt Git et de `docker-compose.prod.yml`.
 
 Ce fichier ne remplace pas `docker-compose.yml` (stack de dev, ports non-standard,
@@ -26,14 +26,14 @@ Dans l'onglet **Environment Variables** de la ressource Coolify, définir (voir 
 | `POSTGRES_PASSWORD` | secret fort, ex. généré via `openssl rand -base64 32` |
 | `POSTGRES_DB` | `bingelog` |
 | `DATABASE_URL` | `postgresql://<POSTGRES_USER>:<POSTGRES_PASSWORD>@postgres:5432/<POSTGRES_DB>?schema=public` (host `postgres` = nom du service Compose, jamais `localhost`) |
-| `CORS_ORIGIN` | URL publique du service `web`, ex. `https://app.bingelog.example.com` |
+| `CORS_ORIGIN` | URL publique du service `web`, ex. `https://app.arcatv.example.com` |
 | `JWT_ACCESS_SECRET` | secret ≥ 32 caractères, ex. généré via `openssl rand -base64 48` |
 | `JWT_ACCESS_TTL` | `15m` |
 | `JWT_REFRESH_TTL` | `30d` |
 | `TMDB_API_KEY` | clé API TMDB de production |
 | `TMDB_API_BASE_URL` | `https://api.themoviedb.org/3` |
 | `AUTH_ALLOWED_EMAILS` | **`kevin.nicol@hotmail.fr`** pour verrouiller l'accès à ce seul compte tant que le produit n'est pas public (CSV, vide = inscription ouverte à tous) |
-| `VITE_API_BASE_URL` | URL publique du service `api` + `/api/v1`, ex. `https://api.bingelog.example.com/api/v1` — voir point (c), CRITIQUE |
+| `VITE_API_BASE_URL` | URL publique du service `api` + `/api/v1`, ex. `https://api.arcatv.example.com/api/v1` — voir point (c), CRITIQUE |
 | `SENTRY_DSN` | optionnel, laisser vide si non utilisé |
 
 Ne jamais committer ces valeurs réelles dans le dépôt : `.env.production.example` ne
@@ -62,10 +62,10 @@ vers le port interne exposé par le conteneur, sans publication de port hôte da
 compose) :
 
 - **`web`** (port interne `3000`) → domaine public de l'app, ex.
-  `app.bingelog.example.com`. Healthcheck applicatif : `GET /` (défini dans
+  `app.arcatv.example.com`. Healthcheck applicatif : `GET /` (défini dans
   `apps/web/Dockerfile`).
 - **`api`** (port interne `3000`) → domaine public de l'API, ex.
-  `api.bingelog.example.com`. Healthcheck : `GET /api/v1/health` (défini dans
+  `api.arcatv.example.com`. Healthcheck : `GET /api/v1/health` (défini dans
   `apps/api/Dockerfile`, utilisé aussi par Coolify pour le statut de santé du
   conteneur).
 

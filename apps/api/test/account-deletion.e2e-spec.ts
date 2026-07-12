@@ -11,7 +11,7 @@ import {
   registerResponseSchema,
   type AccessTokenResponse,
   type ProblemDetails,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 import { describe, expect, it, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 
@@ -62,9 +62,9 @@ describe('DELETE /api/v1/auth/me (e2e)', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -166,7 +166,7 @@ describe('DELETE /api/v1/auth/me (e2e)', () => {
   // --------------------------------------------------------------------------
   describe('with a valid access token but the wrong password', () => {
     it('rejects with a 401 problem+json (code INVALID_CREDENTIALS), and the account is NOT deleted', async () => {
-      const email = 'delete-wrong-password@bingelog.test';
+      const email = 'delete-wrong-password@arcatv.test';
       const { accessToken } = await registerAndLogin(email, 'Wrong Password Case');
 
       const response = await request(httpServer())
@@ -192,7 +192,7 @@ describe('DELETE /api/v1/auth/me (e2e)', () => {
   // --------------------------------------------------------------------------
   describe('with a valid access token and the correct password', () => {
     it('returns 204 No Content and clears the refresh_token cookie', async () => {
-      const email = 'delete-success-204@bingelog.test';
+      const email = 'delete-success-204@arcatv.test';
       const { accessToken } = await registerAndLogin(email, 'Success Case');
 
       const response = await request(httpServer())
@@ -213,7 +213,7 @@ describe('DELETE /api/v1/auth/me (e2e)', () => {
     });
 
     it('afterwards, logging in with the old credentials returns 401 (the account is truly gone, not merely relabeled)', async () => {
-      const email = 'delete-then-relogin-fails@bingelog.test';
+      const email = 'delete-then-relogin-fails@arcatv.test';
       const { accessToken } = await registerAndLogin(email, 'Relogin Fails Case');
 
       await request(httpServer())
@@ -230,7 +230,7 @@ describe('DELETE /api/v1/auth/me (e2e)', () => {
     });
 
     it('afterwards, re-registering with the SAME email succeeds (201): proof of a hard delete, not a soft-hide', async () => {
-      const email = 'delete-then-reregister-same-email@bingelog.test';
+      const email = 'delete-then-reregister-same-email@arcatv.test';
       const { accessToken } = await registerAndLogin(email, 'Reregister Case');
 
       await request(httpServer())
@@ -252,7 +252,7 @@ describe('DELETE /api/v1/auth/me (e2e)', () => {
   // --------------------------------------------------------------------------
   describe('cascade purge of related data (RGPD right to erasure)', () => {
     it('a favorite created before deletion is gone from the DB afterwards, and a fresh account re-registered with the same email starts with an empty favorites list', async () => {
-      const email = 'delete-purges-favorites@bingelog.test';
+      const email = 'delete-purges-favorites@arcatv.test';
       const { accessToken, userId } = await registerAndLogin(email, 'Purge Case');
 
       const favoriteResponse = await request(httpServer())
@@ -294,7 +294,7 @@ describe('DELETE /api/v1/auth/me (e2e)', () => {
   describe('request validation', () => {
     it('rejects (400) a body missing the password field entirely', async () => {
       const { accessToken } = await registerAndLogin(
-        'delete-missing-password@bingelog.test',
+        'delete-missing-password@arcatv.test',
         'Validation Case',
       );
 
@@ -308,7 +308,7 @@ describe('DELETE /api/v1/auth/me (e2e)', () => {
 
     it('rejects (400) a body carrying an unexpected extra key (.strict())', async () => {
       const { accessToken } = await registerAndLogin(
-        'delete-extra-key@bingelog.test',
+        'delete-extra-key@arcatv.test',
         'Validation Case',
       );
 

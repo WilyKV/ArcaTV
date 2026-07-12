@@ -4,7 +4,7 @@ import {
   type LibrarySort,
   type LibrarySortOrder,
   type TrackedItemMediaType,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 import type { ChangeEvent, JSX } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';

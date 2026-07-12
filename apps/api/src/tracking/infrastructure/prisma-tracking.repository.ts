@@ -1,6 +1,6 @@
 import { Injectable, NotImplementedException } from '@nestjs/common';
 import { Prisma, PrismaClient, type TrackStatus as PrismaTrackStatus } from '@prisma/client';
-import type { LibrarySort, LibrarySortOrder } from '@bingelog/shared';
+import type { LibrarySort, LibrarySortOrder } from '@arcatv/shared';
 
 import { TrackedItemInvariantViolationError } from '../domain/errors.js';
 import type { EpisodeCandidate } from '../domain/next-episode-policy.js';

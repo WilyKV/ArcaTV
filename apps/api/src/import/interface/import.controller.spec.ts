@@ -3,7 +3,7 @@ import {
   importJobResponseSchema,
   importRecordListResponseSchema,
   type ImportJobResponse,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 import { describe, expect, it, jest } from '@jest/globals';
 import type { Response } from 'express';
 

@@ -43,7 +43,7 @@ import userEvent from '@testing-library/user-event';
 import type { JSX } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { TrackStatus, type LibraryItem, type LibraryResponse } from '@bingelog/shared';
+import { TrackStatus, type LibraryItem, type LibraryResponse } from '@arcatv/shared';
 
 import i18n from '../../../src/i18n/index.js';
 

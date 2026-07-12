@@ -24,7 +24,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { ShowEpisodesViewResponse } from '@bingelog/shared';
+import type { ShowEpisodesViewResponse } from '@arcatv/shared';
 
 import i18n from '../../../src/i18n/index.js';
 import { SeasonsAccordion } from '../../../src/features/media/components/SeasonsAccordion.js';

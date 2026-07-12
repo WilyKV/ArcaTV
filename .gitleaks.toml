@@ -1,4 +1,4 @@
-title = "Bingelog gitleaks config"
+title = "ArcaTV gitleaks config"
 
 # Extend the default gitleaks ruleset (broad coverage of known secret formats)
 # and layer project-specific allowlisting on top of it.

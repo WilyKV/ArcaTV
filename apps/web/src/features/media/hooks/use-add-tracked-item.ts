@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
 
-import type { TrackedItemResponse } from '@bingelog/shared';
+import type { TrackedItemResponse } from '@arcatv/shared';
 
 import { addTrackedItem, type AddTrackedItemInput } from '../../../lib/api/endpoints/tracking.api.js';
 

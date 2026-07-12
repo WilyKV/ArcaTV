@@ -1,4 +1,4 @@
-import type { SearchCatalogQuery, SearchCatalogResult } from '@bingelog/shared';
+import type { SearchCatalogQuery, SearchCatalogResult } from '@arcatv/shared';
 
 import type { CatalogMediaType } from '../ports/catalog-media-type.js';
 
@@ -28,7 +28,7 @@ import type { CatalogMediaType } from '../ports/catalog-media-type.js';
  * result sets before slicing a page out of the merged, deduplicated list.
  *
  * review m3/m4: `SearchCatalogQuery`/`SearchCatalogResult` are
- * `@bingelog/shared`'s own wire contracts for this exact endpoint
+ * `@arcatv/shared`'s own wire contracts for this exact endpoint
  * (catalog.contract.ts) — structurally identical to what this file used to
  * redeclare locally as `SearchCatalogPage`/a same-shaped `SearchCatalogQuery`
  * interface, which only invited the two to drift. Reused verbatim here

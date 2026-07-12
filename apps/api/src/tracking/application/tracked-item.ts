@@ -5,7 +5,7 @@
  * `showId`/`movieId` are mutually exclusive (exactly one set), mirroring the
  * `TrackedItem` Prisma model's own CHECK constraint.
  *
- * `status` is deliberately typed as a plain `string` here, not `@bingelog/shared`'s
+ * `status` is deliberately typed as a plain `string` here, not `@arcatv/shared`'s
  * `TrackStatus` literal union: this is the internal application-layer record
  * shape flowing through repository ports, not the HTTP wire contract — the
  * `TrackStatus` literal narrowing happens once, at the interface boundary,

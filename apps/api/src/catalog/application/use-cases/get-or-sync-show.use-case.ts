@@ -1,4 +1,4 @@
-import type { EpisodeFiche, SeasonFiche, ShowFiche } from '@bingelog/shared';
+import type { EpisodeFiche, SeasonFiche, ShowFiche } from '@arcatv/shared';
 
 import { MediaNotFoundError, TmdbUnavailableError } from '../../domain/errors.js';
 import type { ClockPort } from '../ports/clock.port.js';
@@ -14,7 +14,7 @@ import type { ClockPort } from '../ports/clock.port.js';
  * deleting a local user relation (watch history, ratings...).
  *
  * The cache/provider ports below are typed directly against
- * `@bingelog/shared`'s `ShowFiche`/`SeasonFiche`/`EpisodeFiche` — the same
+ * `@arcatv/shared`'s `ShowFiche`/`SeasonFiche`/`EpisodeFiche` — the same
  * Zod-inferred shapes `TmdbHttpClient` already maps its responses into
  * (tmdb-http-client.ts). Previously `data` was typed `unknown` at this
  * boundary, which bought nothing (both sides of the boundary already agreed

@@ -1,4 +1,4 @@
-import { watchedEpisodesResponseSchema } from '@bingelog/shared';
+import { watchedEpisodesResponseSchema } from '@arcatv/shared';
 import { createZodDto } from 'nestjs-zod';
 
 /**

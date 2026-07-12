@@ -2,7 +2,7 @@ import { useParams } from '@tanstack/react-router';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { NextEpisodeSummary, ShowAggregate, ShowEpisodesViewResponse, ShowSeasonAggregate } from '@bingelog/shared';
+import type { NextEpisodeSummary, ShowAggregate, ShowEpisodesViewResponse, ShowSeasonAggregate } from '@arcatv/shared';
 
 import { Button } from '../../components/ui/Button.js';
 import { ErrorBanner } from '../../components/ui/ErrorBanner.js';

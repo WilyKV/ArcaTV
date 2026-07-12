@@ -1,4 +1,4 @@
-# ADR-0003 — Licence AGPL-3.0 et nom du projet « Bingelog »
+# ADR-0003 — Licence AGPL-3.0 et nom du projet « ArcaTV »
 
 - **Statut** : Acceptée
 - **Date** : 2026-07-05
@@ -16,9 +16,9 @@ ouvertes :
 
 ## Décision
 
-- **Nom** : **Bingelog** (contraction de « binge » et « log », en référence au
+- **Nom** : **ArcaTV** (contraction de « binge » et « log », en référence au
   visionnage en rafale et au journal de suivi). Nom de code utilisé de bout en bout
-  dans le dépôt : paquets `@bingelog/*`, projet `docker-compose` `bingelog`, manifest
+  dans le dépôt : paquets `@arcatv/*`, projet `docker-compose` `arcatv`, manifest
   PWA (`name`/`short_name`).
 - **Licence** : **AGPL-3.0-only** (voir `LICENSE` à la racine).
 
@@ -30,7 +30,7 @@ ouvertes :
   satisfait la contrainte légale bloquante du §3.
 - Décrit la proposition de valeur (journal de visionnage) sans dépendre d'une
   référence à un concurrent ou à une propriété intellectuelle tierce.
-- Disponible comme préfixe de paquet npm (`@bingelog/*`) sans collision apparente au
+- Disponible comme préfixe de paquet npm (`@arcatv/*`) sans collision apparente au
   moment de la rédaction de cet ADR.
 - Nom court, prononçable, transposable tel quel en anglais et en français — cohérent
   avec l'exigence i18n FR/EN dès le départ (§12).
@@ -42,12 +42,12 @@ ouvertes :
   compromis business identifié.
 - **AGPL-3.0** ferme spécifiquement la faille de la GPL classique pour les services
   web (le « SaaS loophole ») : quiconque fait tourner une version modifiée de
-  Bingelog comme service réseau doit republier ses modifications. Pertinent ici car
+  ArcaTV comme service réseau doit republier ses modifications. Pertinent ici car
   l'application est justement pensée comme un service hébergé (PWA + API), pas
   seulement comme un binaire distribué.
 - Cohérent avec l'esprit du projet : reconstruire, en original, une fonctionnalité
   qu'un service propriétaire a cessé de maintenir/fermé (TV Time) — l'AGPL garantit
-  que Bingelog (ou ses forks) ne pourra pas se refermer de la même façon sans que la
+  que ArcaTV (ou ses forks) ne pourra pas se refermer de la même façon sans que la
   communauté puisse reprendre le code.
 - N'empêche pas une exploitation commerciale ultérieure du service hébergé par ses
   auteurs (l'AGPL contraint la redistribution du code modifié, pas l'exploitation

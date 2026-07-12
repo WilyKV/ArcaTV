@@ -147,16 +147,16 @@ describe('envSchema — AUTH_ALLOWED_EMAILS (bêta fermée allowlist, CLAUDE.md 
   });
 
   it('accepts a single-email AUTH_ALLOWED_EMAILS value and preserves it verbatim (no parsing at the schema layer)', () => {
-    const result = envSchema.safeParse(baseConfig({ AUTH_ALLOWED_EMAILS: 'a@bingelog.test' }));
+    const result = envSchema.safeParse(baseConfig({ AUTH_ALLOWED_EMAILS: 'a@arcatv.test' }));
 
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.AUTH_ALLOWED_EMAILS).toBe('a@bingelog.test');
+      expect(result.data.AUTH_ALLOWED_EMAILS).toBe('a@arcatv.test');
     }
   });
 
   it('accepts a CSV AUTH_ALLOWED_EMAILS value verbatim, deferring comma-splitting to the DI wiring layer, not the env schema', () => {
-    const csv = 'a@bingelog.test,b@bingelog.test, c@bingelog.test ';
+    const csv = 'a@arcatv.test,b@arcatv.test, c@arcatv.test ';
 
     const result = envSchema.safeParse(baseConfig({ AUTH_ALLOWED_EMAILS: csv }));
 
@@ -168,7 +168,7 @@ describe('envSchema — AUTH_ALLOWED_EMAILS (bêta fermée allowlist, CLAUDE.md 
 
   it('validateEnv() does not throw when AUTH_ALLOWED_EMAILS is a CSV list', () => {
     expect(() =>
-      validateEnv(baseConfig({ AUTH_ALLOWED_EMAILS: 'a@bingelog.test,b@bingelog.test' })),
+      validateEnv(baseConfig({ AUTH_ALLOWED_EMAILS: 'a@arcatv.test,b@arcatv.test' })),
     ).not.toThrow();
   });
 });

@@ -8,7 +8,7 @@ import { describe, expect, it } from '@jest/globals';
  * file is RED until it is created. Mirrors
  * apps/api/src/tracking/domain/errors.ts / favorites/domain/errors.ts /
  * lists/domain/errors.ts trait for trait: each class carries a stable,
- * machine-readable `code` matching `RatingErrorCode` (@bingelog/shared) and
+ * machine-readable `code` matching `RatingErrorCode` (@arcatv/shared) and
  * an explicit `this.name`. Every `*_NOT_FOUND`-flavored error's constructor
  * never takes caller-supplied input (anti-enumeration, OWASP A01 / ADR-0009):
  * a 404 for "not found" and a 404 for "belongs to someone else" must be
@@ -16,7 +16,7 @@ import { describe, expect, it } from '@jest/globals';
  *
  * Suggested contract (apps/api/src/ratings/domain/errors.ts):
  *
- *   import { RatingErrorCode } from '@bingelog/shared';
+ *   import { RatingErrorCode } from '@arcatv/shared';
  *
  *   export class RatingNotFoundError extends Error {
  *     readonly code = RatingErrorCode.RATING_NOT_FOUND;

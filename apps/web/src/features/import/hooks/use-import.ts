@@ -5,7 +5,7 @@ import type {
   ImportJobResponse,
   ImportRecordListResponse,
   ImportRecordStatus,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 
 import {
   getImportJob,

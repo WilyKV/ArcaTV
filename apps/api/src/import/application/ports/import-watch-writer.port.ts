@@ -1,4 +1,4 @@
-import type { TrackStatus } from '@bingelog/shared';
+import type { TrackStatus } from '@arcatv/shared';
 
 /**
  * Write port for the `import` module's own episode-watch and

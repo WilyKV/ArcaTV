@@ -13,7 +13,7 @@ import {
   searchCatalogResultSchema,
   showAggregateSchema,
   type ProblemDetails,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 import { describe, expect, it, jest, beforeAll, beforeEach, afterAll } from '@jest/globals';
 import request from 'supertest';
 
@@ -62,7 +62,7 @@ type SearchCatalogTmdbSearchFn = (query: {
 //   GET /api/v1/catalog/search?query=&type=show|movie|all&page=N
 //     - New `CatalogController` (interface/catalog.controller.ts), new query
 //       DTO via `createZodDto(searchCatalogQuerySchema)`
-//       (@bingelog/shared — already implemented, see catalog.contract.ts).
+//       (@arcatv/shared — already implemented, see catalog.contract.ts).
 //     - New `SearchCatalogUseCase` (search-catalog.use-case.ts) + a
 //       `SearchCatalogTmdbProviderPort` adapter around `TmdbHttpClient`.
 //       `TmdbHttpClient.searchByTitle` currently sends no `page` param and
@@ -71,7 +71,7 @@ type SearchCatalogTmdbSearchFn = (query: {
 //       (or add a dedicated method) to actually thread pagination through.
 //       See search-catalog.use-case.spec.ts for the exact port contract and
 //       the `type: 'all'` merge convention.
-//     - Response body: `searchCatalogResultSchema` (@bingelog/shared).
+//     - Response body: `searchCatalogResultSchema` (@arcatv/shared).
 //     - 200 on success (incl. zero results — an empty `results: []` array is
 //       a normal, valid response, NOT a 404).
 //     - 400 problem+json for: missing/empty/too-long `query`, invalid `type`,
@@ -95,7 +95,7 @@ type SearchCatalogTmdbSearchFn = (query: {
 //       `findAggregateByTmdbId`-style method. This file does not mandate
 //       which shape that read path takes internally — only the HTTP
 //       contract below).
-//     - Response body: `showAggregateSchema` (@bingelog/shared).
+//     - Response body: `showAggregateSchema` (@arcatv/shared).
 //     - The controller must translate `GetOrSyncShowUseCase`'s
 //       result-as-value into either a 200 (status: 'synced') or a *thrown*
 //       `MediaNotFoundError` (status: 'not_found') / `TmdbUnavailableError`
@@ -113,7 +113,7 @@ type SearchCatalogTmdbSearchFn = (query: {
 //     - Same shape as /shows/:tmdbId but backed by the new
 //       `GetMovieDetailsUseCase` (get-movie-details.use-case.ts — see its
 //       spec for the exact contract) instead of `GetOrSyncShowUseCase`.
-//     - Response body: `movieAggregateSchema` (@bingelog/shared).
+//     - Response body: `movieAggregateSchema` (@arcatv/shared).
 //
 // Security (all three routes):
 //   - Validation must run BEFORE any TMDB call (asserted below via
@@ -249,9 +249,9 @@ describe('catalog HTTP endpoints (e2e)', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();

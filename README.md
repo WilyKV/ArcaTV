@@ -1,6 +1,6 @@
-# Bingelog
+# ArcaTV
 
-Bingelog est une PWA de suivi de séries et de films (bibliothèque, progression par épisode,
+ArcaTV est une PWA de suivi de séries et de films (bibliothèque, progression par épisode,
 watchlist, calendrier, notes, statistiques, listes/favoris), pensée pour importer de façon
 fiable un export GDPR d'un service tiers. Projet original, sans lien avec TV Time (aucun
 usage de sa marque ou de ses assets) — voir `docs/adr/0003-licence-et-nom.md`.
@@ -43,8 +43,8 @@ cp .env.example .env        # renseigne les variables d'environnement (jamais co
 
 ```bash
 docker compose up -d postgres
-pnpm --filter @bingelog/api prisma:migrate:dev
-pnpm --filter @bingelog/api prisma:seed
+pnpm --filter @arcatv/api prisma:migrate:dev
+pnpm --filter @arcatv/api prisma:seed
 pnpm dev                    # lance apps/api et apps/web en parallèle (Turborepo)
 ```
 

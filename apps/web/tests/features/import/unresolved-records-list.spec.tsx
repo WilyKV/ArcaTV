@@ -68,7 +68,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { ImportRecord, ImportRecordListResponse } from '@bingelog/shared';
+import type { ImportRecord, ImportRecordListResponse } from '@arcatv/shared';
 
 import i18n from '../../../src/i18n/index.js';
 import { recordsToCsv } from '../../../src/features/import/lib/records-csv.js';

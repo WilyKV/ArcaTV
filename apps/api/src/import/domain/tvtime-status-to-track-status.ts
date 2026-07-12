@@ -1,4 +1,4 @@
-import type { TrackStatus } from '@bingelog/shared';
+import type { TrackStatus } from '@arcatv/shared';
 
 import { UnknownTvTimeFollowStatusError } from './errors.js';
 

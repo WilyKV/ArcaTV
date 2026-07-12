@@ -1,4 +1,4 @@
-import type { TrackStatus } from '@bingelog/shared';
+import type { TrackStatus } from '@arcatv/shared';
 
 /**
  * Maps a movie's `movieType` (the TRIMMED raw `type` CSV column, from the

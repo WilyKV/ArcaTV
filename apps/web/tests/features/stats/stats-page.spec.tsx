@@ -46,7 +46,7 @@ import { render, screen, within } from '@testing-library/react';
 import type { JSX } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { StatsResponse } from '@bingelog/shared';
+import type { StatsResponse } from '@arcatv/shared';
 
 import { formatWatchDuration } from '../../../src/features/stats/format-watch-duration.js';
 import i18n from '../../../src/i18n/index.js';

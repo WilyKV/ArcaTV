@@ -34,7 +34,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { JSX, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { EpisodeWatchResponse, MarkEpisodeWatchedBody } from '@bingelog/shared';
+import type { EpisodeWatchResponse, MarkEpisodeWatchedBody } from '@arcatv/shared';
 
 const trackingApiMocks = vi.hoisted(() => ({
   markEpisodeWatched: vi.fn<

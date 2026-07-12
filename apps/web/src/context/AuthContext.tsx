@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 
-import type { MeResponse, RegisterRequest } from '@bingelog/shared';
+import type { MeResponse, RegisterRequest } from '@arcatv/shared';
 
 import * as authApi from '../lib/api/endpoints/auth.api.js';
 import { registerUnauthorizedHandler } from '../lib/api/client.js';

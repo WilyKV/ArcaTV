@@ -22,7 +22,7 @@
  * --- T3a addition below (épic "Fiche série épisodes enrichie"): getShowEpisodesView.
  * Production code under test does not exist yet either — `getShowEpisodesView`
  * is not defined on src/lib/api/endpoints/tracking.api.ts, and
- * `showEpisodesViewResponseSchema` (already exported from `@bingelog/shared`)
+ * `showEpisodesViewResponseSchema` (already exported from `@arcatv/shared`)
  * is not wired to any client function yet. Same `mockFetch` strategy as the
  * rest of this file. Fixtures are built strictly against
  * `showEpisodesViewResponseSchema`'s `.strict()` shape (one regular season +
@@ -44,7 +44,7 @@ import {
   type ShowEpisodesViewResponse,
   type StatsResponse,
   type TrackedItemResponse,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 
 import {
   addTrackedItem,
@@ -842,7 +842,7 @@ describe('tracking.api', () => {
   // Production code under test does not exist yet: `getStats` is not defined
   // on src/lib/api/endpoints/tracking.api.ts, even though
   // `statsResponseSchema`/`StatsResponse` are already exported from
-  // `@bingelog/shared` (packages/shared/src/contracts/tracking.contract.ts —
+  // `@arcatv/shared` (packages/shared/src/contracts/tracking.contract.ts —
   // GET /api/v1/tracking/stats, E6 tranche 1 backend). Same `mockFetch`
   // strategy as the rest of this file.
 

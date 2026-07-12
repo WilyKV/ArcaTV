@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import type { RatingTargetType } from '@bingelog/shared';
+import type { RatingTargetType } from '@arcatv/shared';
 
 import type { PrismaService } from '../../common/prisma/prisma.service.js';
 import { ratingTargetTypeOf, type RatingRecord } from '../application/rating-record.js';

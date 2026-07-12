@@ -13,7 +13,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import type { JSX, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { MovieAggregate } from '@bingelog/shared';
+import type { MovieAggregate } from '@arcatv/shared';
 
 const catalogApiMocks = vi.hoisted(() => ({
   getMovie: vi.fn<(tmdbId: number) => Promise<MovieAggregate>>(),

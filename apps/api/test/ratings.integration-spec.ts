@@ -82,9 +82,9 @@ describe('PrismaRatingsRepository (integration)', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -128,7 +128,7 @@ describe('PrismaRatingsRepository (integration)', () => {
 
   describe('CHECK ratings_exactly_one_target', () => {
     it('rejects a raw insert with ZERO targets set', async () => {
-      const user = await createUser('ratings-check-zero@bingelog.test');
+      const user = await createUser('ratings-check-zero@arcatv.test');
 
       await expect(
         prisma.rating.create({ data: { userId: user.id, score: 8 } }),
@@ -136,7 +136,7 @@ describe('PrismaRatingsRepository (integration)', () => {
     });
 
     it('rejects a raw insert with TWO targets set (show AND movie)', async () => {
-      const user = await createUser('ratings-check-two@bingelog.test');
+      const user = await createUser('ratings-check-two@arcatv.test');
       const show = await createShow(20001);
       const movie = await createMovie(20002);
 
@@ -146,7 +146,7 @@ describe('PrismaRatingsRepository (integration)', () => {
     });
 
     it('rejects a raw insert with THREE targets set (show, season, AND episode)', async () => {
-      const user = await createUser('ratings-check-three@bingelog.test');
+      const user = await createUser('ratings-check-three@arcatv.test');
       const show = await createShow(20003);
       const season = await createSeason(show.id);
       const episode = await createEpisode(season.id);
@@ -159,7 +159,7 @@ describe('PrismaRatingsRepository (integration)', () => {
     });
 
     it('accepts a raw insert with EXACTLY one target set, for each of the four target kinds', async () => {
-      const user = await createUser('ratings-check-exactly-one@bingelog.test');
+      const user = await createUser('ratings-check-exactly-one@arcatv.test');
       const show = await createShow(20010);
       const season = await createSeason(show.id, 1);
       const episode = await createEpisode(season.id, 1);
@@ -182,7 +182,7 @@ describe('PrismaRatingsRepository (integration)', () => {
 
   describe('CHECK score BETWEEN 1 AND 10', () => {
     it('rejects a raw insert with score 0', async () => {
-      const user = await createUser('ratings-check-score-zero@bingelog.test');
+      const user = await createUser('ratings-check-score-zero@arcatv.test');
       const movie = await createMovie(20020);
 
       await expect(
@@ -191,7 +191,7 @@ describe('PrismaRatingsRepository (integration)', () => {
     });
 
     it('rejects a raw insert with score 11', async () => {
-      const user = await createUser('ratings-check-score-eleven@bingelog.test');
+      const user = await createUser('ratings-check-score-eleven@arcatv.test');
       const movie = await createMovie(20021);
 
       await expect(
@@ -200,7 +200,7 @@ describe('PrismaRatingsRepository (integration)', () => {
     });
 
     it('accepts score exactly at the 1 and 10 boundaries', async () => {
-      const user = await createUser('ratings-check-score-boundaries@bingelog.test');
+      const user = await createUser('ratings-check-score-boundaries@arcatv.test');
       const movieLow = await createMovie(20022);
       const movieHigh = await createMovie(20023);
 
@@ -215,7 +215,7 @@ describe('PrismaRatingsRepository (integration)', () => {
 
   describe('@@unique per target — upsertFor* is idempotent (no duplicate row on re-upsert)', () => {
     it('upsertForShow: creates on first call (created:true), updates in place on second (created:false)', async () => {
-      const user = await createUser('ratings-upsert-show@bingelog.test');
+      const user = await createUser('ratings-upsert-show@arcatv.test');
       const show = await createShow(20030);
 
       const first = await repository.upsertForShow({ userId: user.id, showId: show.id, score: 6, comment: null });
@@ -229,7 +229,7 @@ describe('PrismaRatingsRepository (integration)', () => {
     });
 
     it('upsertForSeason: no duplicate row on re-upsert', async () => {
-      const user = await createUser('ratings-upsert-season@bingelog.test');
+      const user = await createUser('ratings-upsert-season@arcatv.test');
       const show = await createShow(20031);
       const season = await createSeason(show.id, 1);
 
@@ -240,7 +240,7 @@ describe('PrismaRatingsRepository (integration)', () => {
     });
 
     it('upsertForEpisode: no duplicate row on re-upsert', async () => {
-      const user = await createUser('ratings-upsert-episode@bingelog.test');
+      const user = await createUser('ratings-upsert-episode@arcatv.test');
       const show = await createShow(20032);
       const season = await createSeason(show.id, 1);
       const episode = await createEpisode(season.id, 1);
@@ -252,7 +252,7 @@ describe('PrismaRatingsRepository (integration)', () => {
     });
 
     it('upsertForMovie: no duplicate row on re-upsert', async () => {
-      const user = await createUser('ratings-upsert-movie@bingelog.test');
+      const user = await createUser('ratings-upsert-movie@arcatv.test');
       const movie = await createMovie(20033);
 
       await repository.upsertForMovie({ userId: user.id, movieId: movie.id, score: 5, comment: null });
@@ -262,8 +262,8 @@ describe('PrismaRatingsRepository (integration)', () => {
     });
 
     it('allows two DIFFERENT users to each rate the same movie independently', async () => {
-      const userA = await createUser('ratings-upsert-two-users-a@bingelog.test');
-      const userB = await createUser('ratings-upsert-two-users-b@bingelog.test');
+      const userA = await createUser('ratings-upsert-two-users-a@arcatv.test');
+      const userB = await createUser('ratings-upsert-two-users-b@arcatv.test');
       const movie = await createMovie(20034);
 
       await expect(
@@ -278,8 +278,8 @@ describe('PrismaRatingsRepository (integration)', () => {
 
   describe('userId scoping', () => {
     it('findById never returns another user\'s rating', async () => {
-      const userA = await createUser('ratings-scope-a@bingelog.test');
-      const userB = await createUser('ratings-scope-b@bingelog.test');
+      const userA = await createUser('ratings-scope-a@arcatv.test');
+      const userB = await createUser('ratings-scope-b@arcatv.test');
       const movie = await createMovie(20040);
       const { record } = await repository.upsertForMovie({ userId: userA.id, movieId: movie.id, score: 7, comment: null });
 
@@ -288,8 +288,8 @@ describe('PrismaRatingsRepository (integration)', () => {
     });
 
     it('findPage never returns another user\'s ratings', async () => {
-      const userA = await createUser('ratings-scope-page-a@bingelog.test');
-      const userB = await createUser('ratings-scope-page-b@bingelog.test');
+      const userA = await createUser('ratings-scope-page-a@arcatv.test');
+      const userB = await createUser('ratings-scope-page-b@arcatv.test');
       const movieA = await createMovie(20041);
       const movieB = await createMovie(20042);
       await repository.upsertForMovie({ userId: userA.id, movieId: movieA.id, score: 7, comment: null });
@@ -304,7 +304,7 @@ describe('PrismaRatingsRepository (integration)', () => {
 
   describe('dispatch across the four target kinds via findPage', () => {
     it('a single page can contain ratings for all four target kinds at once', async () => {
-      const user = await createUser('ratings-dispatch-all@bingelog.test');
+      const user = await createUser('ratings-dispatch-all@arcatv.test');
       const show = await createShow(20050);
       const season = await createSeason(show.id, 1);
       const episode = await createEpisode(season.id, 1);
@@ -321,7 +321,7 @@ describe('PrismaRatingsRepository (integration)', () => {
     });
 
     it('filters findPage by targetType', async () => {
-      const user = await createUser('ratings-dispatch-filter@bingelog.test');
+      const user = await createUser('ratings-dispatch-filter@arcatv.test');
       const show = await createShow(20052);
       const movie = await createMovie(20053);
       await repository.upsertForShow({ userId: user.id, showId: show.id, score: 5, comment: null });
@@ -336,7 +336,7 @@ describe('PrismaRatingsRepository (integration)', () => {
 
   describe('delete', () => {
     it('removes the rating row', async () => {
-      const user = await createUser('ratings-delete@bingelog.test');
+      const user = await createUser('ratings-delete@arcatv.test');
       const movie = await createMovie(20060);
       const { record } = await repository.upsertForMovie({ userId: user.id, movieId: movie.id, score: 5, comment: null });
 

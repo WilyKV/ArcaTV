@@ -21,7 +21,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { MediaType, type MediaSearchResult } from '@bingelog/shared';
+import { MediaType, type MediaSearchResult } from '@arcatv/shared';
 
 import { MediaCard } from '../../src/components/MediaCard.js';
 import i18n from '../../src/i18n/index.js';

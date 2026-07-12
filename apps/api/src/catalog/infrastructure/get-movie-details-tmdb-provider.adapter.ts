@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { MovieFiche } from '@bingelog/shared';
+import type { MovieFiche } from '@arcatv/shared';
 
 import type { GetMovieDetailsTmdbProviderPort } from '../application/use-cases/get-movie-details.use-case.js';
 import { TmdbHttpClient } from './tmdb-http-client.js';

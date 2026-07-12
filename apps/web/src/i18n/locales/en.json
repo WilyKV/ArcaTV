@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "Bingelog",
+    "name": "ArcaTV",
     "loading": "Loading the application…"
   },
   "common": {
@@ -22,7 +22,7 @@
     "logout": "Log out"
   },
   "home": {
-    "title": "Welcome to Bingelog",
+    "title": "Welcome to ArcaTV",
     "subtitle": "Your show and movie library, coming soon.",
     "status": "API status",
     "shows": "Shows",

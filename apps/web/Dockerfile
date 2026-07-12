@@ -21,8 +21,8 @@ COPY packages/shared packages/shared
 COPY apps/web apps/web
 ARG VITE_API_BASE_URL=http://localhost:3080/api/v1
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
-RUN pnpm --filter @bingelog/shared build
-RUN pnpm --filter @bingelog/web build
+RUN pnpm --filter @arcatv/shared build
+RUN pnpm --filter @arcatv/web build
 
 # ---- runtime: static file server, minimal, non-root image ----
 FROM node:${NODE_VERSION} AS runtime

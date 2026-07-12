@@ -1,7 +1,7 @@
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { FavoriteResponse } from '@bingelog/shared';
+import type { FavoriteResponse } from '@arcatv/shared';
 
 import { EmptyState } from '../../components/ui/EmptyState.js';
 import { ErrorBanner } from '../../components/ui/ErrorBanner.js';

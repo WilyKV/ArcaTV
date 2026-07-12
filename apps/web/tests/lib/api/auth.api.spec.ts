@@ -5,7 +5,7 @@ import {
   type MeResponse,
   type RegisterRequest,
   type RegisterResponse,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getMe, login, logout, refresh, register } from '../../../src/lib/api/endpoints/auth.api.js';

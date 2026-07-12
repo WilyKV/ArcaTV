@@ -1,6 +1,6 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
-import type { ShowEpisodesViewResponse } from '@bingelog/shared';
+import type { ShowEpisodesViewResponse } from '@arcatv/shared';
 
 import { getShowEpisodesView } from '../../../lib/api/endpoints/tracking.api.js';
 

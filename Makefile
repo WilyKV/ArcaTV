@@ -1,4 +1,4 @@
-# Bingelog — raccourcis de dev (ports non-défaut, définis dans .env)
+# ArcaTV — raccourcis de dev (ports non-défaut, définis dans .env)
 # Postgres tourne en Docker, l'API et le front tournent sur l'hôte.
 # Usage : `make` (aide), `make dev`, `make api`, `make web`, `make db`...
 SHELL := /bin/bash
@@ -24,16 +24,16 @@ db-stop: ## Arrête le conteneur Postgres
 	docker compose stop postgres
 
 migrate: ## Applique les migrations Prisma
-	@$(LOADENV); pnpm --filter @bingelog/api prisma:migrate:deploy
+	@$(LOADENV); pnpm --filter @arcatv/api prisma:migrate:deploy
 
 seed: ## Remplit la base (seed)
-	@$(LOADENV); pnpm --filter @bingelog/api prisma:seed
+	@$(LOADENV); pnpm --filter @arcatv/api prisma:seed
 
 api: ## Lance l'API NestJS en watch (env depuis .env)
-	@$(LOADENV); pnpm --filter @bingelog/api dev
+	@$(LOADENV); pnpm --filter @arcatv/api dev
 
 web: ## Lance le front Vite en dev (env depuis .env)
-	@$(LOADENV); pnpm --filter @bingelog/web dev
+	@$(LOADENV); pnpm --filter @arcatv/web dev
 
 dev: db ## DB (Docker) + API + front en parallèle
 	@$(LOADENV); pnpm dev

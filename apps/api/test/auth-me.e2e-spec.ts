@@ -8,7 +8,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { PrismaClient } from '@prisma/client';
 import { JwtService } from '@nestjs/jwt';
 import { ZodValidationPipe } from 'nestjs-zod';
-import { meResponseSchema, type AccessTokenResponse, type ProblemDetails } from '@bingelog/shared';
+import { meResponseSchema, type AccessTokenResponse, type ProblemDetails } from '@arcatv/shared';
 import { describe, expect, it, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 
@@ -59,9 +59,9 @@ describe('GET /api/v1/auth/me (e2e)', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -184,7 +184,7 @@ describe('GET /api/v1/auth/me (e2e)', () => {
   // --------------------------------------------------------------------------
   describe('with a valid access token', () => {
     it('returns 200 with exactly the registered user, matching meResponseSchema and no sensitive fields', async () => {
-      const email = 'me-valid-token@bingelog.test';
+      const email = 'me-valid-token@arcatv.test';
       const displayName = 'Me Endpoint User';
       const { accessToken } = await registerAndLogin(email, displayName);
 
@@ -210,8 +210,8 @@ describe('GET /api/v1/auth/me (e2e)', () => {
     });
 
     it('resolves the user identified by the token\'s sub claim, not just "some" user', async () => {
-      const firstEmail = 'me-first-user@bingelog.test';
-      const secondEmail = 'me-second-user@bingelog.test';
+      const firstEmail = 'me-first-user@arcatv.test';
+      const secondEmail = 'me-second-user@arcatv.test';
       await registerAndLogin(firstEmail, 'First User');
       const { accessToken: secondAccessToken } = await registerAndLogin(
         secondEmail,
@@ -240,7 +240,7 @@ describe('GET /api/v1/auth/me (e2e)', () => {
       const response = await request(httpServer())
         .post('/api/v1/auth/register')
         .send({
-          email: 'me-suite-no-regression-register@bingelog.test',
+          email: 'me-suite-no-regression-register@arcatv.test',
           password: STRONG_PASSWORD,
           displayName: 'No Regression',
         });
@@ -249,7 +249,7 @@ describe('GET /api/v1/auth/me (e2e)', () => {
     });
 
     it('POST /api/v1/auth/login still returns 200 with no Authorization header for valid credentials', async () => {
-      const email = 'me-suite-no-regression-login@bingelog.test';
+      const email = 'me-suite-no-regression-login@arcatv.test';
       await request(httpServer())
         .post('/api/v1/auth/register')
         .send({ email, password: STRONG_PASSWORD, displayName: 'No Regression' });

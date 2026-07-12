@@ -58,9 +58,9 @@ describe('refresh-token rotation atomicity under concurrency (InitialPrompt.md Â
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -101,7 +101,7 @@ describe('refresh-token rotation atomicity under concurrency (InitialPrompt.md Â
   it(
     'allows only ONE of two concurrent /auth/refresh requests presenting the same valid token to succeed',
     async () => {
-      const email = 'concurrent-refresh@bingelog.test';
+      const email = 'concurrent-refresh@arcatv.test';
 
       await request(httpServer())
         .post('/api/v1/auth/register')

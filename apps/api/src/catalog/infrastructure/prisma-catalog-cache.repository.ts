@@ -7,7 +7,7 @@ import {
   type EpisodeFiche,
   type MovieFiche,
   type ShowSeasonAggregate,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 
 import { PrismaService } from '../../common/prisma/prisma.service.js';
 import type {

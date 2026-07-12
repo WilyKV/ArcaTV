@@ -28,7 +28,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { JSX, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { TrackStatus, type TrackedItemResponse } from '@bingelog/shared';
+import { TrackStatus, type TrackedItemResponse } from '@arcatv/shared';
 
 interface AddTrackedItemMutationInput {
   readonly tmdbId: number;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { MAX_SEARCH_QUERY_LENGTH } from '@bingelog/shared';
+import { MAX_SEARCH_QUERY_LENGTH } from '@arcatv/shared';
 
 import { parseMovieRow } from './movie.parser.js';
 
@@ -194,10 +194,10 @@ import { parseMovieRow } from './movie.parser.js';
  *
  * BOUND VALUE & LOCATION — do not invent a new magic number:
  *   `MAX_SEARCH_QUERY_LENGTH` (packages/shared/src/contracts/catalog.contract.ts,
- *   currently `200`) is already exported from `@bingelog/shared` and is the
+ *   currently `200`) is already exported from `@arcatv/shared` and is the
  *   REAL downstream constraint this guard exists to front-run. Recommended:
  *   in `movie.parser.ts`, `import { MAX_SEARCH_QUERY_LENGTH } from
- *   '@bingelog/shared';` and either use it directly or alias it locally,
+ *   '@arcatv/shared';` and either use it directly or alias it locally,
  *   e.g. `const MAX_MOVIE_NAME_LENGTH = MAX_SEARCH_QUERY_LENGTH;` with a
  *   one-line comment explaining the alignment (this spec does the same
  *   aliasing below — keep the two in lockstep, do NOT hardcode `200` a

@@ -1,8 +1,8 @@
-# CLAUDE.md — Mémoire Bingelog
+# CLAUDE.md — Mémoire ArcaTV
 
 ## Vue d'ensemble
 
-**Bingelog** est une application web-first de suivi de séries et films, du type « TV Time », conçue comme une PWA installable. Son **cœur fonctionnel** est l'import fiable de l'export GDPR de TV Time (plateforme fermant le 15/07/2026).
+**ArcaTV** est une application web-first de suivi de séries et films, du type « TV Time », conçue comme une PWA installable. Son **cœur fonctionnel** est l'import fiable de l'export GDPR de TV Time (plateforme fermant le 15/07/2026).
 
 - **Licence** : AGPL-3.0-only
 - **Marque** : identité originale (assets propres, aucune mention « TV Time » en UI sauf phrase factuelle d'import)
@@ -24,7 +24,7 @@ TVTimeRenew/
 │   ├── api/              (NestJS 11 backend)
 │   └── web/              (React 19 + Vite frontend)
 ├── packages/
-│   └── shared/           (contrats Zod : @bingelog/shared)
+│   └── shared/           (contrats Zod : @arcatv/shared)
 ├── docs/
 │   ├── adr/              (Architecture Decision Records)
 │   └── import-schema.md  (export GDPR TV Time réel)
@@ -58,7 +58,7 @@ TVTimeRenew/
 ### Shared (`packages/shared`)
 - **Contrats** : schémas Zod `.strict()`, source de vérité API↔front
 - **Tests** : Vitest
-- **Exports** : `@bingelog/shared` (npm)
+- **Exports** : `@arcatv/shared` (npm)
 
 ## Commandes clés
 
@@ -72,9 +72,9 @@ pnpm -w typecheck
 pnpm -w lint
 
 # Par package
-pnpm --filter @bingelog/{api,web,shared} test
-pnpm --filter @bingelog/{api,web,shared} build
-pnpm --filter @bingelog/{api,web,shared} lint
+pnpm --filter @arcatv/{api,web,shared} test
+pnpm --filter @arcatv/{api,web,shared} build
+pnpm --filter @arcatv/{api,web,shared} lint
 ```
 
 **DB** : Postgres sur port **5533** (`.env`)
@@ -90,7 +90,7 @@ pnpm --filter @bingelog/{api,web,shared} lint
 
 ### DTOs & Validation
 - DTOs via `nestjs-zod` : `createZodDto(schema)`
-- Schémas Zod toujours dans `@bingelog/shared` (jamais redéclarés côté front)
+- Schémas Zod toujours dans `@arcatv/shared` (jamais redéclarés côté front)
 - `.strict()` obligatoire
 
 ### Isolation IDOR/BOLA (ADR-0009)
@@ -149,7 +149,7 @@ Voir `docs/adr/` :
 | 0002 | REST vs GraphQL | REST (RFC 7807, plus simple) |
 | 0003 | Licence & Nom | AGPL-3.0-only, marque originale |
 | 0006 | Soft-delete email RGPD | Colonne tombstone pour RGPD Article 17 |
-| 0007 | Shared Kernel | Zod en `@bingelog/shared` |
+| 0007 | Shared Kernel | Zod en `@arcatv/shared` |
 | 0008 | Auth Guard global | Guard JWT fail-closed, `@Public()` explicite |
 | 0009 | Isolation BOLA/IDOR | userId via `@CurrentUser()`, 404 uniforme |
 | 0010 | Idempotence | Contraintes UNIQUE + upsert, catch P2002 |

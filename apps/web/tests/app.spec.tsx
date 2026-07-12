@@ -24,7 +24,7 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { AccessTokenResponse, MeResponse } from '@bingelog/shared';
+import type { AccessTokenResponse, MeResponse } from '@arcatv/shared';
 
 const authApi = vi.hoisted(() => ({
   register: vi.fn(),

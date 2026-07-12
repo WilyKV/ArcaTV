@@ -37,7 +37,7 @@ import { ListLibraryUseCase } from './list-library.use-case.js';
  *     // own ordering verbatim, it never re-sorts `items` itself.
  *     //
  *     // Library overhaul v2 (L3): `findPage`'s input widens with `search`,
- *     // `mediaType`, `ratingMin`, `sort` and `order` (see @bingelog/shared's
+ *     // `mediaType`, `ratingMin`, `sort` and `order` (see @arcatv/shared's
  *     // libraryQuerySchema, already merged in L2). `status` here is — and
  *     // already was — interpreted as the EFFECTIVE (derived) status, not the
  *     // raw persisted column: e.g. `status: 'COMPLETED'` must match a
@@ -72,7 +72,7 @@ import { ListLibraryUseCase } from './list-library.use-case.js';
  *       // own input (mirroring how `status` is already optional) — `sort`
  *       // and `order` default respectively to 'updatedAt' and 'desc' INSIDE
  *       // `execute()` itself when omitted, exactly like
- *       // @bingelog/shared's libraryQuerySchema defaults, so the reader
+ *       // @arcatv/shared's libraryQuerySchema defaults, so the reader
  *       // always receives a fully-resolved, non-optional `sort`/`order`
  *       // pair. (Whether the HTTP layer's Zod parsing has already resolved
  *       // these before they even reach the use-case is irrelevant here —

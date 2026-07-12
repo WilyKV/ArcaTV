@@ -37,7 +37,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { NextEpisodeSummary } from '@bingelog/shared';
+import type { NextEpisodeSummary } from '@arcatv/shared';
 
 import i18n from '../../../src/i18n/index.js';
 // Imported after the type-only imports above; the module itself does not

@@ -7,7 +7,7 @@
  *     (useUnmarkEpisodeWatched) — the hook itself.
  *   - src/lib/api/endpoints/tracking.api.ts's `unmarkEpisodeWatched` export
  *     — the client function it calls. The backend route already exists and
- *     is documented in @bingelog/shared's tracking.contract.ts as
+ *     is documented in @arcatv/shared's tracking.contract.ts as
  *     `DELETE /api/v1/tracking/episodes/:episodeId/watched` (204 No Content,
  *     idempotent — unmarking an already-unwatched episode is a no-op). This
  *     spec mocks the whole `tracking.api.js` module (one level above the

@@ -1,4 +1,4 @@
-import type { ListItemMediaType } from '@bingelog/shared';
+import type { ListItemMediaType } from '@arcatv/shared';
 
 import { assertOwnedList } from '../assert-owned-list.js';
 import { ListMediaNotFoundError, ListProviderUnavailableError } from '../../domain/errors.js';

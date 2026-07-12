@@ -14,7 +14,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { StrictMode, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createProblemDetails, type AccessTokenResponse, type MeResponse, type RegisterRequest } from '@bingelog/shared';
+import { createProblemDetails, type AccessTokenResponse, type MeResponse, type RegisterRequest } from '@arcatv/shared';
 
 import { ApiError } from '../../src/lib/api/errors.js';
 import { tokenStore } from '../../src/lib/auth/token-store.js';

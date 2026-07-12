@@ -18,7 +18,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import type { JSX, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { WatchProvidersResponse } from '@bingelog/shared';
+import type { WatchProvidersResponse } from '@arcatv/shared';
 
 const catalogApiMocks = vi.hoisted(() => ({
   getWatchProviders: vi.fn<(mediaType: 'show' | 'movie', tmdbId: number, region?: string) => Promise<WatchProvidersResponse>>(),

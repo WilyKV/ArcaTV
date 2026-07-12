@@ -1,7 +1,7 @@
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { LibraryItem } from '@bingelog/shared';
+import type { LibraryItem } from '@arcatv/shared';
 
 import { PosterImage } from '../../../components/ui/PosterImage.js';
 

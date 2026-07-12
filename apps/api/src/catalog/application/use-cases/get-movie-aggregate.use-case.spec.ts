@@ -1,4 +1,4 @@
-import type { MovieFiche } from '@bingelog/shared';
+import type { MovieFiche } from '@arcatv/shared';
 import { describe, expect, it, jest } from '@jest/globals';
 
 import type { GetMovieDetailsResult } from './get-movie-details.use-case.js';

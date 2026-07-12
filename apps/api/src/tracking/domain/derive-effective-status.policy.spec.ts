@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { TrackStatus } from '@bingelog/shared';
+import { TrackStatus } from '@arcatv/shared';
 
 import { deriveEffectiveStatus } from './derive-effective-status.policy.js';
 

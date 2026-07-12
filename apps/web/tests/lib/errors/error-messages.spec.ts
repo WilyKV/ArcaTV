@@ -11,13 +11,13 @@
  * call `t(authErrorMessageKey(error))`.
  *
  * We build real `ApiError` instances via `createProblemDetails` (from
- * `@bingelog/shared`) rather than hand-rolling problem objects, matching the
+ * `@arcatv/shared`) rather than hand-rolling problem objects, matching the
  * existing convention in tests/lib/api/errors.spec.ts and
  * tests/context/auth-context.spec.tsx.
  */
 import { describe, expect, it } from 'vitest';
 
-import { AuthErrorCode, createProblemDetails, type ProblemDetails } from '@bingelog/shared';
+import { AuthErrorCode, createProblemDetails, type ProblemDetails } from '@arcatv/shared';
 
 import { ApiError } from '../../../src/lib/api/errors.js';
 import { authErrorMessageKey } from '../../../src/lib/errors/error-messages.js';

@@ -1,10 +1,10 @@
-import type { LibrarySort, LibrarySortOrder, TrackStatus } from '@bingelog/shared';
+import type { LibrarySort, LibrarySortOrder, TrackStatus } from '@arcatv/shared';
 
 import { deriveEffectiveStatus } from '../../domain/derive-effective-status.policy.js';
 import { calculateShowProgress } from '../../domain/progress-policy.js';
 import type { ProgressResult } from './get-progress.use-case.js';
 
-/** Library overhaul v2 (L3) defaults — mirrors @bingelog/shared's libraryQuerySchema defaults. */
+/** Library overhaul v2 (L3) defaults — mirrors @arcatv/shared's libraryQuerySchema defaults. */
 const DEFAULT_SORT: LibrarySort = 'updatedAt';
 const DEFAULT_ORDER: LibrarySortOrder = 'desc';
 
@@ -19,7 +19,7 @@ const DEFAULT_ORDER: LibrarySortOrder = 'desc';
  */
 
 /**
- * `status` is a plain `string` here (not `@bingelog/shared`'s `TrackStatus`
+ * `status` is a plain `string` here (not `@arcatv/shared`'s `TrackStatus`
  * literal union) — see `TrackedItemRecord.status`'s doc comment for why: the
  * literal narrowing happens once, at `tracking.controller.ts`'s
  * `libraryResponseSchema.parse()` boundary.

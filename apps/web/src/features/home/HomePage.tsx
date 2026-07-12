@@ -1,4 +1,4 @@
-import { TrackStatus, type FavoriteResponse, type LibraryItem } from '@bingelog/shared';
+import { TrackStatus, type FavoriteResponse, type LibraryItem } from '@arcatv/shared';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 

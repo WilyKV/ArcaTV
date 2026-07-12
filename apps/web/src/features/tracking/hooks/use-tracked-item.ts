@@ -1,6 +1,6 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
-import type { LibraryItem } from '@bingelog/shared';
+import type { LibraryItem } from '@arcatv/shared';
 
 import { getLibrary } from '../../../lib/api/endpoints/tracking.api.js';
 

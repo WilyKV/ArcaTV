@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "Bingelog",
+    "name": "ArcaTV",
     "loading": "Chargement de l'application…"
   },
   "common": {
@@ -22,7 +22,7 @@
     "logout": "Déconnexion"
   },
   "home": {
-    "title": "Bienvenue sur Bingelog",
+    "title": "Bienvenue sur ArcaTV",
     "subtitle": "Votre bibliothèque de séries et de films, bientôt ici.",
     "status": "Statut de l'API",
     "shows": "Séries",

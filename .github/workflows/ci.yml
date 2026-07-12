@@ -87,13 +87,13 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build packages/shared
-        run: pnpm --filter @bingelog/shared build
+        run: pnpm --filter @arcatv/shared build
 
       - name: Run integration tests
         # Docker is preinstalled and running on GitHub-hosted ubuntu runners,
         # which is all @testcontainers/postgresql needs (see
         # apps/api/test/prisma-constraints.integration-spec.ts).
-        run: pnpm --filter @bingelog/api test:integration
+        run: pnpm --filter @arcatv/api test:integration
 
   build-docker:
     name: Build Docker images
@@ -112,7 +112,7 @@ jobs:
           context: .
           file: apps/api/Dockerfile
           push: false
-          tags: bingelog-api:ci
+          tags: arcatv-api:ci
           cache-from: type=gha,scope=api
           cache-to: type=gha,mode=max,scope=api
 
@@ -122,6 +122,6 @@ jobs:
           context: .
           file: apps/web/Dockerfile
           push: false
-          tags: bingelog-web:ci
+          tags: arcatv-web:ci
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web

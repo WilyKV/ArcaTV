@@ -300,7 +300,7 @@ describe('importJobResponseSchema', () => {
  *     type ImportJobIdParam,
  *   } from './import.contract.js';
  *
- * so `@bingelog/shared` re-exports it like every other contract symbol. The
+ * so `@arcatv/shared` re-exports it like every other contract symbol. The
  * list schema is a PLAIN `z.array(...)` (no `{ items: [...] }` envelope) — the
  * import list endpoint returns a bare JSON array. Because each element is the
  * already-`.strict()` `importJobResponseSchema`, per-item extra-field

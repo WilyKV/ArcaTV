@@ -84,7 +84,7 @@ interface UserAccountRecord {
 function buildUser(overrides: Partial<UserAccountRecord> = {}): UserAccountRecord {
   return {
     id: 'user-1',
-    email: 'jane@bingelog.test',
+    email: 'jane@arcatv.test',
     passwordHash: 'hashed-password',
     failedAttempts: 0,
     lockedUntil: null,
@@ -198,7 +198,7 @@ describe('LoginUseCase', () => {
     const useCase = createUseCase(deps);
 
     const result = await useCase.execute({
-      email: 'jane@bingelog.test',
+      email: 'jane@arcatv.test',
       password: 'correct-password',
     });
 
@@ -212,7 +212,7 @@ describe('LoginUseCase', () => {
     const deps = createDeps(buildUser());
     const useCase = createUseCase(deps);
 
-    await useCase.execute({ email: 'jane@bingelog.test', password: 'correct-password' });
+    await useCase.execute({ email: 'jane@arcatv.test', password: 'correct-password' });
 
     expect(deps.refreshTokenRepository.create).toHaveBeenCalledWith(
       expect.objectContaining({ tokenHash: 'hash(raw-refresh-token)' }),
@@ -225,7 +225,7 @@ describe('LoginUseCase', () => {
     const deps = createDeps(buildUser());
     const useCase = createUseCase(deps);
 
-    await useCase.execute({ email: 'jane@bingelog.test', password: 'correct-password' });
+    await useCase.execute({ email: 'jane@arcatv.test', password: 'correct-password' });
 
     const createArg = firstCallArg(deps.refreshTokenRepository.create);
     expect(typeof createArg.familyId).toBe('string');
@@ -236,7 +236,7 @@ describe('LoginUseCase', () => {
     const deps = createDeps(buildUser({ failedAttempts: 3 }));
     const useCase = createUseCase(deps);
 
-    await useCase.execute({ email: 'jane@bingelog.test', password: 'correct-password' });
+    await useCase.execute({ email: 'jane@arcatv.test', password: 'correct-password' });
 
     expect(deps.userRepository.updateLockoutState).toHaveBeenCalledWith('user-1', {
       failedAttempts: 0,
@@ -249,7 +249,7 @@ describe('LoginUseCase', () => {
     const useCase = createUseCase(deps);
 
     await expect(
-      useCase.execute({ email: 'ghost@bingelog.test', password: 'whatever' }),
+      useCase.execute({ email: 'ghost@arcatv.test', password: 'whatever' }),
     ).rejects.toBeInstanceOf(InvalidCredentialsError);
   });
 
@@ -259,7 +259,7 @@ describe('LoginUseCase', () => {
     const useCase = createUseCase(deps);
 
     await expect(
-      useCase.execute({ email: 'jane@bingelog.test', password: 'wrong-password' }),
+      useCase.execute({ email: 'jane@arcatv.test', password: 'wrong-password' }),
     ).rejects.toBeInstanceOf(InvalidCredentialsError);
   });
 
@@ -270,10 +270,10 @@ describe('LoginUseCase', () => {
 
     const [unknownEmailError, wrongPasswordError] = await Promise.all([
       createUseCase(unknownEmailDeps)
-        .execute({ email: 'ghost@bingelog.test', password: 'whatever' })
+        .execute({ email: 'ghost@arcatv.test', password: 'whatever' })
         .catch((error: unknown) => error),
       createUseCase(wrongPasswordDeps)
-        .execute({ email: 'jane@bingelog.test', password: 'wrong-password' })
+        .execute({ email: 'jane@arcatv.test', password: 'wrong-password' })
         .catch((error: unknown) => error),
     ]);
 
@@ -294,7 +294,7 @@ describe('LoginUseCase', () => {
     const useCase = createUseCase(deps);
 
     await expect(
-      useCase.execute({ email: 'jane@bingelog.test', password: 'wrong-password' }),
+      useCase.execute({ email: 'jane@arcatv.test', password: 'wrong-password' }),
     ).rejects.toBeInstanceOf(InvalidCredentialsError);
 
     expect(deps.userRepository.incrementFailedAttempts).toHaveBeenCalledWith('user-1', NOW);
@@ -310,7 +310,7 @@ describe('LoginUseCase', () => {
     const useCase = createUseCase(deps);
 
     await expect(
-      useCase.execute({ email: 'jane@bingelog.test', password: 'wrong-password' }),
+      useCase.execute({ email: 'jane@arcatv.test', password: 'wrong-password' }),
     ).rejects.toBeInstanceOf(InvalidCredentialsError);
 
     expect(deps.userRepository.incrementFailedAttempts).toHaveBeenCalledWith('user-1', NOW);
@@ -326,7 +326,7 @@ describe('LoginUseCase', () => {
     const useCase = createUseCase(deps);
 
     await expect(
-      useCase.execute({ email: 'jane@bingelog.test', password: 'wrong-password' }),
+      useCase.execute({ email: 'jane@arcatv.test', password: 'wrong-password' }),
     ).rejects.toBeInstanceOf(InvalidCredentialsError);
 
     // `updateLockoutState` is a blind "set to this precomputed value" write.
@@ -344,7 +344,7 @@ describe('LoginUseCase', () => {
     const useCase = createUseCase(deps);
 
     await expect(
-      useCase.execute({ email: 'ghost@bingelog.test', password: 'whatever' }),
+      useCase.execute({ email: 'ghost@arcatv.test', password: 'whatever' }),
     ).rejects.toBeInstanceOf(InvalidCredentialsError);
 
     // Returning immediately for an unknown email (skipping the hash
@@ -363,7 +363,7 @@ describe('LoginUseCase', () => {
     const useCase = createUseCase(deps);
 
     await expect(
-      useCase.execute({ email: 'jane@bingelog.test', password: 'correct-password' }),
+      useCase.execute({ email: 'jane@arcatv.test', password: 'correct-password' }),
     ).rejects.toBeInstanceOf(AccountLockedError);
 
     expect(deps.passwordHasher.verify).not.toHaveBeenCalled();
@@ -376,7 +376,7 @@ describe('LoginUseCase', () => {
     const useCase = createUseCase(deps);
 
     const result = await useCase.execute({
-      email: 'jane@bingelog.test',
+      email: 'jane@arcatv.test',
       password: 'correct-password',
     });
 
@@ -390,7 +390,7 @@ describe('LoginUseCase', () => {
       const useCase = createUseCase(deps);
 
       await expect(
-        useCase.execute({ email: 'not-invited@bingelog.test', password: 'whatever' }),
+        useCase.execute({ email: 'not-invited@arcatv.test', password: 'whatever' }),
       ).rejects.toBeInstanceOf(InvalidCredentialsError);
     });
 
@@ -399,7 +399,7 @@ describe('LoginUseCase', () => {
       const useCase = createUseCase(deps);
 
       await expect(
-        useCase.execute({ email: 'not-invited@bingelog.test', password: 'whatever' }),
+        useCase.execute({ email: 'not-invited@arcatv.test', password: 'whatever' }),
       ).rejects.toBeInstanceOf(InvalidCredentialsError);
 
       expect(deps.userRepository.findByEmail).not.toHaveBeenCalled();
@@ -410,7 +410,7 @@ describe('LoginUseCase', () => {
       const useCase = createUseCase(deps);
 
       await expect(
-        useCase.execute({ email: 'not-invited@bingelog.test', password: 'whatever' }),
+        useCase.execute({ email: 'not-invited@arcatv.test', password: 'whatever' }),
       ).rejects.toBeInstanceOf(InvalidCredentialsError);
 
       expect(deps.passwordHasher.verify).toHaveBeenCalledTimes(1);
@@ -423,10 +423,10 @@ describe('LoginUseCase', () => {
 
       const [notAllowedError, unknownEmailError] = await Promise.all([
         createUseCase(notAllowedDeps)
-          .execute({ email: 'not-invited@bingelog.test', password: 'whatever' })
+          .execute({ email: 'not-invited@arcatv.test', password: 'whatever' })
           .catch((error: unknown) => error),
         createUseCase(unknownEmailDeps)
-          .execute({ email: 'ghost@bingelog.test', password: 'whatever' })
+          .execute({ email: 'ghost@arcatv.test', password: 'whatever' })
           .catch((error: unknown) => error),
       ]);
 
@@ -438,16 +438,16 @@ describe('LoginUseCase', () => {
     });
 
     it('allows login to proceed normally when the email is present in a restrictive allowlist', async () => {
-      const deps = createDeps(buildUser(), (email) => email === 'jane@bingelog.test');
+      const deps = createDeps(buildUser(), (email) => email === 'jane@arcatv.test');
       const useCase = createUseCase(deps);
 
       const result = await useCase.execute({
-        email: 'jane@bingelog.test',
+        email: 'jane@arcatv.test',
         password: 'correct-password',
       });
 
       expect(result.accessToken).toBe('access-token');
-      expect(deps.userRepository.findByEmail).toHaveBeenCalledWith('jane@bingelog.test');
+      expect(deps.userRepository.findByEmail).toHaveBeenCalledWith('jane@arcatv.test');
     });
 
     it('allows login to proceed normally when the allowlist is empty (no restriction), using the real EmailAllowlistPolicy', async () => {
@@ -459,7 +459,7 @@ describe('LoginUseCase', () => {
       });
 
       const result = await useCase.execute({
-        email: 'jane@bingelog.test',
+        email: 'jane@arcatv.test',
         password: 'correct-password',
       });
 

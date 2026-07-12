@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
 
-import type { BulkMarkWatchedResponse } from '@bingelog/shared';
+import type { BulkMarkWatchedResponse } from '@arcatv/shared';
 
 import { markSeasonWatched } from '../../../lib/api/endpoints/tracking.api.js';
 

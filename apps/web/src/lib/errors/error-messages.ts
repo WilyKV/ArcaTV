@@ -1,4 +1,4 @@
-import { AuthErrorCode } from '@bingelog/shared';
+import { AuthErrorCode } from '@arcatv/shared';
 
 import { ApiError } from '../api/errors.js';
 

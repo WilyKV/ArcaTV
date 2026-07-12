@@ -1,4 +1,4 @@
-import type { FavoriteMediaType } from '@bingelog/shared';
+import type { FavoriteMediaType } from '@arcatv/shared';
 
 import { FavoriteMediaNotFoundError, FavoriteProviderUnavailableError } from '../../domain/errors.js';
 import type { FavoriteRecord } from '../favorite.js';

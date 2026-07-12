@@ -13,7 +13,7 @@ import type {
   ListListsResponse,
   ListResponse,
   ProblemDetails,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 import { describe, expect, it, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 
@@ -76,9 +76,9 @@ describe('lists isolation (e2e) — strict per-user scoping, 404 not 403, includ
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -172,8 +172,8 @@ describe('lists isolation (e2e) — strict per-user scoping, 404 not 403, includ
     let itemIdA: string;
 
     beforeAll(async () => {
-      const userA = await registerAndLogin('lists-isolation-user-a@bingelog.test');
-      const userB = await registerAndLogin('lists-isolation-user-b@bingelog.test');
+      const userA = await registerAndLogin('lists-isolation-user-a@arcatv.test');
+      const userB = await registerAndLogin('lists-isolation-user-b@arcatv.test');
       tokenA = userA.accessToken;
       tokenB = userB.accessToken;
 
@@ -283,7 +283,7 @@ describe('lists isolation (e2e) — strict per-user scoping, 404 not 403, includ
     let itemOfListB: string;
 
     beforeAll(async () => {
-      const userX = await registerAndLogin('lists-isolation-crossed-user@bingelog.test');
+      const userX = await registerAndLogin('lists-isolation-crossed-user@arcatv.test');
       tokenX = userX.accessToken;
 
       const createListAResponse = await request(httpServer())

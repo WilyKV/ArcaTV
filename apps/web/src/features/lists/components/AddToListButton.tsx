@@ -1,7 +1,7 @@
 import { useState, type JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { ListItemMediaType } from '@bingelog/shared';
+import type { ListItemMediaType } from '@arcatv/shared';
 
 import { Button } from '../../../components/ui/Button.js';
 import { Spinner } from '../../../components/ui/Spinner.js';

@@ -45,7 +45,7 @@ import { tmdbIdSchema } from './catalog.contract.js';
 // Wire-level target-type discriminator for ratings' HTTP boundary.
 // Deliberately lower-case (`show`/`season`/`episode`/`movie`), matching
 // `trackedItemMediaTypeSchema`'s convention (tracking.contract.ts) — this is
-// NOT the same enum as `@bingelog/shared`'s upper-case, internal
+// NOT the same enum as `@arcatv/shared`'s upper-case, internal
 // `ratableMediaTypeSchema` (enums/media-type.enum.ts). The application layer
 // maps one to the other explicitly; this schema never mixes them.
 // ---------------------------------------------------------------------------

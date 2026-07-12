@@ -6,7 +6,7 @@ import { TmdbHttpClient } from './tmdb-http-client.js';
 /**
  * Adapts TmdbHttpClient's `getShowDetails` to the `fetchShowDetails` name
  * GetOrSyncShowUseCase's provider port expects. Now that the port is typed
- * directly against `@bingelog/shared`'s `ShowFiche`/`SeasonFiche`/
+ * directly against `@arcatv/shared`'s `ShowFiche`/`SeasonFiche`/
  * `EpisodeFiche` (the same shapes `TmdbHttpClient.getShowDetails` already
  * returns), there is nothing left to rebuild or reshape — this is a pure
  * rename.

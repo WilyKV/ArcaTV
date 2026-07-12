@@ -31,7 +31,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import type { ImportStatus } from '@bingelog/shared';
+import type { ImportStatus } from '@arcatv/shared';
 
 import {
   IMPORT_POLL_INTERVAL_MS,

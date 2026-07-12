@@ -30,7 +30,7 @@
  * `type`/`page`. It branches the URL path on `mediaType` between
  * `/catalog/shows/:tmdbId/watch-providers` and
  * `/catalog/movies/:tmdbId/watch-providers`, and parses the response via
- * `watchProvidersResponseSchema` (`@bingelog/shared`) — a malformed response
+ * `watchProvidersResponseSchema` (`@arcatv/shared`) — a malformed response
  * body (e.g. a `region` that isn't a 2-letter code) must therefore surface as
  * a Zod validation failure, not a silently-accepted malformed value.
  */
@@ -43,7 +43,7 @@ import {
   type SearchCatalogResult,
   type ShowAggregate,
   type WatchProvidersResponse,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 
 import { getMovie, getShow, getWatchProviders, searchCatalog } from '../../../src/lib/api/endpoints/catalog.api.js';
 import { ApiError } from '../../../src/lib/api/errors.js';

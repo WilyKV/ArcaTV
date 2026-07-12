@@ -56,7 +56,7 @@ import userEvent from '@testing-library/user-event';
 import type { JSX } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createProblemDetails, type ListDetailResponse, type ListItemResponse } from '@bingelog/shared';
+import { createProblemDetails, type ListDetailResponse, type ListItemResponse } from '@arcatv/shared';
 
 import i18n from '../../../src/i18n/index.js';
 import { ApiError } from '../../../src/lib/api/errors.js';

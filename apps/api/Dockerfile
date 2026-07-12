@@ -19,9 +19,9 @@ RUN pnpm install --frozen-lockfile
 FROM deps AS build
 COPY packages/shared packages/shared
 COPY apps/api apps/api
-RUN pnpm --filter @bingelog/shared build
-RUN pnpm --filter @bingelog/api exec prisma generate
-RUN pnpm --filter @bingelog/api build
+RUN pnpm --filter @arcatv/shared build
+RUN pnpm --filter @arcatv/api exec prisma generate
+RUN pnpm --filter @arcatv/api build
 
 # ---- prod-deps: production-only node_modules, no devDependencies ----
 FROM base AS prod-deps
@@ -32,7 +32,7 @@ RUN pnpm install --frozen-lockfile --prod
 # The Prisma client is generated into node_modules/.pnpm — regenerate it here
 # too so the production install has the query engine matching this schema.
 COPY apps/api/prisma apps/api/prisma
-RUN pnpm --filter @bingelog/api exec prisma generate
+RUN pnpm --filter @arcatv/api exec prisma generate
 
 # ---- runtime: minimal, non-root image ----
 FROM node:${NODE_VERSION} AS runtime

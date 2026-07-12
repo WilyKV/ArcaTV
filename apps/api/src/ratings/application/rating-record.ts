@@ -1,4 +1,4 @@
-import type { RatingTargetType } from '@bingelog/shared';
+import type { RatingTargetType } from '@arcatv/shared';
 
 /**
  * Shared shape returned by every `RatingsRepositoryPort` method (mirrors

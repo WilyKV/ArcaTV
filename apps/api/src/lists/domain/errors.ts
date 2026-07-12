@@ -1,4 +1,4 @@
-import { ListsErrorCode } from '@bingelog/shared';
+import { ListsErrorCode } from '@arcatv/shared';
 
 /**
  * Domain error vocabulary for the `lists` module — mirrors

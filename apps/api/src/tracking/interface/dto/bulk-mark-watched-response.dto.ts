@@ -1,4 +1,4 @@
-import { bulkMarkWatchedResponseSchema } from '@bingelog/shared';
+import { bulkMarkWatchedResponseSchema } from '@arcatv/shared';
 import { createZodDto } from 'nestjs-zod';
 
 /**

@@ -1,4 +1,4 @@
-import { AuthErrorCode } from '@bingelog/shared';
+import { AuthErrorCode } from '@arcatv/shared';
 
 /**
  * Domain error vocabulary for the `account` (auth) module. Each class carries

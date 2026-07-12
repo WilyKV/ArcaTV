@@ -173,9 +173,9 @@ describe('import list writer (integration)', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -229,7 +229,7 @@ describe('import list writer (integration)', () => {
 
   describe('findOrCreateListByName — creates a List when none exists yet', () => {
     it('creates a new List(userId, name) with description null and isPublic false', async () => {
-      const user = await createUser('list-writer-create@bingelog.test');
+      const user = await createUser('list-writer-create@arcatv.test');
 
       const { listId } = await writer.findOrCreateListByName(user.id, 'Favorite Movies');
 
@@ -243,7 +243,7 @@ describe('import list writer (integration)', () => {
 
   describe('findOrCreateListByName — idempotence (find-or-create, never DuplicateListNameError)', () => {
     it('returns the SAME listId when called twice with the exact same (userId, name), and does not duplicate the row', async () => {
-      const user = await createUser('list-writer-replay-exact@bingelog.test');
+      const user = await createUser('list-writer-replay-exact@arcatv.test');
 
       const first = await writer.findOrCreateListByName(user.id, 'Favorite Series');
       const second = await writer.findOrCreateListByName(user.id, 'Favorite Series');
@@ -255,7 +255,7 @@ describe('import list writer (integration)', () => {
     });
 
     it('reuses the SAME list for a DIFFERENT CASING of the same name, without creating a duplicate row and without throwing', async () => {
-      const user = await createUser('list-writer-replay-ci@bingelog.test');
+      const user = await createUser('list-writer-replay-ci@arcatv.test');
 
       const first = await writer.findOrCreateListByName(user.id, 'Favorite Movies');
       await expect(writer.findOrCreateListByName(user.id, 'favorite movies')).resolves.toEqual({
@@ -270,7 +270,7 @@ describe('import list writer (integration)', () => {
     });
 
     it('never flips an existing list to isPublic on a re-run', async () => {
-      const user = await createUser('list-writer-isPublic-stable@bingelog.test');
+      const user = await createUser('list-writer-isPublic-stable@arcatv.test');
 
       await writer.findOrCreateListByName(user.id, 'Favorites');
       await writer.findOrCreateListByName(user.id, 'Favorites');
@@ -280,7 +280,7 @@ describe('import list writer (integration)', () => {
     });
 
     it('a genuine race — two concurrent calls with the same (userId, name) — still leaves exactly one List row', async () => {
-      const user = await createUser('list-writer-race@bingelog.test');
+      const user = await createUser('list-writer-race@arcatv.test');
 
       const [first, second] = await Promise.all([
         writer.findOrCreateListByName(user.id, 'Concurrent List'),
@@ -296,8 +296,8 @@ describe('import list writer (integration)', () => {
 
   describe('findOrCreateListByName — isolation (scoped by userId)', () => {
     it('creates independent List rows for two different users using the exact same name', async () => {
-      const userA = await createUser('list-writer-isolation-a@bingelog.test');
-      const userB = await createUser('list-writer-isolation-b@bingelog.test');
+      const userA = await createUser('list-writer-isolation-a@arcatv.test');
+      const userB = await createUser('list-writer-isolation-b@arcatv.test');
 
       const forA = await writer.findOrCreateListByName(userA.id, 'Shared Name');
       const forB = await writer.findOrCreateListByName(userB.id, 'Shared Name');
@@ -312,7 +312,7 @@ describe('import list writer (integration)', () => {
 
   describe('upsertShowListItem — creates a ListItem targeting a show', () => {
     it('creates a new ListItem(listId, showId) at position 0 for the first item added to a list', async () => {
-      const user = await createUser('list-writer-show-item-create@bingelog.test');
+      const user = await createUser('list-writer-show-item-create@arcatv.test');
       const { listId } = await writer.findOrCreateListByName(user.id, 'Shows To Watch');
       const show = await createShow(930001);
 
@@ -328,7 +328,7 @@ describe('import list writer (integration)', () => {
     });
 
     it('assigns an incrementing position (max(position)+1) for a second, different show added to the same list', async () => {
-      const user = await createUser('list-writer-show-item-position@bingelog.test');
+      const user = await createUser('list-writer-show-item-position@arcatv.test');
       const { listId } = await writer.findOrCreateListByName(user.id, 'Shows To Watch');
       const showA = await createShow(930002);
       const showB = await createShow(930003);
@@ -344,7 +344,7 @@ describe('import list writer (integration)', () => {
 
   describe('upsertShowListItem — idempotence (create + catch P2002, no-op on replay)', () => {
     it('replaying the EXACT SAME (listId, showId) a second time does not error, does not duplicate the row, and does not bump position', async () => {
-      const user = await createUser('list-writer-show-item-replay@bingelog.test');
+      const user = await createUser('list-writer-show-item-replay@arcatv.test');
       const { listId } = await writer.findOrCreateListByName(user.id, 'Shows To Watch');
       const show = await createShow(930004);
 
@@ -359,7 +359,7 @@ describe('import list writer (integration)', () => {
 
   describe('upsertMovieListItem — creates a ListItem targeting a movie', () => {
     it('creates a new ListItem(listId, movieId) at position 0 for the first item added to a list', async () => {
-      const user = await createUser('list-writer-movie-item-create@bingelog.test');
+      const user = await createUser('list-writer-movie-item-create@arcatv.test');
       const { listId } = await writer.findOrCreateListByName(user.id, 'Favorite Movies');
       const movie = await createMovie(930005);
 
@@ -377,7 +377,7 @@ describe('import list writer (integration)', () => {
 
   describe('upsertMovieListItem — idempotence (create + catch P2002, no-op on replay)', () => {
     it('replaying the EXACT SAME (listId, movieId) a second time does not error, does not duplicate the row, and does not bump position', async () => {
-      const user = await createUser('list-writer-movie-item-replay@bingelog.test');
+      const user = await createUser('list-writer-movie-item-replay@arcatv.test');
       const { listId } = await writer.findOrCreateListByName(user.id, 'Favorite Movies');
       const movie = await createMovie(930006);
 
@@ -393,7 +393,7 @@ describe('import list writer (integration)', () => {
 
   describe('positions increment across MIXED show + movie items on the same list', () => {
     it('assigns strictly increasing positions regardless of item kind (show, movie, show)', async () => {
-      const user = await createUser('list-writer-mixed-positions@bingelog.test');
+      const user = await createUser('list-writer-mixed-positions@arcatv.test');
       const { listId } = await writer.findOrCreateListByName(user.id, 'Mixed List');
       const showA = await createShow(930007);
       const movie = await createMovie(930008);
@@ -413,7 +413,7 @@ describe('import list writer (integration)', () => {
 
   describe('upsertShowListItem / upsertMovieListItem — isolation (scoped by list, via listId)', () => {
     it('adding a show to one list never creates or affects a ListItem on a different list, even for the SAME show', async () => {
-      const user = await createUser('list-writer-item-isolation@bingelog.test');
+      const user = await createUser('list-writer-item-isolation@arcatv.test');
       const { listId: listA } = await writer.findOrCreateListByName(user.id, 'List A');
       const { listId: listB } = await writer.findOrCreateListByName(user.id, 'List B');
       const show = await createShow(930010);
@@ -488,7 +488,7 @@ describe('import list writer (integration)', () => {
    */
   describe('upsertShowListItem — position atomicity under concurrency (T-f3, no lost update from the old aggregate-then-create race)', () => {
     it('two concurrent calls adding DIFFERENT shows to the SAME list both persist, with distinct, gapless positions (no lost update, no colliding position)', async () => {
-      const user = await createUser('list-writer-concurrent-position@bingelog.test');
+      const user = await createUser('list-writer-concurrent-position@arcatv.test');
       const { listId } = await writer.findOrCreateListByName(user.id, 'Concurrent Additions');
       const showA = await createShow(930011);
       const showB = await createShow(930012);

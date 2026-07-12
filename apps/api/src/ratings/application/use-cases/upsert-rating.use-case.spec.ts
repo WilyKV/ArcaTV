@@ -7,7 +7,7 @@ import { describe, expect, it, jest } from '@jest/globals';
  * Pure use-case unit test with mocked ports — no network, no Prisma. Backs
  * `POST /api/v1/ratings` (the single, target-polymorphic UPSERT endpoint).
  * `userId` ALWAYS comes from `@CurrentUser()` (never the request body — see
- * `upsertRatingSchema` in @bingelog/shared, which has no `userId` field at
+ * `upsertRatingSchema` in @arcatv/shared, which has no `userId` field at
  * all), so this use-case's `execute()` input carries `userId` as a plain
  * constructor argument, not something parsed off the wire.
  *

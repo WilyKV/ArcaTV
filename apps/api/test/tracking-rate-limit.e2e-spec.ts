@@ -7,7 +7,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { PrismaClient } from '@prisma/client';
 import { ZodValidationPipe } from 'nestjs-zod';
-import type { AccessTokenResponse, ProblemDetails } from '@bingelog/shared';
+import type { AccessTokenResponse, ProblemDetails } from '@arcatv/shared';
 import { describe, expect, it, jest, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 
@@ -112,9 +112,9 @@ describe('tracking mutation rate limiting (security audit Medium) — integratio
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -157,14 +157,14 @@ describe('tracking mutation rate limiting (security audit Medium) — integratio
     await request(app.getHttpServer() as Parameters<typeof request>[0])
       .post('/api/v1/auth/register')
       .send({
-        email: 'tracking-rate-limit-suite@bingelog.test',
+        email: 'tracking-rate-limit-suite@arcatv.test',
         password: STRONG_PASSWORD,
         displayName: 'Tracking Rate Limit Suite',
       })
       .expect(201);
     const loginResponse = await request(app.getHttpServer() as Parameters<typeof request>[0])
       .post('/api/v1/auth/login')
-      .send({ email: 'tracking-rate-limit-suite@bingelog.test', password: STRONG_PASSWORD })
+      .send({ email: 'tracking-rate-limit-suite@arcatv.test', password: STRONG_PASSWORD })
       .expect(200);
     accessToken = (loginResponse.body as AccessTokenResponse).accessToken;
   }, 120_000);
@@ -211,7 +211,7 @@ describe('tracking mutation rate limiting (security audit Medium) — integratio
         const response = await request(httpServer())
           .post('/api/v1/auth/register')
           .send({
-            email: `tracking-rate-limit-symmetry-register-${attempt}@bingelog.test`,
+            email: `tracking-rate-limit-symmetry-register-${attempt}@arcatv.test`,
             password: STRONG_PASSWORD,
             displayName: 'Rate Limit Symmetry Probe',
           });
@@ -221,7 +221,7 @@ describe('tracking mutation rate limiting (security audit Medium) — integratio
       const throttledRegisterResponse = await request(httpServer())
         .post('/api/v1/auth/register')
         .send({
-          email: 'tracking-rate-limit-symmetry-register-overflow@bingelog.test',
+          email: 'tracking-rate-limit-symmetry-register-overflow@arcatv.test',
           password: STRONG_PASSWORD,
           displayName: 'Rate Limit Symmetry Probe',
         });
@@ -277,7 +277,7 @@ describe('tracking mutation rate limiting (security audit Medium) — integratio
       // merits, never inheriting a 429 from the tracking-mutation flood.
       const loginResponse = await request(httpServer())
         .post('/api/v1/auth/login')
-        .send({ email: 'tracking-rate-limit-non-regression-probe@bingelog.test', password: 'irrelevant-9!' });
+        .send({ email: 'tracking-rate-limit-non-regression-probe@arcatv.test', password: 'irrelevant-9!' });
       expect(loginResponse.status).not.toBe(429);
 
       const catalogSearchResponse = await request(httpServer())

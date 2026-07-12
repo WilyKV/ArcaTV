@@ -1,4 +1,4 @@
-import { DEFAULT_TRACKED_ITEM_STATUS, type TrackStatus, type TrackedItemMediaType } from '@bingelog/shared';
+import { DEFAULT_TRACKED_ITEM_STATUS, type TrackStatus, type TrackedItemMediaType } from '@arcatv/shared';
 
 import { TrackingMediaNotFoundError, TrackingProviderUnavailableError } from '../../domain/errors.js';
 import type { TrackedItemRecord } from '../tracked-item.js';

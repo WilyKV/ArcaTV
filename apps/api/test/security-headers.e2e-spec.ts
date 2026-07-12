@@ -81,7 +81,7 @@ describe('Security headers (e2e, InitialPrompt.md §10)', () => {
   it('applies the same restrictive headers on auth routes too, not just /health', async () => {
     const response = await request(httpServer)
       .post('/api/v1/auth/login')
-      .send({ email: 'nobody@bingelog.test', password: 'whatever-9!' });
+      .send({ email: 'nobody@arcatv.test', password: 'whatever-9!' });
 
     expect(response.headers['permissions-policy']).toBeDefined();
     expect(response.headers['x-content-type-options']).toBe('nosniff');

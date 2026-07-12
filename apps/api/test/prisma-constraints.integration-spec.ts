@@ -22,9 +22,9 @@ describe('Prisma schema constraints (integration)', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -59,7 +59,7 @@ describe('Prisma schema constraints (integration)', () => {
   });
 
   it('rejects a second EpisodeWatch for the same (user, episode) pair', async () => {
-    const user = await createUser('watch-uniqueness@bingelog.test');
+    const user = await createUser('watch-uniqueness@arcatv.test');
     const show = await prisma.show.create({ data: { tmdbId: 100, title: 'Watch Show' } });
     const season = await prisma.season.create({ data: { showId: show.id, seasonNumber: 1 } });
     const episode = await prisma.episode.create({
@@ -74,7 +74,7 @@ describe('Prisma schema constraints (integration)', () => {
   });
 
   it('rejects a TrackedItem with neither show_id nor movie_id set', async () => {
-    const user = await createUser('tracked-none@bingelog.test');
+    const user = await createUser('tracked-none@arcatv.test');
 
     await expect(
       prisma.trackedItem.create({
@@ -84,7 +84,7 @@ describe('Prisma schema constraints (integration)', () => {
   });
 
   it('rejects a TrackedItem with both show_id and movie_id set', async () => {
-    const user = await createUser('tracked-both@bingelog.test');
+    const user = await createUser('tracked-both@arcatv.test');
     const show = await prisma.show.create({ data: { tmdbId: 200, title: 'Exclusive Show' } });
     const movie = await prisma.movie.create({ data: { tmdbId: 201, title: 'Exclusive Movie' } });
 
@@ -96,7 +96,7 @@ describe('Prisma schema constraints (integration)', () => {
   });
 
   it('accepts a TrackedItem with exactly one of show_id/movie_id set', async () => {
-    const user = await createUser('tracked-valid@bingelog.test');
+    const user = await createUser('tracked-valid@arcatv.test');
     const show = await prisma.show.create({ data: { tmdbId: 300, title: 'Valid Show' } });
 
     await expect(

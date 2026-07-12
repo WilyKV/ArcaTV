@@ -6,7 +6,7 @@ import {
   type ImportJobResponse,
   type ImportRecordListResponse,
   type ImportRecordStatus,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 
 import { apiRequestParsed } from '../client.js';
 

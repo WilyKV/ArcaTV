@@ -106,9 +106,9 @@ describe('import rating writer (integration)', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -158,7 +158,7 @@ describe('import rating writer (integration)', () => {
 
   describe('upsertMovieRating — creates a Rating when none exists yet', () => {
     it('creates a new Rating(userId, movieId, score) with every other target null', async () => {
-      const user = await createUser('rating-writer-create@bingelog.test');
+      const user = await createUser('rating-writer-create@arcatv.test');
       const movie = await createMovie(930001);
 
       await writer.upsertMovieRating(user.id, movie.id, 8);
@@ -177,7 +177,7 @@ describe('import rating writer (integration)', () => {
     });
 
     it('leaves comment null — TV Time ratings import carries no free-text review content', async () => {
-      const user = await createUser('rating-writer-no-comment@bingelog.test');
+      const user = await createUser('rating-writer-no-comment@arcatv.test');
       const movie = await createMovie(930002);
 
       await writer.upsertMovieRating(user.id, movie.id, 5);
@@ -191,7 +191,7 @@ describe('import rating writer (integration)', () => {
 
   describe('upsertMovieRating — idempotence (score last-write-wins, no duplicate row)', () => {
     it('replaying the SAME (userId, movieId) with a DIFFERENT score updates the existing row instead of creating a second one', async () => {
-      const user = await createUser('rating-writer-replay-update@bingelog.test');
+      const user = await createUser('rating-writer-replay-update@arcatv.test');
       const movie = await createMovie(930003);
 
       await writer.upsertMovieRating(user.id, movie.id, 3);
@@ -203,7 +203,7 @@ describe('import rating writer (integration)', () => {
     });
 
     it('replaying the SAME (userId, movieId) a THIRD time still leaves exactly one row, with the LAST score written winning', async () => {
-      const user = await createUser('rating-writer-replay-thrice@bingelog.test');
+      const user = await createUser('rating-writer-replay-thrice@arcatv.test');
       const movie = await createMovie(930004);
 
       await writer.upsertMovieRating(user.id, movie.id, 2);
@@ -216,7 +216,7 @@ describe('import rating writer (integration)', () => {
     });
 
     it('replaying with the SAME score is a true no-op — still exactly one row', async () => {
-      const user = await createUser('rating-writer-replay-same-score@bingelog.test');
+      const user = await createUser('rating-writer-replay-same-score@arcatv.test');
       const movie = await createMovie(930005);
 
       await writer.upsertMovieRating(user.id, movie.id, 7);
@@ -230,8 +230,8 @@ describe('import rating writer (integration)', () => {
 
   describe('upsertMovieRating — isolation (scoped by userId)', () => {
     it('is scoped by userId — two different users rating the SAME movie each get their own Rating row', async () => {
-      const userA = await createUser('rating-writer-isolation-a@bingelog.test');
-      const userB = await createUser('rating-writer-isolation-b@bingelog.test');
+      const userA = await createUser('rating-writer-isolation-a@arcatv.test');
+      const userB = await createUser('rating-writer-isolation-b@arcatv.test');
       const movie = await createMovie(930006);
 
       await writer.upsertMovieRating(userA.id, movie.id, 4);
@@ -248,8 +248,8 @@ describe('import rating writer (integration)', () => {
     });
 
     it('rating a movie for user A never creates or affects any Rating row for user B', async () => {
-      const userA = await createUser('rating-writer-isolation-no-leak-a@bingelog.test');
-      const userB = await createUser('rating-writer-isolation-no-leak-b@bingelog.test');
+      const userA = await createUser('rating-writer-isolation-no-leak-a@arcatv.test');
+      const userB = await createUser('rating-writer-isolation-no-leak-b@arcatv.test');
       const movie = await createMovie(930007);
 
       await writer.upsertMovieRating(userA.id, movie.id, 6);
@@ -259,8 +259,8 @@ describe('import rating writer (integration)', () => {
     });
 
     it('updating user A\'s rating never changes user B\'s independently-set rating for the same movie', async () => {
-      const userA = await createUser('rating-writer-isolation-no-cross-update-a@bingelog.test');
-      const userB = await createUser('rating-writer-isolation-no-cross-update-b@bingelog.test');
+      const userA = await createUser('rating-writer-isolation-no-cross-update-a@arcatv.test');
+      const userB = await createUser('rating-writer-isolation-no-cross-update-b@arcatv.test');
       const movie = await createMovie(930008);
 
       await writer.upsertMovieRating(userA.id, movie.id, 5);

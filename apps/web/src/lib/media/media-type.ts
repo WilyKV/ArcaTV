@@ -1,4 +1,4 @@
-import { MediaType } from '@bingelog/shared';
+import { MediaType } from '@arcatv/shared';
 
 /**
  * Bridges the upper-case `MediaType` enum ('SHOW' | 'MOVIE', used by

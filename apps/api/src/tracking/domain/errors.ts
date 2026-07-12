@@ -1,4 +1,4 @@
-import { TrackingErrorCode } from '@bingelog/shared';
+import { TrackingErrorCode } from '@arcatv/shared';
 
 /**
  * Domain error vocabulary for the `tracking` module — mirrors

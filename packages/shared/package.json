@@ -1,5 +1,5 @@
 {
-  "name": "@bingelog/shared",
+  "name": "@arcatv/shared",
   "version": "0.0.0",
   "private": true,
   "description": "Contrats partagés (Zod), enums de domaine et format d'erreur RFC 7807, consommés par apps/api et apps/web.",

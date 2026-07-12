@@ -15,7 +15,7 @@ import {
   type ProblemDetails,
   type RatingResponse,
   type TrackedItemResponse,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 import { describe, expect, it, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 
@@ -60,9 +60,9 @@ describe('GET /api/v1/auth/me/export (e2e)', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -184,7 +184,7 @@ describe('GET /api/v1/auth/me/export (e2e)', () => {
   // --------------------------------------------------------------------------
   describe('with a valid access token, brand-new account (nothing tracked/rated/favorited/listed yet)', () => {
     it('returns 200, matching accountExportSchema, with correct account fields and every collection empty', async () => {
-      const email = 'export-blank-account@bingelog.test';
+      const email = 'export-blank-account@arcatv.test';
       const displayName = 'Blank Export User';
       const { accessToken } = await registerAndLogin(email, displayName);
 
@@ -222,7 +222,7 @@ describe('GET /api/v1/auth/me/export (e2e)', () => {
     let listId: string;
 
     beforeAll(async () => {
-      const registered = await registerAndLogin('export-populated-account@bingelog.test', 'Populated Export User');
+      const registered = await registerAndLogin('export-populated-account@arcatv.test', 'Populated Export User');
       accessToken = registered.accessToken;
 
       const favoriteResponse = await request(httpServer())
@@ -328,8 +328,8 @@ describe('GET /api/v1/auth/me/export (e2e)', () => {
   // --------------------------------------------------------------------------
   describe('isolation: one user\'s export never contains another user\'s data', () => {
     it("user B's export contains none of user A's favorite/rating/list data", async () => {
-      const userA = await registerAndLogin('export-isolation-user-a@bingelog.test', 'Isolation User A');
-      const userB = await registerAndLogin('export-isolation-user-b@bingelog.test', 'Isolation User B');
+      const userA = await registerAndLogin('export-isolation-user-a@arcatv.test', 'Isolation User A');
+      const userB = await registerAndLogin('export-isolation-user-b@arcatv.test', 'Isolation User B');
 
       await request(httpServer())
         .post('/api/v1/favorites')
@@ -358,7 +358,7 @@ describe('GET /api/v1/auth/me/export (e2e)', () => {
         .expect(200);
 
       const exportB = accountExportSchema.parse(exportBResponse.body);
-      expect(exportB.account.email).toBe('export-isolation-user-b@bingelog.test');
+      expect(exportB.account.email).toBe('export-isolation-user-b@arcatv.test');
       expect(exportB.favorites).toEqual([]);
       expect(exportB.ratings).toEqual([]);
       expect(exportB.lists).toEqual([]);
@@ -373,7 +373,7 @@ describe('GET /api/v1/auth/me/export (e2e)', () => {
   describe('sensitive-field leakage guard', () => {
     it('the response body never carries passwordHash, refresh-token material, or any other internal field', async () => {
       const { accessToken } = await registerAndLogin(
-        'export-no-sensitive-fields@bingelog.test',
+        'export-no-sensitive-fields@arcatv.test',
         'No Sensitive Fields User',
       );
 

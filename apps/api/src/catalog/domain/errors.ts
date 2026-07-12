@@ -1,4 +1,4 @@
-import { CatalogErrorCode } from '@bingelog/shared';
+import { CatalogErrorCode } from '@arcatv/shared';
 
 /**
  * Domain error vocabulary for the `catalog` module — mirrors

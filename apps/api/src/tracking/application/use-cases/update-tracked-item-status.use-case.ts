@@ -1,4 +1,4 @@
-import type { TrackStatus } from '@bingelog/shared';
+import type { TrackStatus } from '@arcatv/shared';
 
 import { assertOwnedTrackedItem } from '../assert-owned-tracked-item.js';
 import type { TrackedItemRecord } from '../tracked-item.js';

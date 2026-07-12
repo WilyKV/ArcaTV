@@ -1,4 +1,4 @@
-import type { AccountExport } from '@bingelog/shared';
+import type { AccountExport } from '@arcatv/shared';
 import { describe, expect, it, jest } from '@jest/globals';
 
 import {
@@ -50,7 +50,7 @@ function buildExport(overrides: Partial<AccountExport> = {}): AccountExport {
     exportedAt: '2026-07-08T12:00:00.000Z',
     account: {
       id: ACCOUNT_ID_1,
-      email: 'jane@bingelog.test',
+      email: 'jane@arcatv.test',
       displayName: 'Jane Doe',
       createdAt: '2026-01-01T00:00:00.000Z',
     },

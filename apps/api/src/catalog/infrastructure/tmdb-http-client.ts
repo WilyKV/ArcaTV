@@ -15,7 +15,7 @@ import {
   type SeasonFiche,
   type ShowFiche,
   type WatchProvidersResponse,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 
 import type { CatalogMediaType } from '../application/ports/catalog-media-type.js';
 import { MediaNotFoundError, TmdbUnavailableError } from '../domain/errors.js';
@@ -63,10 +63,10 @@ export interface TmdbHttpClientConfig {
 }
 
 /**
- * `MediaSearchHit` is `@bingelog/shared`'s `MediaSearchResult` under the name
+ * `MediaSearchHit` is `@arcatv/shared`'s `MediaSearchResult` under the name
  * this file has always used it by — kept as a local alias so the many
  * internal signatures below don't have to be renamed, while the type itself
- * has a single upstream declaration (`@bingelog/shared`'s
+ * has a single upstream declaration (`@arcatv/shared`'s
  * `mediaSearchResultSchema`/`MediaSearchResult`) instead of a second,
  * structurally-identical one declared here.
  */
@@ -450,7 +450,7 @@ export class TmdbHttpClient {
    * Every mapper below ends with a `*FicheSchema.parse(...)` (or
    * `mediaSearchResultSchema.parse(...)`) call: this file's own mapping is
    * the one place that turns TMDB's snake_case wire shape into the
-   * `@bingelog/shared` fiche shape the rest of the app (application layer,
+   * `@arcatv/shared` fiche shape the rest of the app (application layer,
    * apps/web) agrees on, so validating the mapped object against that same
    * shared schema right here — instead of trusting the object literal
    * matches the TS interface at compile time only — catches any silent

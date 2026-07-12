@@ -2,7 +2,7 @@ import { useParams } from '@tanstack/react-router';
 import { useState, type FormEvent, type JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { renameListSchema, type ListDetailResponse, type ListItemResponse } from '@bingelog/shared';
+import { renameListSchema, type ListDetailResponse, type ListItemResponse } from '@arcatv/shared';
 
 import { Button } from '../../components/ui/Button.js';
 import { EmptyState } from '../../components/ui/EmptyState.js';

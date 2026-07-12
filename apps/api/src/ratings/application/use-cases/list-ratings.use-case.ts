@@ -1,4 +1,4 @@
-import type { RatingTargetType } from '@bingelog/shared';
+import type { RatingTargetType } from '@arcatv/shared';
 
 /**
  * Backs `GET /api/v1/ratings`. Mirrors

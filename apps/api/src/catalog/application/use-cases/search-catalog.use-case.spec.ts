@@ -17,7 +17,7 @@ import { SearchCatalogUseCase } from './search-catalog.use-case.js';
  *
  *   interface SearchCatalogQuery {
  *     query: string;                    // already validated (non-empty, bounded)
- *     type: 'show' | 'movie' | 'all';   // matches @bingelog/shared's CatalogSearchType
+ *     type: 'show' | 'movie' | 'all';   // matches @arcatv/shared's CatalogSearchType
  *     page: number;                     // already validated (positive integer)
  *   }
  *
@@ -25,7 +25,7 @@ import { SearchCatalogUseCase } from './search-catalog.use-case.js';
  *     page: number;
  *     totalPages: number;
  *     totalResults: number;
- *     results: MediaSearchResult[];     // @bingelog/shared, verbatim
+ *     results: MediaSearchResult[];     // @arcatv/shared, verbatim
  *   }
  *
  *   // Deliberately distinct from resolve-media-by-title.use-case.ts's

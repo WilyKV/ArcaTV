@@ -39,7 +39,7 @@ import userEvent from '@testing-library/user-event';
 import type { JSX } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AuthErrorCode, createProblemDetails } from '@bingelog/shared';
+import { AuthErrorCode, createProblemDetails } from '@arcatv/shared';
 
 // Default-importing the singleton also runs its side effects (i18next.init),
 // so no separate side-effect import is needed.

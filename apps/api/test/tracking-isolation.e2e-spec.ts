@@ -7,7 +7,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { PrismaClient } from '@prisma/client';
 import { ZodValidationPipe } from 'nestjs-zod';
-import type { AccessTokenResponse, LibraryResponse, NextEpisodeResponse, ProblemDetails } from '@bingelog/shared';
+import type { AccessTokenResponse, LibraryResponse, NextEpisodeResponse, ProblemDetails } from '@arcatv/shared';
 import { describe, expect, it, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 
@@ -75,9 +75,9 @@ describe('tracking isolation (e2e) — strict per-user scoping, 404 not 403', ()
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -186,8 +186,8 @@ describe('tracking isolation (e2e) — strict per-user scoping, 404 not 403', ()
     let episodeIdA: string;
 
     beforeAll(async () => {
-      const userA = await registerAndLogin('isolation-user-a@bingelog.test');
-      const userB = await registerAndLogin('isolation-user-b@bingelog.test');
+      const userA = await registerAndLogin('isolation-user-a@arcatv.test');
+      const userB = await registerAndLogin('isolation-user-b@arcatv.test');
       tokenA = userA.accessToken;
       tokenB = userB.accessToken;
 

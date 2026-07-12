@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query';
 
-import type { AddFavorite, FavoriteResponse, ListFavoritesResponse } from '@bingelog/shared';
+import type { AddFavorite, FavoriteResponse, ListFavoritesResponse } from '@arcatv/shared';
 
 import { addFavorite, listFavorites, removeFavorite } from '../../../lib/api/endpoints/favorites.api.js';
 

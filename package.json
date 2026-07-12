@@ -1,8 +1,8 @@
 {
-  "name": "bingelog",
+  "name": "arcatv",
   "version": "0.0.0",
   "private": true,
-  "description": "Bingelog — suivi de séries et films, PWA installable, import GDPR depuis TV Time.",
+  "description": "ArcaTV — suivi de séries et films, PWA installable, import GDPR depuis TV Time.",
   "license": "AGPL-3.0-only",
   "engines": {
     "node": ">=20.0.0",

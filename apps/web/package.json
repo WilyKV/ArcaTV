@@ -1,8 +1,8 @@
 {
-  "name": "@bingelog/web",
+  "name": "@arcatv/web",
   "version": "0.0.0",
   "private": true,
-  "description": "Bingelog PWA (React 19 + Vite) — home shell for M0: routing, i18n FR/EN scaffolding, PWA manifest/service worker. No business modules yet.",
+  "description": "ArcaTV PWA (React 19 + Vite) — home shell for M0: routing, i18n FR/EN scaffolding, PWA manifest/service worker. No business modules yet.",
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
@@ -15,7 +15,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@bingelog/shared": "workspace:*",
+    "@arcatv/shared": "workspace:*",
     "@tanstack/react-query": "^5.101.2",
     "@tanstack/react-router": "^1.170.17",
     "i18next": "^26.3.4",

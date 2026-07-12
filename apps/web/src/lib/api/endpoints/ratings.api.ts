@@ -1,11 +1,11 @@
-import { ratingResponseSchema, type RatingResponse } from '@bingelog/shared';
+import { ratingResponseSchema, type RatingResponse } from '@arcatv/shared';
 
 import { apiRequest, apiRequestParsed } from '../client.js';
 
 /**
  * Input accepted by `upsertRating`, restricted to the show/movie targets
  * this tranche covers (season/episode are out of scope for T6b — see
- * @bingelog/shared's `upsertRatingSchema` for the full discriminated union).
+ * @arcatv/shared's `upsertRatingSchema` for the full discriminated union).
  * `comment` is genuinely optional here (never present as `undefined`),
  * matching `exactOptionalPropertyTypes`.
  */

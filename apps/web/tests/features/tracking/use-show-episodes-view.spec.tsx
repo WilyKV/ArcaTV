@@ -26,7 +26,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import type { JSX, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { ShowEpisodesViewResponse } from '@bingelog/shared';
+import type { ShowEpisodesViewResponse } from '@arcatv/shared';
 
 const trackingApiMocks = vi.hoisted(() => ({
   getShowEpisodesView: vi.fn<(trackedItemId: string) => Promise<ShowEpisodesViewResponse>>(),

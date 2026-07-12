@@ -9,7 +9,7 @@ import { GetOrSyncShowUseCase } from './get-or-sync-show.use-case.js';
  * suppression silencieuse d'une relation utilisateur). This file documents
  * the expected contract for the production code:
  *
- *   // ShowFiche / SeasonFiche / EpisodeFiche are @bingelog/shared's
+ *   // ShowFiche / SeasonFiche / EpisodeFiche are @arcatv/shared's
  *   // Zod-inferred fiche types — the same shapes TmdbHttpClient's mapping
  *   // layer already produces (tmdb-http-client.ts), so the ports below carry
  *   // them directly instead of an opaque `unknown` bag.

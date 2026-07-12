@@ -18,7 +18,7 @@ import {
   type BulkMarkWatchedResponse,
   type ShowEpisodesViewResponse,
   type StatsResponse,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 
 import { apiRequest, apiRequestParsed } from '../client.js';
 

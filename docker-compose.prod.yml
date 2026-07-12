@@ -6,7 +6,7 @@
 # incoming traffic on the configured domains to the `web` and `api`
 # services' internal port 3000. No host ports are published here — Coolify's
 # proxy talks to containers over the Compose network.
-name: bingelog
+name: arcatv
 
 services:
   postgres:

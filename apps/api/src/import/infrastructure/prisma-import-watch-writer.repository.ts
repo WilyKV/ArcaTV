@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { TrackStatus } from '@bingelog/shared';
+import type { TrackStatus } from '@arcatv/shared';
 
 import type { PrismaService } from '../../common/prisma/prisma.service.js';
 import type { ImportWatchWriterPort } from '../application/ports/import-watch-writer.port.js';

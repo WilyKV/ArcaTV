@@ -7,7 +7,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { PrismaClient } from '@prisma/client';
 import { ZodValidationPipe } from 'nestjs-zod';
-import type { ProblemDetails } from '@bingelog/shared';
+import type { ProblemDetails } from '@arcatv/shared';
 import { describe, expect, it, jest, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 
@@ -187,9 +187,9 @@ describe('catalog rate limiting (InitialPrompt.md §9/§10, security audit High,
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -269,7 +269,7 @@ describe('catalog rate limiting (InitialPrompt.md §9/§10, security audit High,
         const response = await request(httpServer())
           .post('/api/v1/auth/register')
           .send({
-            email: `rate-limit-symmetry-register-${attempt}@bingelog.test`,
+            email: `rate-limit-symmetry-register-${attempt}@arcatv.test`,
             password: STRONG_PASSWORD,
             displayName: 'Rate Limit Symmetry Probe',
           });
@@ -279,7 +279,7 @@ describe('catalog rate limiting (InitialPrompt.md §9/§10, security audit High,
       const throttledRegisterResponse = await request(httpServer())
         .post('/api/v1/auth/register')
         .send({
-          email: 'rate-limit-symmetry-register-overflow@bingelog.test',
+          email: 'rate-limit-symmetry-register-overflow@arcatv.test',
           password: STRONG_PASSWORD,
           displayName: 'Rate Limit Symmetry Probe',
         });
@@ -405,7 +405,7 @@ describe('catalog rate limiting (InitialPrompt.md §9/§10, security audit High,
       // never inheriting a 429 from any of the catalog floods above.
       const loginResponse = await request(httpServer())
         .post('/api/v1/auth/login')
-        .send({ email: 'rate-limit-non-regression-probe@bingelog.test', password: 'irrelevant-9!' });
+        .send({ email: 'rate-limit-non-regression-probe@arcatv.test', password: 'irrelevant-9!' });
 
       expect(loginResponse.status).not.toBe(429);
     },

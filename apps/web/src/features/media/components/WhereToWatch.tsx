@@ -1,7 +1,7 @@
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { WatchProvider, WatchProvidersResponse } from '@bingelog/shared';
+import type { WatchProvider, WatchProvidersResponse } from '@arcatv/shared';
 
 import { Spinner } from '../../../components/ui/Spinner.js';
 import { posterUrl } from '../../../lib/media/poster.js';

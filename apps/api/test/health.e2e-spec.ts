@@ -1,6 +1,6 @@
 import { VersioningType, type INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
-import type { HealthResponse, ProblemDetails } from '@bingelog/shared';
+import type { HealthResponse, ProblemDetails } from '@arcatv/shared';
 import request from 'supertest';
 
 import { AppModule } from '../src/app.module.js';

@@ -1,4 +1,4 @@
-import type { ImportRecord } from '@bingelog/shared';
+import type { ImportRecord } from '@arcatv/shared';
 
 const HEADER = 'rowNumber,fileTag,resolutionNote';
 

@@ -1,4 +1,4 @@
-import { accountExportSchema, type AccountExport } from '@bingelog/shared';
+import { accountExportSchema, type AccountExport } from '@arcatv/shared';
 
 export interface AccountDataExporterPort {
   exportForUser(userId: string): Promise<AccountExport>;

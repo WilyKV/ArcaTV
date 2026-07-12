@@ -43,7 +43,7 @@ import type {
   ImportJobResponse,
   ImportRecord,
   ImportRecordListResponse,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 
 import {
   getImportJob,

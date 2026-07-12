@@ -6,7 +6,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
-import { createProblemDetails, type ProblemDetails } from '@bingelog/shared';
+import { createProblemDetails, type ProblemDetails } from '@arcatv/shared';
 import type { Request, Response } from 'express';
 
 /**

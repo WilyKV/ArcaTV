@@ -6,7 +6,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 
-import type { RatingResponse } from '@bingelog/shared';
+import type { RatingResponse } from '@arcatv/shared';
 
 import { ApiError } from '../../../lib/api/errors.js';
 import {

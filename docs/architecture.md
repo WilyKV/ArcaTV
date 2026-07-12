@@ -1,4 +1,4 @@
-# Architecture — Bingelog
+# Architecture — ArcaTV
 
 > Statut : socle M0 (voir `InitialPrompt.md` §16 pour le plan de livraison complet).
 > Ce document décrit l'architecture telle que posée par M0 et la trajectoire prévue
@@ -7,7 +7,7 @@
 
 ## 1. Vue d'ensemble
 
-Bingelog est un monorepo pnpm workspaces + Turborepo composé de trois paquets :
+ArcaTV est un monorepo pnpm workspaces + Turborepo composé de trois paquets :
 
 ```
 apps/
@@ -164,9 +164,9 @@ num_nonnulls(...) = 1`. Prisma n'a pas de support déclaratif pour les contraint
 | NestJS + Prisma + PostgreSQL | Voir `docs/adr/0001-backend-nestjs.md`.                                                                    |
 | REST + Zod (vs GraphQL)      | Voir `docs/adr/0002-rest-vs-graphql.md`.                                                                   |
 | React 19 + Vite + TanStack   | Écosystème mature, typé bout-en-bout avec `packages/shared`, PWA de premier ordre via `vite-plugin-pwa`.   |
-| AGPL-3.0 + nom « Bingelog »  | Voir `docs/adr/0003-licence-et-nom.md`.                                                                    |
+| AGPL-3.0 + nom « ArcaTV »  | Voir `docs/adr/0003-licence-et-nom.md`.                                                                    |
 | Clever Cloud                 | Voir `docs/adr/0004-deploiement-clever-cloud.md`.                                                          |
-| Shared Kernel (`@bingelog/shared`) | Source de vérité unique pour les enums métier, DTOs, schémas Zod. Voir `docs/adr/0007-shared-kernel.md`. |
+| Shared Kernel (`@arcatv/shared`) | Source de vérité unique pour les enums métier, DTOs, schémas Zod. Voir `docs/adr/0007-shared-kernel.md`. |
 
 ### Pattern : monolithe modulaire Prisma
 

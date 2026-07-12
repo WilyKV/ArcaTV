@@ -1,4 +1,4 @@
-import { problemDetailsSchema } from '@bingelog/shared';
+import { problemDetailsSchema } from '@arcatv/shared';
 import { createZodDto } from 'nestjs-zod';
 
 /**

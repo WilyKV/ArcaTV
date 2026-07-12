@@ -16,7 +16,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import type { JSX, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { ShowAggregate } from '@bingelog/shared';
+import type { ShowAggregate } from '@arcatv/shared';
 
 const catalogApiMocks = vi.hoisted(() => ({
   getShow: vi.fn<(tmdbId: number) => Promise<ShowAggregate>>(),

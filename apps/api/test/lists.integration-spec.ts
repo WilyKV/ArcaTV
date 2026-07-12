@@ -70,9 +70,9 @@ describe('PrismaListsRepository (integration)', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -107,22 +107,22 @@ describe('PrismaListsRepository (integration)', () => {
 
   describe('list name uniqueness — CASE-INSENSITIVE per user (requires the migration above)', () => {
     it('rejects creating a second list with the EXACT same name for the same user', async () => {
-      const user = await createUser('lists-unique-exact@bingelog.test');
+      const user = await createUser('lists-unique-exact@arcatv.test');
       await repository.createList({ userId: user.id, name: 'Feel-Good Shows' });
 
       await expect(repository.createList({ userId: user.id, name: 'Feel-Good Shows' })).rejects.toThrow();
     });
 
     it('rejects creating a second list whose name differs only by CASE', async () => {
-      const user = await createUser('lists-unique-case@bingelog.test');
+      const user = await createUser('lists-unique-case@arcatv.test');
       await repository.createList({ userId: user.id, name: 'Feel-Good Shows' });
 
       await expect(repository.createList({ userId: user.id, name: 'FEEL-GOOD SHOWS' })).rejects.toThrow();
     });
 
     it('allows two DIFFERENT users to each have a list with the same name', async () => {
-      const userA = await createUser('lists-unique-a@bingelog.test');
-      const userB = await createUser('lists-unique-b@bingelog.test');
+      const userA = await createUser('lists-unique-a@arcatv.test');
+      const userB = await createUser('lists-unique-b@arcatv.test');
 
       await expect(repository.createList({ userId: userA.id, name: 'Shared List Name' })).resolves.toMatchObject({
         userId: userA.id,
@@ -133,7 +133,7 @@ describe('PrismaListsRepository (integration)', () => {
     });
 
     it('findListByUserAndNameCaseInsensitive matches regardless of case', async () => {
-      const user = await createUser('lists-lookup-case@bingelog.test');
+      const user = await createUser('lists-lookup-case@arcatv.test');
       await repository.createList({ userId: user.id, name: 'Mixed Case Title' });
 
       await expect(
@@ -198,7 +198,7 @@ describe('PrismaListsRepository (integration)', () => {
     // ==========================================================================
 
     it('createList: a second createList() call for the same user with a CASE-DIFFERENT name throws DuplicateListNameError, not a raw Prisma error', async () => {
-      const user = await createUser('lists-p2002-create@bingelog.test');
+      const user = await createUser('lists-p2002-create@arcatv.test');
       await repository.createList({ userId: user.id, name: 'Race Condition Watchlist' });
 
       await expect(
@@ -207,7 +207,7 @@ describe('PrismaListsRepository (integration)', () => {
     });
 
     it("updateList: renaming a list directly (no use-case pre-check) to match another of the SAME user's list names (case-different) throws DuplicateListNameError", async () => {
-      const user = await createUser('lists-p2002-update@bingelog.test');
+      const user = await createUser('lists-p2002-update@arcatv.test');
       const listOne = await repository.createList({ userId: user.id, name: 'Existing List' });
       const listTwo = await repository.createList({ userId: user.id, name: 'List To Rename' });
 
@@ -225,8 +225,8 @@ describe('PrismaListsRepository (integration)', () => {
 
   describe('userId scoping', () => {
     it("never returns another user's lists from findListsForUser", async () => {
-      const userA = await createUser('lists-scope-a@bingelog.test');
-      const userB = await createUser('lists-scope-b@bingelog.test');
+      const userA = await createUser('lists-scope-a@arcatv.test');
+      const userB = await createUser('lists-scope-b@arcatv.test');
       await repository.createList({ userId: userA.id, name: 'A List' });
       await repository.createList({ userId: userB.id, name: 'B List' });
 
@@ -239,7 +239,7 @@ describe('PrismaListsRepository (integration)', () => {
 
   describe('itemCount has no N+1', () => {
     it('issues a bounded number of queries for findListsForUser regardless of how many lists/items exist', async () => {
-      const user = await createUser('lists-no-n-plus-one@bingelog.test');
+      const user = await createUser('lists-no-n-plus-one@arcatv.test');
       for (let index = 0; index < 5; index += 1) {
         const list = await repository.createList({ userId: user.id, name: `List ${index}` });
         const show = await prisma.show.create({ data: { tmdbId: 30000 + index, title: `Show ${index}` } });
@@ -256,7 +256,7 @@ describe('PrismaListsRepository (integration)', () => {
 
   describe('idempotent list-item creation (ADR-0010, catch P2002)', () => {
     it('re-creating the same (listId, showId) pair returns the EXISTING row, created=false, no duplicate', async () => {
-      const user = await createUser('lists-idempotent-item@bingelog.test');
+      const user = await createUser('lists-idempotent-item@arcatv.test');
       const list = await repository.createList({ userId: user.id, name: 'Idempotent Item List' });
       const show = await prisma.show.create({ data: { tmdbId: 30100, title: 'Idempotent Item Show' } });
 
@@ -271,7 +271,7 @@ describe('PrismaListsRepository (integration)', () => {
     });
 
     it('assigns increasing positions (0, 1, 2, ...) as items are added, in insertion order', async () => {
-      const user = await createUser('lists-position-order@bingelog.test');
+      const user = await createUser('lists-position-order@arcatv.test');
       const list = await repository.createList({ userId: user.id, name: 'Position Order List' });
       const showA = await prisma.show.create({ data: { tmdbId: 30101, title: 'Show A' } });
       const showB = await prisma.show.create({ data: { tmdbId: 30102, title: 'Show B' } });
@@ -286,7 +286,7 @@ describe('PrismaListsRepository (integration)', () => {
 
   describe('cascade deletion', () => {
     it('deleting a List deletes its ListItems (onDelete: Cascade)', async () => {
-      const user = await createUser('lists-cascade@bingelog.test');
+      const user = await createUser('lists-cascade@arcatv.test');
       const list = await repository.createList({ userId: user.id, name: 'Cascade List' });
       const show = await prisma.show.create({ data: { tmdbId: 30200, title: 'Cascade Show' } });
       await repository.createListItem({ listId: list.id, showId: show.id });
@@ -299,7 +299,7 @@ describe('PrismaListsRepository (integration)', () => {
 
   describe('show/movie exclusivity CHECK constraint on ListItem', () => {
     it('rejects inserting a ListItem row with BOTH showId and movieId set', async () => {
-      const user = await createUser('lists-check-both@bingelog.test');
+      const user = await createUser('lists-check-both@arcatv.test');
       const list = await repository.createList({ userId: user.id, name: 'Check Both List' });
       const show = await prisma.show.create({ data: { tmdbId: 30300, title: 'Both A' } });
       const movie = await prisma.movie.create({ data: { tmdbId: 30301, title: 'Both B' } });
@@ -310,7 +310,7 @@ describe('PrismaListsRepository (integration)', () => {
     });
 
     it('rejects inserting a ListItem row with NEITHER showId nor movieId set', async () => {
-      const user = await createUser('lists-check-neither@bingelog.test');
+      const user = await createUser('lists-check-neither@arcatv.test');
       const list = await repository.createList({ userId: user.id, name: 'Check Neither List' });
 
       await expect(prisma.listItem.create({ data: { listId: list.id } })).rejects.toThrow();
@@ -319,7 +319,7 @@ describe('PrismaListsRepository (integration)', () => {
 
   describe('reorder is transactional (all-or-nothing)', () => {
     it('applies a full, valid reorder plan atomically', async () => {
-      const user = await createUser('lists-reorder-ok@bingelog.test');
+      const user = await createUser('lists-reorder-ok@arcatv.test');
       const list = await repository.createList({ userId: user.id, name: 'Reorder OK List' });
       const showA = await prisma.show.create({ data: { tmdbId: 30400, title: 'Reorder A' } });
       const showB = await prisma.show.create({ data: { tmdbId: 30401, title: 'Reorder B' } });
@@ -336,7 +336,7 @@ describe('PrismaListsRepository (integration)', () => {
     });
 
     it('rolls back the ENTIRE reorder when one itemId in the plan does not exist (no partial application)', async () => {
-      const user = await createUser('lists-reorder-rollback@bingelog.test');
+      const user = await createUser('lists-reorder-rollback@arcatv.test');
       const list = await repository.createList({ userId: user.id, name: 'Reorder Rollback List' });
       const show = await prisma.show.create({ data: { tmdbId: 30402, title: 'Reorder Rollback Show' } });
       const item = await repository.createListItem({ listId: list.id, showId: show.id });

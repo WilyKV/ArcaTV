@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { MAX_LIST_NAME_LENGTH } from '@bingelog/shared';
+import { MAX_LIST_NAME_LENGTH } from '@arcatv/shared';
 
 import { parseGoMapArray, parseListsRow } from './lists.parser.js';
 
@@ -37,7 +37,7 @@ import { parseGoMapArray, parseListsRow } from './lists.parser.js';
  *              items: Array<{ mediaType: 'show' | 'movie'; tvdbId: number }>;
  *            }>;
  *          }
- *      (Consider reusing `ListItemMediaType` from `@bingelog/shared`
+ *      (Consider reusing `ListItemMediaType` from `@arcatv/shared`
  *      (`packages/shared/src/contracts/lists.contract.ts`) for the
  *      `mediaType` field's type instead of a hand-rolled literal union —
  *      structurally identical, `z.enum(['show', 'movie'])`.)
@@ -126,7 +126,7 @@ import { parseGoMapArray, parseListsRow } from './lists.parser.js';
  *     l'import"). The `s_key` fallback is a deliberate, documented
  *     correction; only ignore when BOTH `name` and `s_key` are blank.
  *   - `name` longer than `MAX_LIST_NAME_LENGTH` (100, reused from
- *     `@bingelog/shared`'s `lists.contract.ts` — do NOT redeclare a local
+ *     `@arcatv/shared`'s `lists.contract.ts` — do NOT redeclare a local
  *     constant, mirrors `movie.parser.ts` reusing `MAX_SEARCH_QUERY_LENGTH`)
  *     is truncated to that length (hard slice, no ellipsis), never rejected
  *     — tolerant by design, this is best-effort per docs/import-schema.md

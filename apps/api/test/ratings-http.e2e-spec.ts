@@ -7,7 +7,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { PrismaClient } from '@prisma/client';
 import { ZodValidationPipe } from 'nestjs-zod';
-import type { AccessTokenResponse, ProblemDetails, RatingResponse, ListRatingsResponse } from '@bingelog/shared';
+import type { AccessTokenResponse, ProblemDetails, RatingResponse, ListRatingsResponse } from '@arcatv/shared';
 import { describe, expect, it, jest, beforeAll, afterEach, afterAll } from '@jest/globals';
 import request from 'supertest';
 
@@ -65,9 +65,9 @@ describe('ratings HTTP endpoints (e2e)', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -105,11 +105,11 @@ describe('ratings HTTP endpoints (e2e)', () => {
 
     await request(app.getHttpServer() as Parameters<typeof request>[0])
       .post('/api/v1/auth/register')
-      .send({ email: 'ratings-http-suite@bingelog.test', password: STRONG_PASSWORD, displayName: 'Ratings Suite' })
+      .send({ email: 'ratings-http-suite@arcatv.test', password: STRONG_PASSWORD, displayName: 'Ratings Suite' })
       .expect(201);
     const loginResponse = await request(app.getHttpServer() as Parameters<typeof request>[0])
       .post('/api/v1/auth/login')
-      .send({ email: 'ratings-http-suite@bingelog.test', password: STRONG_PASSWORD })
+      .send({ email: 'ratings-http-suite@arcatv.test', password: STRONG_PASSWORD })
       .expect(200);
     accessToken = (loginResponse.body as AccessTokenResponse).accessToken;
   }, 120_000);

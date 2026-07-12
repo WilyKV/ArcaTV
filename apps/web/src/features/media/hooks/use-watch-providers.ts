@@ -1,6 +1,6 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
-import type { WatchProvidersResponse } from '@bingelog/shared';
+import type { WatchProvidersResponse } from '@arcatv/shared';
 
 import { getWatchProviders } from '../../../lib/api/endpoints/catalog.api.js';
 

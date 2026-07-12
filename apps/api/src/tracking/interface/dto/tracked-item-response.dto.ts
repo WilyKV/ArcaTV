@@ -1,4 +1,4 @@
-import { trackedItemResponseSchema } from '@bingelog/shared';
+import { trackedItemResponseSchema } from '@arcatv/shared';
 import { createZodDto } from 'nestjs-zod';
 
 /**

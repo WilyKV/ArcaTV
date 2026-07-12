@@ -1,7 +1,7 @@
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { NextEpisodeSummary } from '@bingelog/shared';
+import type { NextEpisodeSummary } from '@arcatv/shared';
 
 import { Button } from '../../../components/ui/Button.js';
 

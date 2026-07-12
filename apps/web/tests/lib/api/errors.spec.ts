@@ -1,4 +1,4 @@
-import type { ProblemDetails } from '@bingelog/shared';
+import type { ProblemDetails } from '@arcatv/shared';
 import { describe, expect, it } from 'vitest';
 
 import { ApiError } from '../../../src/lib/api/errors.js';

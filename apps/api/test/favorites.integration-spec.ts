@@ -47,9 +47,9 @@ describe('PrismaFavoritesRepository (integration)', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -77,7 +77,7 @@ describe('PrismaFavoritesRepository (integration)', () => {
 
   describe('idempotent create (ADR-0010, catch P2002)', () => {
     it('creates a new Favorite for a (user, show) pair not yet favorited', async () => {
-      const user = await createUser('favorite-create-show@bingelog.test');
+      const user = await createUser('favorite-create-show@arcatv.test');
       const show = await prisma.show.create({ data: { tmdbId: 20001, title: 'Fresh Show' } });
 
       const result = await repository.create({ userId: user.id, showId: show.id });
@@ -87,7 +87,7 @@ describe('PrismaFavoritesRepository (integration)', () => {
     });
 
     it('re-creating the SAME (user, show) pair returns the EXISTING row, created=false, no duplicate row', async () => {
-      const user = await createUser('favorite-idempotent-show@bingelog.test');
+      const user = await createUser('favorite-idempotent-show@arcatv.test');
       const show = await prisma.show.create({ data: { tmdbId: 20002, title: 'Idempotent Show' } });
 
       const first = await repository.create({ userId: user.id, showId: show.id });
@@ -101,7 +101,7 @@ describe('PrismaFavoritesRepository (integration)', () => {
     });
 
     it('re-creating the SAME (user, movie) pair is equally idempotent', async () => {
-      const user = await createUser('favorite-idempotent-movie@bingelog.test');
+      const user = await createUser('favorite-idempotent-movie@arcatv.test');
       const movie = await prisma.movie.create({ data: { tmdbId: 20003, title: 'Idempotent Movie' } });
 
       const first = await repository.create({ userId: user.id, movieId: movie.id });
@@ -115,8 +115,8 @@ describe('PrismaFavoritesRepository (integration)', () => {
     });
 
     it('allows two DIFFERENT users to each favorite the same show independently', async () => {
-      const userA = await createUser('favorite-unique-a@bingelog.test');
-      const userB = await createUser('favorite-unique-b@bingelog.test');
+      const userA = await createUser('favorite-unique-a@arcatv.test');
+      const userB = await createUser('favorite-unique-b@arcatv.test');
       const show = await prisma.show.create({ data: { tmdbId: 20004, title: 'Shared Show' } });
 
       await expect(repository.create({ userId: userA.id, showId: show.id })).resolves.toMatchObject({
@@ -130,8 +130,8 @@ describe('PrismaFavoritesRepository (integration)', () => {
 
   describe('userId scoping', () => {
     it("never returns another user's favorites from findAllForUser", async () => {
-      const userA = await createUser('favorite-scope-a@bingelog.test');
-      const userB = await createUser('favorite-scope-b@bingelog.test');
+      const userA = await createUser('favorite-scope-a@arcatv.test');
+      const userB = await createUser('favorite-scope-b@arcatv.test');
       const showA = await prisma.show.create({ data: { tmdbId: 20005, title: 'A Show' } });
       const showB = await prisma.show.create({ data: { tmdbId: 20006, title: 'B Show' } });
       await repository.create({ userId: userA.id, showId: showA.id });
@@ -144,7 +144,7 @@ describe('PrismaFavoritesRepository (integration)', () => {
     });
 
     it('orders findAllForUser by createdAt DESC (most recently favorited first)', async () => {
-      const user = await createUser('favorite-order@bingelog.test');
+      const user = await createUser('favorite-order@arcatv.test');
       const showOld = await prisma.show.create({ data: { tmdbId: 20007, title: 'Old Favorite' } });
       const showNew = await prisma.show.create({ data: { tmdbId: 20008, title: 'New Favorite' } });
       await repository.create({ userId: user.id, showId: showOld.id });
@@ -159,7 +159,7 @@ describe('PrismaFavoritesRepository (integration)', () => {
 
   describe('deletion', () => {
     it('deletes an existing favorite by id', async () => {
-      const user = await createUser('favorite-delete@bingelog.test');
+      const user = await createUser('favorite-delete@arcatv.test');
       const show = await prisma.show.create({ data: { tmdbId: 20009, title: 'To Delete' } });
       const created = await repository.create({ userId: user.id, showId: show.id });
 
@@ -171,7 +171,7 @@ describe('PrismaFavoritesRepository (integration)', () => {
 
   describe('show/movie exclusivity CHECK constraint', () => {
     it('rejects inserting a Favorite row with BOTH showId and movieId set', async () => {
-      const user = await createUser('favorite-check-both@bingelog.test');
+      const user = await createUser('favorite-check-both@arcatv.test');
       const show = await prisma.show.create({ data: { tmdbId: 20010, title: 'Both A' } });
       const movie = await prisma.movie.create({ data: { tmdbId: 20011, title: 'Both B' } });
 
@@ -181,7 +181,7 @@ describe('PrismaFavoritesRepository (integration)', () => {
     });
 
     it('rejects inserting a Favorite row with NEITHER showId nor movieId set', async () => {
-      const user = await createUser('favorite-check-neither@bingelog.test');
+      const user = await createUser('favorite-check-neither@arcatv.test');
 
       await expect(prisma.favorite.create({ data: { userId: user.id } })).rejects.toThrow();
     });

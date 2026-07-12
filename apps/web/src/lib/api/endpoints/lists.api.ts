@@ -10,7 +10,7 @@ import {
   type ListListsResponse,
   type ListResponse,
   type RenameList,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 
 import { apiRequest, apiRequestParsed } from '../client.js';
 

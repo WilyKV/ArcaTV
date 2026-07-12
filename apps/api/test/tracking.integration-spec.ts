@@ -83,9 +83,9 @@ describe('PrismaTrackingRepository (integration)', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -143,7 +143,7 @@ describe('PrismaTrackingRepository (integration)', () => {
 
   describe('TrackedItem uniqueness (via the repository, not raw Prisma)', () => {
     it('rejects creating a second TrackedItem for the same (user, show) pair through createTrackedItem', async () => {
-      const user = await createUser('tracked-unique-show@bingelog.test');
+      const user = await createUser('tracked-unique-show@arcatv.test');
       const show = await prisma.show.create({ data: { tmdbId: 9001, title: 'Unique Show' } });
 
       await repository.createTrackedItem({ userId: user.id, showId: show.id, status: TrackStatus.PLANNED });
@@ -154,7 +154,7 @@ describe('PrismaTrackingRepository (integration)', () => {
     });
 
     it('rejects creating a second TrackedItem for the same (user, movie) pair', async () => {
-      const user = await createUser('tracked-unique-movie@bingelog.test');
+      const user = await createUser('tracked-unique-movie@arcatv.test');
       const movie = await prisma.movie.create({ data: { tmdbId: 9002, title: 'Unique Movie' } });
 
       await repository.createTrackedItem({ userId: user.id, movieId: movie.id, status: TrackStatus.PLANNED });
@@ -165,8 +165,8 @@ describe('PrismaTrackingRepository (integration)', () => {
     });
 
     it('allows two DIFFERENT users to each track the same show independently', async () => {
-      const userA = await createUser('tracked-unique-a@bingelog.test');
-      const userB = await createUser('tracked-unique-b@bingelog.test');
+      const userA = await createUser('tracked-unique-a@arcatv.test');
+      const userB = await createUser('tracked-unique-b@arcatv.test');
       const show = await prisma.show.create({ data: { tmdbId: 9003, title: 'Shared Show' } });
 
       await expect(
@@ -178,7 +178,7 @@ describe('PrismaTrackingRepository (integration)', () => {
     });
 
     it('persists a TrackedItem created with status PAUSED (requires the track_status enum migration)', async () => {
-      const user = await createUser('tracked-paused@bingelog.test');
+      const user = await createUser('tracked-paused@arcatv.test');
       const show = await prisma.show.create({ data: { tmdbId: 9004, title: 'Paused Show' } });
 
       await expect(
@@ -189,7 +189,7 @@ describe('PrismaTrackingRepository (integration)', () => {
 
   describe('EpisodeWatch idempotence (via markEpisodeWatched, upsert semantics)', () => {
     it('never throws and never creates a duplicate row when marking the same episode watched twice', async () => {
-      const user = await createUser('watch-idempotent@bingelog.test');
+      const user = await createUser('watch-idempotent@arcatv.test');
       const { episodes } = await createShowWithEpisodes(9005, 1);
       const episode = episodes[0];
       if (episode === undefined) {
@@ -207,8 +207,8 @@ describe('PrismaTrackingRepository (integration)', () => {
 
   describe('userId scoping', () => {
     it('never returns another user\'s tracked items from findLibraryPage', async () => {
-      const userA = await createUser('library-scope-a@bingelog.test');
-      const userB = await createUser('library-scope-b@bingelog.test');
+      const userA = await createUser('library-scope-a@arcatv.test');
+      const userB = await createUser('library-scope-b@arcatv.test');
       const showA = await prisma.show.create({ data: { tmdbId: 9006, title: 'A Show' } });
       const showB = await prisma.show.create({ data: { tmdbId: 9007, title: 'B Show' } });
       await repository.createTrackedItem({ userId: userA.id, showId: showA.id, status: TrackStatus.WATCHING });
@@ -221,8 +221,8 @@ describe('PrismaTrackingRepository (integration)', () => {
     });
 
     it('never returns another user\'s watched-episode ids from findWatchedEpisodeIds', async () => {
-      const userA = await createUser('watch-scope-a@bingelog.test');
-      const userB = await createUser('watch-scope-b@bingelog.test');
+      const userA = await createUser('watch-scope-a@arcatv.test');
+      const userB = await createUser('watch-scope-b@arcatv.test');
       const { show, episodes } = await createShowWithEpisodes(9008, 2);
       const [episode1, episode2] = episodes;
       if (episode1 === undefined || episode2 === undefined) {
@@ -240,7 +240,7 @@ describe('PrismaTrackingRepository (integration)', () => {
 
   describe('bulk marking is transactional (all-or-nothing)', () => {
     it('marks every episode in the batch when all ids are valid', async () => {
-      const user = await createUser('bulk-transaction-ok@bingelog.test');
+      const user = await createUser('bulk-transaction-ok@arcatv.test');
       const { episodes } = await createShowWithEpisodes(9009, 3);
       const episodeIds = episodes.map((episode) => episode.id);
 
@@ -252,7 +252,7 @@ describe('PrismaTrackingRepository (integration)', () => {
     });
 
     it('rolls back the ENTIRE batch when one episode id in it does not exist (no partial application)', async () => {
-      const user = await createUser('bulk-transaction-rollback@bingelog.test');
+      const user = await createUser('bulk-transaction-rollback@arcatv.test');
       const { episodes } = await createShowWithEpisodes(9010, 2);
       const validIds = episodes.map((episode) => episode.id);
       const bogusId = '00000000-0000-7000-8000-000000000000';
@@ -269,7 +269,7 @@ describe('PrismaTrackingRepository (integration)', () => {
 
   describe('aggregated progress/library read has no N+1', () => {
     it('issues a bounded number of queries for findLibraryPage regardless of how many shows are tracked', async () => {
-      const user = await createUser('no-n-plus-one@bingelog.test');
+      const user = await createUser('no-n-plus-one@arcatv.test');
       for (let index = 0; index < 8; index += 1) {
         const { show } = await createShowWithEpisodes(9100 + index, 3);
         await repository.createTrackedItem({ userId: user.id, showId: show.id, status: TrackStatus.WATCHING });
@@ -288,7 +288,7 @@ describe('PrismaTrackingRepository (integration)', () => {
 
   describe('effective-status filtering parity (SQL CASE ladder ≡ deriveEffectiveStatus policy)', () => {
     it('matches a WATCHING show whose progress is complete under an effective status filter of COMPLETED, and excludes it under WATCHING', async () => {
-      const user = await createUser('effective-status-a@bingelog.test');
+      const user = await createUser('effective-status-a@arcatv.test');
       const { show, episodes } = await createShowWithEpisodes(9200, 3);
       for (const episode of episodes) {
         await repository.markEpisodeWatched({ userId: user.id, episodeId: episode.id, watchedAt: new Date() });
@@ -313,7 +313,7 @@ describe('PrismaTrackingRepository (integration)', () => {
     });
 
     it('matches a COMPLETED show whose total grew past its watched count (resync) under an effective status filter of WATCHING, and excludes it under COMPLETED', async () => {
-      const user = await createUser('effective-status-b@bingelog.test');
+      const user = await createUser('effective-status-b@arcatv.test');
       const { show, season, episodes } = await createShowWithEpisodes(9201, 2);
       for (const episode of episodes) {
         await repository.markEpisodeWatched({ userId: user.id, episodeId: episode.id, watchedAt: new Date() });
@@ -341,7 +341,7 @@ describe('PrismaTrackingRepository (integration)', () => {
     });
 
     it('keeps a fully-watched PAUSED show matching PAUSED verbatim (an explicit pause is never progress-derived)', async () => {
-      const user = await createUser('effective-status-c@bingelog.test');
+      const user = await createUser('effective-status-c@arcatv.test');
       const { show, episodes } = await createShowWithEpisodes(9202, 3);
       for (const episode of episodes) {
         await repository.markEpisodeWatched({ userId: user.id, episodeId: episode.id, watchedAt: new Date() });
@@ -359,7 +359,7 @@ describe('PrismaTrackingRepository (integration)', () => {
     });
 
     it('matches a COMPLETED movie under status COMPLETED verbatim (movies are never progress-derived)', async () => {
-      const user = await createUser('effective-status-d@bingelog.test');
+      const user = await createUser('effective-status-d@arcatv.test');
       const movie = await prisma.movie.create({ data: { tmdbId: 9203, title: 'Effective Status Movie' } });
       await repository.createTrackedItem({ userId: user.id, movieId: movie.id, status: TrackStatus.COMPLETED });
 
@@ -393,7 +393,7 @@ describe('PrismaTrackingRepository (integration)', () => {
    */
   describe('search filter escapes LIKE metacharacters (review M1 finding)', () => {
     it('treats a literal "%" in the search term as a literal character, not a wildcard', async () => {
-      const user = await createUser('search-percent@bingelog.test');
+      const user = await createUser('search-percent@arcatv.test');
       const literalMatch = await prisma.show.create({ data: { tmdbId: 9300, title: '100% Wolf' } });
       const decoy = await prisma.show.create({ data: { tmdbId: 9301, title: '1000 Ways' } });
       await repository.createTrackedItem({ userId: user.id, showId: literalMatch.id, status: TrackStatus.PLANNED });
@@ -406,7 +406,7 @@ describe('PrismaTrackingRepository (integration)', () => {
     });
 
     it('treats a literal "_" in the search term as a literal character, not a single-character wildcard', async () => {
-      const user = await createUser('search-underscore@bingelog.test');
+      const user = await createUser('search-underscore@arcatv.test');
       const literalMatch = await prisma.show.create({ data: { tmdbId: 9302, title: 'S_1' } });
       const decoy = await prisma.show.create({ data: { tmdbId: 9303, title: 'SA1' } });
       await repository.createTrackedItem({ userId: user.id, showId: literalMatch.id, status: TrackStatus.PLANNED });
@@ -419,7 +419,7 @@ describe('PrismaTrackingRepository (integration)', () => {
     });
 
     it('treats a literal backslash in the search term as a literal character, not an escape introducer', async () => {
-      const user = await createUser('search-backslash@bingelog.test');
+      const user = await createUser('search-backslash@arcatv.test');
       const literalMatch = await prisma.show.create({ data: { tmdbId: 9304, title: 'A\\B Show' } });
       const decoy = await prisma.show.create({ data: { tmdbId: 9305, title: 'AB Show' } });
       await repository.createTrackedItem({ userId: user.id, showId: literalMatch.id, status: TrackStatus.PLANNED });
@@ -432,7 +432,7 @@ describe('PrismaTrackingRepository (integration)', () => {
     });
 
     it('still matches a case-insensitive substring when the search term has no LIKE metacharacters (non-regression)', async () => {
-      const user = await createUser('search-plain@bingelog.test');
+      const user = await createUser('search-plain@arcatv.test');
       const show = await prisma.show.create({ data: { tmdbId: 9306, title: 'Breaking Wolf' } });
       await repository.createTrackedItem({ userId: user.id, showId: show.id, status: TrackStatus.PLANNED });
 
@@ -493,7 +493,7 @@ describe('PrismaTrackingRepository (integration)', () => {
    */
   describe('readStats aggregation (E6 tranche 1 — personal viewing statistics)', () => {
     it('counts and sums watched episodes/shows and completed movies for the caller only', async () => {
-      const user = await createUser('stats-main@bingelog.test');
+      const user = await createUser('stats-main@arcatv.test');
 
       const showA = await prisma.show.create({ data: { tmdbId: 9400, title: 'Stats Show A' } });
       const seasonA = await prisma.season.create({ data: { showId: showA.id, seasonNumber: 1 } });
@@ -555,8 +555,8 @@ describe('PrismaTrackingRepository (integration)', () => {
     });
 
     it("never counts another user's watched episodes or completed movies, even for a show/movie both users track", async () => {
-      const userA = await createUser('stats-scope-a@bingelog.test');
-      const userB = await createUser('stats-scope-b@bingelog.test');
+      const userA = await createUser('stats-scope-a@arcatv.test');
+      const userB = await createUser('stats-scope-b@arcatv.test');
 
       const sharedShow = await prisma.show.create({ data: { tmdbId: 9410, title: 'Stats Shared Show' } });
       const sharedSeason = await prisma.season.create({ data: { showId: sharedShow.id, seasonNumber: 1 } });
@@ -592,7 +592,7 @@ describe('PrismaTrackingRepository (integration)', () => {
     });
 
     it('returns all-zero stats for a user with no watched episodes and no completed movies', async () => {
-      const user = await createUser('stats-empty@bingelog.test');
+      const user = await createUser('stats-empty@arcatv.test');
 
       const stats = await repository.readStats(user.id);
 

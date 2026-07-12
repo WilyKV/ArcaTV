@@ -27,7 +27,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { JSX, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { BulkMarkWatchedResponse } from '@bingelog/shared';
+import type { BulkMarkWatchedResponse } from '@arcatv/shared';
 
 const trackingApiMocks = vi.hoisted(() => ({
   markSeasonWatched: vi.fn<(trackedItemId: string, seasonNumber: number) => Promise<BulkMarkWatchedResponse>>(),

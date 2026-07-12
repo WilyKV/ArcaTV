@@ -7,7 +7,7 @@ import type { NextFunction, Request, Response } from 'express';
  * `Content-Type` header — it's left `undefined` (Express 4's bundled
  * `body-parser` always set `{}` in that case). Routes whose Zod body schema
  * is fully optional (e.g. `POST .../episodes/:id/watched` with no payload —
- * see `markEpisodeWatchedBodySchema` in @bingelog/shared) relied on that
+ * see `markEpisodeWatchedBodySchema` in @arcatv/shared) relied on that
  * Express 4 default to satisfy `.strict()` object validation; without it they
  * now 400 on a request that used to succeed. Registered globally in
  * `AppModule` (rather than patched per-DTO/controller) so both the real

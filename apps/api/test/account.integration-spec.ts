@@ -8,7 +8,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { PrismaClient } from '@prisma/client';
 import { ZodValidationPipe } from 'nestjs-zod';
-import type { AccessTokenResponse, ProblemDetails, RegisterResponse } from '@bingelog/shared';
+import type { AccessTokenResponse, ProblemDetails, RegisterResponse } from '@arcatv/shared';
 import { describe, expect, it, jest, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 
@@ -56,9 +56,9 @@ describe('account (register/login/refresh/logout) — integration', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -104,28 +104,28 @@ describe('account (register/login/refresh/logout) — integration', () => {
 
   describe('POST /auth/register', () => {
     it('creates an account and never returns the password or its hash', async () => {
-      const response = await registerUser('register-happy-path@bingelog.test');
+      const response = await registerUser('register-happy-path@arcatv.test');
 
       expect(response.status).toBe(201);
       const body = response.body as RegisterResponse;
       expect(body).toMatchObject({
-        email: 'register-happy-path@bingelog.test',
+        email: 'register-happy-path@arcatv.test',
         displayName: 'Jane Doe',
       });
       expect(body).not.toHaveProperty('password');
       expect(body).not.toHaveProperty('passwordHash');
 
       const stored = await prisma.user.findUniqueOrThrow({
-        where: { email: 'register-happy-path@bingelog.test' },
+        where: { email: 'register-happy-path@arcatv.test' },
       });
       expect(stored.passwordHash).toMatch(/^\$argon2id\$/);
       expect(stored.passwordHash).not.toBe(STRONG_PASSWORD);
     });
 
     it('rejects a duplicate email with a normalized 409 problem+json', async () => {
-      await registerUser('duplicate@bingelog.test');
+      await registerUser('duplicate@arcatv.test');
 
-      const response = await registerUser('duplicate@bingelog.test');
+      const response = await registerUser('duplicate@arcatv.test');
 
       expect(response.status).toBe(409);
       expect(response.headers['content-type']).toContain('application/problem+json');
@@ -137,7 +137,7 @@ describe('account (register/login/refresh/logout) — integration', () => {
     it('rejects a weak password with a 400 validation error', async () => {
       const response = await request(httpServer())
         .post('/api/v1/auth/register')
-        .send({ email: 'weak-password@bingelog.test', password: 'weak', displayName: 'Jane Doe' });
+        .send({ email: 'weak-password@arcatv.test', password: 'weak', displayName: 'Jane Doe' });
 
       expect(response.status).toBe(400);
       expect(response.headers['content-type']).toContain('application/problem+json');
@@ -154,11 +154,11 @@ describe('account (register/login/refresh/logout) — integration', () => {
 
   describe('POST /auth/login', () => {
     it('issues an access token and a Set-Cookie refresh token for valid credentials', async () => {
-      await registerUser('login-happy-path@bingelog.test');
+      await registerUser('login-happy-path@arcatv.test');
 
       const response = await request(httpServer())
         .post('/api/v1/auth/login')
-        .send({ email: 'login-happy-path@bingelog.test', password: STRONG_PASSWORD });
+        .send({ email: 'login-happy-path@arcatv.test', password: STRONG_PASSWORD });
 
       expect(response.status).toBe(200);
       const body = response.body as AccessTokenResponse;
@@ -175,17 +175,17 @@ describe('account (register/login/refresh/logout) — integration', () => {
     });
 
     it('stores only a hash of the refresh token, never the cookie value itself', async () => {
-      await registerUser('login-hash-check@bingelog.test');
+      await registerUser('login-hash-check@arcatv.test');
 
       const response = await request(httpServer())
         .post('/api/v1/auth/login')
-        .send({ email: 'login-hash-check@bingelog.test', password: STRONG_PASSWORD });
+        .send({ email: 'login-hash-check@arcatv.test', password: STRONG_PASSWORD });
 
       const refreshCookie = extractCookie(response, 'refresh_token');
       const rawToken = cookieValue(refreshCookie ?? '');
 
       const user = await prisma.user.findUniqueOrThrow({
-        where: { email: 'login-hash-check@bingelog.test' },
+        where: { email: 'login-hash-check@arcatv.test' },
       });
       const storedTokens = await prisma.refreshToken.findMany({ where: { userId: user.id } });
 
@@ -194,14 +194,14 @@ describe('account (register/login/refresh/logout) — integration', () => {
     });
 
     it('rejects a wrong password and an unknown email with the exact same generic 401', async () => {
-      await registerUser('login-wrong-password@bingelog.test');
+      await registerUser('login-wrong-password@arcatv.test');
 
       const wrongPassword = await request(httpServer())
         .post('/api/v1/auth/login')
-        .send({ email: 'login-wrong-password@bingelog.test', password: 'totally-wrong-9!' });
+        .send({ email: 'login-wrong-password@arcatv.test', password: 'totally-wrong-9!' });
       const unknownEmail = await request(httpServer())
         .post('/api/v1/auth/login')
-        .send({ email: 'no-such-account@bingelog.test', password: 'totally-wrong-9!' });
+        .send({ email: 'no-such-account@arcatv.test', password: 'totally-wrong-9!' });
 
       expect(wrongPassword.status).toBe(401);
       expect(unknownEmail.status).toBe(401);
@@ -216,7 +216,7 @@ describe('account (register/login/refresh/logout) — integration', () => {
     it(
       `locks the account after ${MAX_FAILED_ATTEMPTS} failed attempts, rejecting even the correct password`,
       async () => {
-        const email = 'lockout-target@bingelog.test';
+        const email = 'lockout-target@arcatv.test';
         await registerUser(email);
 
         for (let attempt = 0; attempt < MAX_FAILED_ATTEMPTS; attempt += 1) {
@@ -257,7 +257,7 @@ describe('account (register/login/refresh/logout) — integration', () => {
         // explicitly with `.set('Cookie', ...)`, mirroring the pattern already
         // used below (reuse-detection step) and in the "expired refresh
         // token" and "no secrets in logs" scenarios in this same file.
-        const email = 'lifecycle@bingelog.test';
+        const email = 'lifecycle@arcatv.test';
 
         await request(httpServer())
           .post('/api/v1/auth/register')
@@ -360,7 +360,7 @@ describe('account (register/login/refresh/logout) — integration', () => {
     it(
       'rejects an expired refresh token with a 401 REFRESH_TOKEN_INVALID',
       async () => {
-        const email = 'expired-refresh@bingelog.test';
+        const email = 'expired-refresh@arcatv.test';
         const agent = request.agent(httpServer());
 
         await agent
@@ -393,7 +393,7 @@ describe('account (register/login/refresh/logout) — integration', () => {
 
   describe('transverse security (InitialPrompt.md §10)', () => {
     it('never writes the plaintext password or the raw refresh token to stdout logs', async () => {
-      const email = 'no-secrets-in-logs@bingelog.test';
+      const email = 'no-secrets-in-logs@arcatv.test';
       const writeSpy = jest.spyOn(process.stdout, 'write');
 
       await request(httpServer())

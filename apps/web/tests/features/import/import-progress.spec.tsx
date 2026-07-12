@@ -38,7 +38,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import type { ImportJobResponse } from '@bingelog/shared';
+import type { ImportJobResponse } from '@arcatv/shared';
 
 import i18n from '../../../src/i18n/index.js';
 import { ImportProgress } from '../../../src/features/import/components/ImportProgress.js';

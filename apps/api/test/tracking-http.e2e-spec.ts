@@ -22,7 +22,7 @@ import {
   type ShowEpisodesViewResponse,
   type TrackedItemResponse,
   type WatchedEpisodesResponse,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 import { describe, expect, it, jest, beforeAll, afterEach, afterAll } from '@jest/globals';
 import request from 'supertest';
 
@@ -93,9 +93,9 @@ describe('tracking HTTP endpoints (e2e)', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -133,11 +133,11 @@ describe('tracking HTTP endpoints (e2e)', () => {
 
     await request(app.getHttpServer() as Parameters<typeof request>[0])
       .post('/api/v1/auth/register')
-      .send({ email: 'tracking-http-suite@bingelog.test', password: STRONG_PASSWORD, displayName: 'Tracking Suite' })
+      .send({ email: 'tracking-http-suite@arcatv.test', password: STRONG_PASSWORD, displayName: 'Tracking Suite' })
       .expect(201);
     const loginResponse = await request(app.getHttpServer() as Parameters<typeof request>[0])
       .post('/api/v1/auth/login')
-      .send({ email: 'tracking-http-suite@bingelog.test', password: STRONG_PASSWORD })
+      .send({ email: 'tracking-http-suite@arcatv.test', password: STRONG_PASSWORD })
       .expect(200);
     accessToken = (loginResponse.body as AccessTokenResponse).accessToken;
   }, 120_000);
@@ -660,8 +660,8 @@ describe('tracking HTTP endpoints (e2e)', () => {
     // apps/api/src/tracking/interface/dto/mark-episode-watched-body.dto.ts),
     // so NO controller/production wiring is needed for this to go green —
     // only the shared schema needs the bound, AND packages/shared must be
-    // rebuilt (`pnpm --filter @bingelog/shared build`, or `turbo run build`)
-    // since apps/api imports @bingelog/shared's compiled `dist/`, not its
+    // rebuilt (`pnpm --filter @arcatv/shared build`, or `turbo run build`)
+    // since apps/api imports @arcatv/shared's compiled `dist/`, not its
     // TypeScript source (see packages/shared/package.json's "main"/"exports").
     it('rejects POST /tracking/episodes/:id/watched with a watchedAt far in the future', async () => {
       const farFutureWatchedAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();

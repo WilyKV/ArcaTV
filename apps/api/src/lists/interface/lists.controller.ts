@@ -10,7 +10,7 @@ import {
   type ListItemResponse,
   type ListListsResponse,
   type ListResponse,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 import type { Response } from 'express';
 
 import { CurrentUser } from '../../common/auth/current-user.decorator.js';

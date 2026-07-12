@@ -2,7 +2,7 @@ import { useEffect, useState, type JSX } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
-import type { ImportJobResponse } from '@bingelog/shared';
+import type { ImportJobResponse } from '@arcatv/shared';
 
 import { EmptyState } from '../../components/ui/EmptyState.js';
 import { ErrorBanner } from '../../components/ui/ErrorBanner.js';

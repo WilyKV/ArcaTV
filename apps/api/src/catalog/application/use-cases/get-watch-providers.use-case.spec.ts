@@ -24,7 +24,7 @@ import {
  *   export interface GetWatchProvidersTmdbProviderPort {
  *     fetchWatchProviders(query: {
  *       mediaType: CatalogMediaType; tmdbId: number; region: string;
- *     }): Promise<WatchProvidersResponse>; // @bingelog/shared, not yet added
+ *     }): Promise<WatchProvidersResponse>; // @arcatv/shared, not yet added
  *   }
  *
  *   export interface GetWatchProvidersUseCaseDeps {

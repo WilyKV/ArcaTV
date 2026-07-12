@@ -46,9 +46,9 @@ async function bootstrap(): Promise<void> {
   // DTO) — see that module's doc comment for the full explanation. Purely a
   // documentation-shape fix, applied before the existing cleanup step.
   const openApiConfig = new DocumentBuilder()
-    .setTitle('Bingelog API')
+    .setTitle('ArcaTV API')
     .setDescription(
-      'API REST versionnée (/api/v1) de Bingelog. Erreurs normalisées au format RFC 7807 (application/problem+json).',
+      'API REST versionnée (/api/v1) de ArcaTV. Erreurs normalisées au format RFC 7807 (application/problem+json).',
     )
     .setVersion('1.0')
     .build();

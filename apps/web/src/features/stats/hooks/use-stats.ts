@@ -1,6 +1,6 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
-import type { StatsResponse } from '@bingelog/shared';
+import type { StatsResponse } from '@arcatv/shared';
 
 import { getStats } from '../../../lib/api/endpoints/tracking.api.js';
 

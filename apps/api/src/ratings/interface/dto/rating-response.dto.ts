@@ -1,4 +1,4 @@
-import { ratingResponseSchema } from '@bingelog/shared';
+import { ratingResponseSchema } from '@arcatv/shared';
 import { createZodDto } from 'nestjs-zod';
 
 /**

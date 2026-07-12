@@ -1,4 +1,4 @@
-import { ratingByTargetQuerySchema, type RatingByTargetQuery } from '@bingelog/shared';
+import { ratingByTargetQuerySchema, type RatingByTargetQuery } from '@arcatv/shared';
 import { createZodDto } from 'nestjs-zod';
 
 /**

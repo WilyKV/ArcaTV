@@ -43,7 +43,7 @@ function buildValidExport(): unknown {
     exportedAt: '2026-07-08T12:00:00.000Z',
     account: {
       id: VALID_UUID,
-      email: 'jane@bingelog.test',
+      email: 'jane@arcatv.test',
       displayName: 'Jane Doe',
       createdAt: '2026-01-01T00:00:00.000Z',
     },

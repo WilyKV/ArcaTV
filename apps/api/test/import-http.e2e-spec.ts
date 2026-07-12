@@ -13,7 +13,7 @@ import {
   type AccessTokenResponse,
   type ImportJobResponse,
   type ImportRecordListResponse,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 import { describe, expect, it, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 
@@ -88,9 +88,9 @@ describe('import HTTP endpoints (e2e)', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -118,21 +118,21 @@ describe('import HTTP endpoints (e2e)', () => {
 
     await request(app.getHttpServer() as Parameters<typeof request>[0])
       .post('/api/v1/auth/register')
-      .send({ email: 'import-http-suite-a@bingelog.test', password: STRONG_PASSWORD, displayName: 'Import Suite A' })
+      .send({ email: 'import-http-suite-a@arcatv.test', password: STRONG_PASSWORD, displayName: 'Import Suite A' })
       .expect(201);
     const loginA = await request(app.getHttpServer() as Parameters<typeof request>[0])
       .post('/api/v1/auth/login')
-      .send({ email: 'import-http-suite-a@bingelog.test', password: STRONG_PASSWORD })
+      .send({ email: 'import-http-suite-a@arcatv.test', password: STRONG_PASSWORD })
       .expect(200);
     accessTokenA = (loginA.body as AccessTokenResponse).accessToken;
 
     await request(app.getHttpServer() as Parameters<typeof request>[0])
       .post('/api/v1/auth/register')
-      .send({ email: 'import-http-suite-b@bingelog.test', password: STRONG_PASSWORD, displayName: 'Import Suite B' })
+      .send({ email: 'import-http-suite-b@arcatv.test', password: STRONG_PASSWORD, displayName: 'Import Suite B' })
       .expect(201);
     const loginB = await request(app.getHttpServer() as Parameters<typeof request>[0])
       .post('/api/v1/auth/login')
-      .send({ email: 'import-http-suite-b@bingelog.test', password: STRONG_PASSWORD })
+      .send({ email: 'import-http-suite-b@arcatv.test', password: STRONG_PASSWORD })
       .expect(200);
     accessTokenB = (loginB.body as AccessTokenResponse).accessToken;
   }, 120_000);
@@ -377,7 +377,7 @@ describe('import HTTP endpoints (e2e)', () => {
     const OUT_OF_SCOPE_FILE_TAG = 'feature-b-retry-e2e-out-of-scope.csv';
 
     async function userAId(): Promise<string> {
-      const user = await prisma.user.findFirstOrThrow({ where: { email: 'import-http-suite-a@bingelog.test' } });
+      const user = await prisma.user.findFirstOrThrow({ where: { email: 'import-http-suite-a@arcatv.test' } });
       return user.id;
     }
 

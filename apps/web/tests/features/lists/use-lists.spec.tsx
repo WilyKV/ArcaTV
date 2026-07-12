@@ -46,7 +46,7 @@ import type {
   ListListsResponse,
   ListResponse,
   RenameList,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 
 const listsApiMocks = vi.hoisted(() => ({
   listLists: vi.fn<() => Promise<ListListsResponse>>(),

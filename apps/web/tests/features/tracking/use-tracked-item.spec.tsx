@@ -35,7 +35,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import type { JSX, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { TrackStatus, type LibraryItem, type LibraryQuery, type LibraryResponse } from '@bingelog/shared';
+import { TrackStatus, type LibraryItem, type LibraryQuery, type LibraryResponse } from '@arcatv/shared';
 
 const trackingApiMocks = vi.hoisted(() => ({
   getLibrary: vi.fn<(query: Partial<LibraryQuery>) => Promise<LibraryResponse>>(),

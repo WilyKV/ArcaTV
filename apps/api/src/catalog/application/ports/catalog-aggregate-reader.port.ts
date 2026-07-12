@@ -1,4 +1,4 @@
-import type { MovieFiche, ShowFiche, ShowSeasonAggregate } from '@bingelog/shared';
+import type { MovieFiche, ShowFiche, ShowSeasonAggregate } from '@arcatv/shared';
 
 /**
  * Read-side port for the `GET /catalog/shows/:tmdbId` /

@@ -6,8 +6,8 @@
 ## Contexte
 
 L'architecture « clean architecture » idéale prescrit une indépendance totale du domaine :
-aucune dépendance externe, ni framework, ni autre module. Cependant, le projet Bingelog
-maintient un package `@bingelog/shared` contenant des types, enums, et contrats de
+aucune dépendance externe, ni framework, ni autre module. Cependant, le projet ArcaTV
+maintient un package `@arcatv/shared` contenant des types, enums, et contrats de
 validation partagés entre l'API et le Web. Le module `account/auth` importe ce package
 dans sa couche domaine.
 
@@ -15,19 +15,19 @@ dans sa couche domaine.
 
 ## Décision
 
-### 1. @bingelog/shared est un Shared Kernel autorisé
+### 1. @arcatv/shared est un Shared Kernel autorisé
 
-**Choix** : `@bingelog/shared` est traité comme un **Shared Kernel** (Domain-Driven
+**Choix** : `@arcatv/shared` est traité comme un **Shared Kernel** (Domain-Driven
 Design, pattern de Bounded Contexts). La dépendance du domaine vers ce package est
 **autorisée et assumée**.
 
 **Justification** :
 
-- **Objectif du projet** : Bingelog vise un monorepo avec une source de vérité unique
+- **Objectif du projet** : ArcaTV vise un monorepo avec une source de vérité unique
   pour les contrats (enums, DTOs, schémas de validation). Dupliquer ces contrats dans
   deux domaines différents (API et Web) creérait un risque de dérive et compliquerait
   la maintenance.
-- **Package pur, sans framework** : `@bingelog/shared` contient **uniquement** :
+- **Package pur, sans framework** : `@arcatv/shared` contient **uniquement** :
   - Enums métier (`TrackStatus`, `ImportStatus`, `AuthErrorCode`, `MediaType`)
   - Schémas Zod pour la validation
   - Types TypeScript (interfaces, DTOs)
@@ -43,7 +43,7 @@ Design, pattern de Bounded Contexts). La dépendance du domaine vers ce package 
 
 ### 2. Règle : le domaine ne dépend QUE de Shared
 
-**Choix** : La couche domaine (`account/domain`) peut importer depuis `@bingelog/shared`
+**Choix** : La couche domaine (`account/domain`) peut importer depuis `@arcatv/shared`
 et de la stdlib Node.js. Elle ne peut **jamais** importer de :
 
 - NestJS (`@nestjs/*`)
@@ -99,7 +99,7 @@ export enum AuthErrorCode {
 
 ```typescript
 // apps/api/src/account/domain/errors.ts
-import { AuthErrorCode } from '@bingelog/shared';
+import { AuthErrorCode } from '@arcatv/shared';
 
 export class EmailAlreadyExistsError extends Error {
   readonly code = AuthErrorCode.EMAIL_ALREADY_EXISTS; // ← legal
@@ -108,7 +108,7 @@ export class EmailAlreadyExistsError extends Error {
 
 ```typescript
 // apps/api/src/account/interface/account-error.filter.ts
-import { AuthErrorCode } from '@bingelog/shared';
+import { AuthErrorCode } from '@arcatv/shared';
 import { ExceptionFilter } from '@nestjs/common'; // ← aussi legal ici (couche interface)
 
 // Mappe l'erreur de domaine vers une réponse HTTP
@@ -121,9 +121,9 @@ redéfinit cet enum.
 ## Compromis acceptés
 
 - Le domaine n'est **pas isolé à 100%** d'une pile technologique ; il dépend d'une
-  définition métier externe (`@bingelog/shared`).
+  définition métier externe (`@arcatv/shared`).
 - Si on veut utiliser le domaine dans un projet différent (ex. CLI), il faudra
-  toujours ajouter `@bingelog/shared` comme dépendance.
+  toujours ajouter `@arcatv/shared` comme dépendance.
 
 **Justification du compromis** : Pour un monorepo simple (3 paquets max), avoir une
 source de vérité unique pour les enums est plus important que d'avoir un domaine
@@ -133,7 +133,7 @@ source de vérité unique pour les enums est plus important que d'avoir un domai
 
 ### Domain pur sans Shared Kernel
 
-**Approche** : le domaine définit ses propres enums localement ; `@bingelog/shared`
+**Approche** : le domaine définit ses propres enums localement ; `@arcatv/shared`
 importe du domaine pour les ré-exporter.
 
 **Désavantage** : inversion de dépendances. Le shared ne peut plus être une source
@@ -155,7 +155,7 @@ de l'objectif principal du monorepo (typage bout-en-bout).
 ## Impact sur la codebase
 
 - Lors de l'ajout d'un nouveau module domaine (ex. `import`, `catalog`), veiller à
-  enrichir `@bingelog/shared` si nécessaire (nouveaux enums, types métier).
+  enrichir `@arcatv/shared` si nécessaire (nouveaux enums, types métier).
 - Code review : s'assurer que `account/domain/**/*.ts` n'importe **jamais** de
   NestJS, Prisma, Express, ou frameworks.
 - Documentation : ce pattern doit être rappelé dans l'onboarding des contributeurs.

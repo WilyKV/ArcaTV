@@ -15,7 +15,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import type { JSX, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { StatsResponse } from '@bingelog/shared';
+import type { StatsResponse } from '@arcatv/shared';
 
 const trackingApiMocks = vi.hoisted(() => ({
   getStats: vi.fn<() => Promise<StatsResponse>>(),

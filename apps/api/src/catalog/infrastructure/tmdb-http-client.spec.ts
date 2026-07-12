@@ -795,7 +795,7 @@ describe('TmdbHttpClient', () => {
      *    ascending (TMDB's own recommended display order — the raw arrays
      *    are NOT already sorted).
      *  - validate the mapped object against `watchProvidersResponseSchema`
-     *    (`@bingelog/shared`, itself not yet added — see
+     *    (`@arcatv/shared`, itself not yet added — see
      *    packages/shared/tests/catalog-watch-providers.contract.spec.ts)
      *    before returning, mirroring every other `map*` method in this file.
      *  - reuses the EXISTING `buildUrl`/`requestJson` — no new host-deriving

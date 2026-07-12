@@ -1,4 +1,4 @@
-import type { ImportStatus } from '@bingelog/shared';
+import type { ImportStatus } from '@arcatv/shared';
 
 /**
  * Maximum size (in bytes) accepted for a TV Time GDPR export upload.

@@ -33,7 +33,7 @@ import type {
   ListItemResponse,
   ListListsResponse,
   ListResponse,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 
 import {
   addListItem,

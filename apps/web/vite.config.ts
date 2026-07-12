@@ -13,8 +13,8 @@ export default defineConfig({
       includeAssets: ['icons/favicon.svg'],
       manifest: {
         id: '/',
-        name: 'Bingelog',
-        short_name: 'Bingelog',
+        name: 'ArcaTV',
+        short_name: 'ArcaTV',
         description:
           'Suivi de séries et films : bibliothèque, progression par épisode, watchlist, calendrier, notes et statistiques.',
         lang: 'fr',

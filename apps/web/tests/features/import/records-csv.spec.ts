@@ -28,7 +28,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import type { ImportRecord } from '@bingelog/shared';
+import type { ImportRecord } from '@arcatv/shared';
 
 import { recordsToCsv } from '../../../src/features/import/lib/records-csv.js';
 

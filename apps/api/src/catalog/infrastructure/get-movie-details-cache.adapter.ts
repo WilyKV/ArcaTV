@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { MovieFiche } from '@bingelog/shared';
+import type { MovieFiche } from '@arcatv/shared';
 
 import { toDate } from './date.util.js';
 import { PrismaCatalogCacheRepository } from './prisma-catalog-cache.repository.js';

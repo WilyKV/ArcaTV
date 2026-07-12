@@ -1,7 +1,7 @@
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { ImportStatus } from '@bingelog/shared';
+import type { ImportStatus } from '@arcatv/shared';
 
 export interface StatusBadgeProps {
   readonly status: ImportStatus;

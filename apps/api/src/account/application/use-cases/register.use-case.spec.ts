@@ -102,7 +102,7 @@ describe('RegisterUseCase', () => {
     const useCase = new RegisterUseCase({ userRepository, passwordHasher, policy: createPolicyMock() });
 
     const result = await useCase.execute({
-      email: 'new-user@bingelog.test',
+      email: 'new-user@arcatv.test',
       password: 'Correct-Horse-9!',
       displayName: 'Jane Doe',
     });
@@ -110,14 +110,14 @@ describe('RegisterUseCase', () => {
     expect(passwordHasher.hash).toHaveBeenCalledWith('Correct-Horse-9!');
     expect(userRepository.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        email: 'new-user@bingelog.test',
+        email: 'new-user@arcatv.test',
         passwordHash: 'hashed(Correct-Horse-9!)',
         displayName: 'Jane Doe',
       }),
     );
     expect(result).toEqual({
       id: 'user-1',
-      email: 'new-user@bingelog.test',
+      email: 'new-user@arcatv.test',
       displayName: 'Jane Doe',
       createdAt: '2026-07-05T12:00:00.000Z',
     });
@@ -131,7 +131,7 @@ describe('RegisterUseCase', () => {
     });
 
     const result = await useCase.execute({
-      email: 'new-user@bingelog.test',
+      email: 'new-user@arcatv.test',
       password: 'Correct-Horse-9!',
       displayName: 'Jane Doe',
     });
@@ -149,7 +149,7 @@ describe('RegisterUseCase', () => {
 
     await expect(
       useCase.execute({
-        email: 'taken@bingelog.test',
+        email: 'taken@arcatv.test',
         password: 'Correct-Horse-9!',
         displayName: 'Jane Doe',
       }),
@@ -164,7 +164,7 @@ describe('RegisterUseCase', () => {
 
     await expect(
       useCase.execute({
-        email: 'taken@bingelog.test',
+        email: 'taken@arcatv.test',
         password: 'Correct-Horse-9!',
         displayName: 'Jane Doe',
       }),
@@ -184,7 +184,7 @@ describe('RegisterUseCase', () => {
 
       await expect(
         useCase.execute({
-          email: 'not-invited@bingelog.test',
+          email: 'not-invited@arcatv.test',
           password: 'Correct-Horse-9!',
           displayName: 'Jane Doe',
         }),
@@ -200,7 +200,7 @@ describe('RegisterUseCase', () => {
 
       await expect(
         useCase.execute({
-          email: 'not-invited@bingelog.test',
+          email: 'not-invited@arcatv.test',
           password: 'Correct-Horse-9!',
           displayName: 'Jane Doe',
         }),
@@ -220,31 +220,31 @@ describe('RegisterUseCase', () => {
 
       await useCase
         .execute({
-          email: 'not-invited@bingelog.test',
+          email: 'not-invited@arcatv.test',
           password: 'Correct-Horse-9!',
           displayName: 'Jane Doe',
         })
         .catch(() => undefined);
 
-      expect(policy.isAllowed).toHaveBeenCalledWith('not-invited@bingelog.test');
+      expect(policy.isAllowed).toHaveBeenCalledWith('not-invited@arcatv.test');
     });
 
     it('proceeds with the normal registration flow when the email is present in a restrictive allowlist', async () => {
       const userRepository = createUserRepositoryMock();
       const passwordHasher = createPasswordHasherMock();
       const policy = createPolicyMock();
-      policy.isAllowed.mockImplementation((email: string) => email === 'invited@bingelog.test');
+      policy.isAllowed.mockImplementation((email: string) => email === 'invited@arcatv.test');
       const useCase = new RegisterUseCase({ userRepository, passwordHasher, policy });
 
       const result = await useCase.execute({
-        email: 'invited@bingelog.test',
+        email: 'invited@arcatv.test',
         password: 'Correct-Horse-9!',
         displayName: 'Jane Doe',
       });
 
       expect(passwordHasher.hash).toHaveBeenCalledWith('Correct-Horse-9!');
       expect(userRepository.create).toHaveBeenCalled();
-      expect(result.email).toBe('invited@bingelog.test');
+      expect(result.email).toBe('invited@arcatv.test');
     });
 
     it('proceeds with the normal registration flow when the allowlist is empty (no restriction), using the real EmailAllowlistPolicy', async () => {
@@ -254,13 +254,13 @@ describe('RegisterUseCase', () => {
       const useCase = new RegisterUseCase({ userRepository, passwordHasher, policy });
 
       const result = await useCase.execute({
-        email: 'anyone@bingelog.test',
+        email: 'anyone@arcatv.test',
         password: 'Correct-Horse-9!',
         displayName: 'Jane Doe',
       });
 
       expect(userRepository.create).toHaveBeenCalled();
-      expect(result.email).toBe('anyone@bingelog.test');
+      expect(result.email).toBe('anyone@arcatv.test');
     });
   });
 });

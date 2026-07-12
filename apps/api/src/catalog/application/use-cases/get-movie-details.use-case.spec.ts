@@ -22,7 +22,7 @@ import { GetMovieDetailsUseCase } from './get-movie-details.use-case.js';
  *
  * Expected contract for the (not-yet-written) production code:
  *
- *   // MovieFiche is @bingelog/shared's Zod-inferred fiche type — the same
+ *   // MovieFiche is @arcatv/shared's Zod-inferred fiche type — the same
  *   // shape TmdbHttpClient.getMovieDetails already maps its response into.
  *
  *   interface MovieCacheRecord { id: string; tmdbId: number; metadataSyncedAt: Date | null }

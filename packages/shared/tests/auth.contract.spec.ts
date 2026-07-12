@@ -68,7 +68,7 @@ describe('passwordSchema (strong password policy)', () => {
 
 describe('registerRequestSchema', () => {
   const validPayload = {
-    email: 'new-user@bingelog.test',
+    email: 'new-user@arcatv.test',
     password: STRONG_PASSWORD,
     displayName: 'Jane Doe',
   };
@@ -96,7 +96,7 @@ describe('registerRequestSchema', () => {
 describe('registerResponseSchema', () => {
   const validResponse = {
     id: '018f5e3a-9c3e-7c3a-9c3e-9c3e9c3e9c3e',
-    email: 'new-user@bingelog.test',
+    email: 'new-user@arcatv.test',
     displayName: 'Jane Doe',
     createdAt: '2026-07-05T12:00:00.000Z',
   };
@@ -127,7 +127,7 @@ describe('registerResponseSchema', () => {
 describe('loginRequestSchema', () => {
   it('accepts any non-empty password (strength is only enforced at registration time)', () => {
     const result = loginRequestSchema.safeParse({
-      email: 'existing-user@bingelog.test',
+      email: 'existing-user@arcatv.test',
       password: 'whatever-was-set-before-the-policy-existed',
     });
 
@@ -136,7 +136,7 @@ describe('loginRequestSchema', () => {
 
   it('rejects an empty password', () => {
     const result = loginRequestSchema.safeParse({
-      email: 'existing-user@bingelog.test',
+      email: 'existing-user@arcatv.test',
       password: '',
     });
 
@@ -189,7 +189,7 @@ describe('accessTokenResponseSchema', () => {
 describe('meResponseSchema', () => {
   const validResponse = {
     id: '018f5e3a-9c3e-7c3a-9c3e-9c3e9c3e9c3e',
-    email: 'existing-user@bingelog.test',
+    email: 'existing-user@arcatv.test',
     displayName: 'Jane Doe',
     createdAt: '2026-07-05T12:00:00.000Z',
   };

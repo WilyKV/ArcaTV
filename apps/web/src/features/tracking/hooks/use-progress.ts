@@ -1,6 +1,6 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
-import type { ProgressResponse } from '@bingelog/shared';
+import type { ProgressResponse } from '@arcatv/shared';
 
 import { getProgress } from '../../../lib/api/endpoints/tracking.api.js';
 

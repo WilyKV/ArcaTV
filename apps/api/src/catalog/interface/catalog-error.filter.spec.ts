@@ -20,7 +20,7 @@ import { CatalogErrorFilter } from './catalog-error.filter.js';
  * /catalog/shows/:tmdbId, /catalog/movies/:tmdbId): from the point of view of
  * a client of *this* API, an unreachable TMDB is "the resource you asked for
  * is temporarily unavailable" (503) — not "this API is a broken gateway to
- * itself" (502, which implies a fault in bingelog's own reverse-proxy/upstream
+ * itself" (502, which implies a fault in arcatv's own reverse-proxy/upstream
  * wiring rather than a third-party provider outage). 404 (MediaNotFoundError)
  * and 409 (AmbiguousMatchError) mappings are unchanged.
  *

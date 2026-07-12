@@ -15,7 +15,7 @@
  *
  * IMPORTANT server behaviour asserted here: GET /ratings/by-target returns a
  * 404 RATING_NOT_FOUND when the caller has not rated the target (never a
- * bare 200-null body, see @bingelog/shared's ratings.contract.ts). This
+ * bare 200-null body, see @arcatv/shared's ratings.contract.ts). This
  * endpoint function does NOT swallow that 404 — it must propagate the
  * ApiError unchanged. Turning it into a `null` success state is the HOOK's
  * job (see tests/features/ratings/use-rating.spec.tsx), not this thin
@@ -29,7 +29,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { RatingResponse } from '@bingelog/shared';
+import type { RatingResponse } from '@arcatv/shared';
 
 import type { UpsertRatingInput } from '../../../src/lib/api/endpoints/ratings.api.js';
 import { deleteRating, getRatingByTarget, upsertRating } from '../../../src/lib/api/endpoints/ratings.api.js';

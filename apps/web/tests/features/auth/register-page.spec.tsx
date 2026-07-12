@@ -47,7 +47,7 @@
  * Note: no "confirm password" field is included — the T2 brief left it
  * optional and RegisterPage's contract here is display name + email +
  * password only, validated against `registerRequestSchema` from
- * `@bingelog/shared` before calling `useAuth().register`.
+ * `@arcatv/shared` before calling `useAuth().register`.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router';
@@ -56,7 +56,7 @@ import userEvent from '@testing-library/user-event';
 import type { JSX } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AuthErrorCode, createProblemDetails } from '@bingelog/shared';
+import { AuthErrorCode, createProblemDetails } from '@arcatv/shared';
 
 // Default-importing the singleton also runs its side effects (i18next.init),
 // so no separate side-effect import is needed.

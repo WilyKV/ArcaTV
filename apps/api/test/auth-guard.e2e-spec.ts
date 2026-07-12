@@ -8,7 +8,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { PrismaClient } from '@prisma/client';
 import { JwtService } from '@nestjs/jwt';
 import { ZodValidationPipe } from 'nestjs-zod';
-import type { AccessTokenResponse, ProblemDetails } from '@bingelog/shared';
+import type { AccessTokenResponse, ProblemDetails } from '@arcatv/shared';
 import { describe, expect, it, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 
@@ -83,9 +83,9 @@ describe('global JwtAuthGuard (e2e)', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -257,7 +257,7 @@ describe('global JwtAuthGuard (e2e)', () => {
     });
 
     it('allows the request (200) with a genuinely valid access token, threading the userId through @CurrentUser()', async () => {
-      const { accessToken, userId } = await registerAndLogin('demo-protected-valid-token@bingelog.test');
+      const { accessToken, userId } = await registerAndLogin('demo-protected-valid-token@arcatv.test');
 
       const response = await request(httpServer())
         .get('/api/v1/demo/protected')
@@ -299,7 +299,7 @@ describe('global JwtAuthGuard (e2e)', () => {
       const response = await request(httpServer())
         .post('/api/v1/auth/register')
         .send({
-          email: 'no-regression-register@bingelog.test',
+          email: 'no-regression-register@arcatv.test',
           password: STRONG_PASSWORD,
           displayName: 'No Regression',
         });
@@ -311,20 +311,20 @@ describe('global JwtAuthGuard (e2e)', () => {
       await request(httpServer())
         .post('/api/v1/auth/register')
         .send({
-          email: 'no-regression-login@bingelog.test',
+          email: 'no-regression-login@arcatv.test',
           password: STRONG_PASSWORD,
           displayName: 'No Regression',
         });
 
       const response = await request(httpServer())
         .post('/api/v1/auth/login')
-        .send({ email: 'no-regression-login@bingelog.test', password: STRONG_PASSWORD });
+        .send({ email: 'no-regression-login@arcatv.test', password: STRONG_PASSWORD });
 
       expect(response.status).toBe(200);
     });
 
     it('POST /api/v1/auth/refresh still works via cookie only, with no Authorization header', async () => {
-      const email = 'no-regression-refresh@bingelog.test';
+      const email = 'no-regression-refresh@arcatv.test';
       await request(httpServer())
         .post('/api/v1/auth/register')
         .send({ email, password: STRONG_PASSWORD, displayName: 'No Regression' });
@@ -341,7 +341,7 @@ describe('global JwtAuthGuard (e2e)', () => {
     });
 
     it('POST /api/v1/auth/logout still works via cookie only, with no Authorization header', async () => {
-      const email = 'no-regression-logout@bingelog.test';
+      const email = 'no-regression-logout@arcatv.test';
       await request(httpServer())
         .post('/api/v1/auth/register')
         .send({ email, password: STRONG_PASSWORD, displayName: 'No Regression' });

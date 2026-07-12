@@ -2,7 +2,7 @@ import { useParams } from '@tanstack/react-router';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { MovieFiche } from '@bingelog/shared';
+import type { MovieFiche } from '@arcatv/shared';
 
 import { Button } from '../../components/ui/Button.js';
 import { ErrorBanner } from '../../components/ui/ErrorBanner.js';

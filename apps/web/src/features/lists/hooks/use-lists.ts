@@ -8,7 +8,7 @@ import type {
   ListListsResponse,
   ListResponse,
   RenameList,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 
 import {
   addListItem,

@@ -1,4 +1,4 @@
-# TODO — Suivi d'avancement Bingelog
+# TODO — Suivi d'avancement ArcaTV
 
 > **Source de vérité** : ce fichier synthétise l'état du projet. À tenir à jour après chaque jalon.
 > Branche actuelle : `main` | État : Juillet 2026

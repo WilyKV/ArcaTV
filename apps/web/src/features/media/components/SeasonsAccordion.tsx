@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next';
 import { useState, type JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { ShowEpisodesViewResponse } from '@bingelog/shared';
+import type { ShowEpisodesViewResponse } from '@arcatv/shared';
 
 type Seasons = ShowEpisodesViewResponse['seasons'];
 type Season = Seasons[number];

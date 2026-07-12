@@ -1,4 +1,4 @@
-import { MAX_RATING_SCORE, MIN_RATING_SCORE } from '@bingelog/shared';
+import { MAX_RATING_SCORE, MIN_RATING_SCORE } from '@arcatv/shared';
 
 /**
  * Pure domain function — no I/O, no Prisma, no NestJS DI. Converts one raw

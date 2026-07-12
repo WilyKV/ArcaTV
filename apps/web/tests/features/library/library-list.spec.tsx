@@ -47,7 +47,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { TrackStatus, type LibraryItem } from '@bingelog/shared';
+import { TrackStatus, type LibraryItem } from '@arcatv/shared';
 
 import i18n from '../../../src/i18n/index.js';
 import { LibraryList, LibraryListItem } from '../../../src/features/library/components/LibraryList.js';

@@ -1,4 +1,4 @@
-import { upsertRatingSchema, type UpsertRating } from '@bingelog/shared';
+import { upsertRatingSchema, type UpsertRating } from '@arcatv/shared';
 import { createZodDto } from 'nestjs-zod';
 
 /**

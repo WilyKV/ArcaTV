@@ -1,4 +1,4 @@
-import { createProblemDetails, problemDetailsSchema } from '@bingelog/shared';
+import { createProblemDetails, problemDetailsSchema } from '@arcatv/shared';
 
 import { ApiError } from './errors.js';
 import { tokenStore } from '../auth/token-store.js';

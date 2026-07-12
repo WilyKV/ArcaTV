@@ -1,8 +1,8 @@
 {
-  "name": "@bingelog/api",
+  "name": "@arcatv/api",
   "version": "0.0.0",
   "private": true,
-  "description": "Bingelog API (NestJS) — transverse shell for M0: health, security headers, versioning, RFC 7807 errors, structured logs. No business modules yet.",
+  "description": "ArcaTV API (NestJS) — transverse shell for M0: health, security headers, versioning, RFC 7807 errors, structured logs. No business modules yet.",
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
@@ -23,7 +23,7 @@
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
-    "@bingelog/shared": "workspace:*",
+    "@arcatv/shared": "workspace:*",
     "@nestjs/common": "^11.1.28",
     "@nestjs/config": "^4.0.4",
     "@nestjs/core": "^11.1.28",

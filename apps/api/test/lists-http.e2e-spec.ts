@@ -16,7 +16,7 @@ import {
   type ListListsResponse,
   type ListResponse,
   type ProblemDetails,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 import { describe, expect, it, jest, beforeAll, afterEach, afterAll } from '@jest/globals';
 import request from 'supertest';
 
@@ -72,9 +72,9 @@ describe('lists HTTP endpoints (e2e)', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -112,11 +112,11 @@ describe('lists HTTP endpoints (e2e)', () => {
 
     await request(app.getHttpServer() as Parameters<typeof request>[0])
       .post('/api/v1/auth/register')
-      .send({ email: 'lists-http-suite@bingelog.test', password: STRONG_PASSWORD, displayName: 'Lists Suite' })
+      .send({ email: 'lists-http-suite@arcatv.test', password: STRONG_PASSWORD, displayName: 'Lists Suite' })
       .expect(201);
     const loginResponse = await request(app.getHttpServer() as Parameters<typeof request>[0])
       .post('/api/v1/auth/login')
-      .send({ email: 'lists-http-suite@bingelog.test', password: STRONG_PASSWORD })
+      .send({ email: 'lists-http-suite@arcatv.test', password: STRONG_PASSWORD })
       .expect(200);
     accessToken = (loginResponse.body as AccessTokenResponse).accessToken;
   }, 120_000);

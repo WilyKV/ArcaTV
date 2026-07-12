@@ -37,7 +37,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import type { JSX, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createProblemDetails, type RatingResponse } from '@bingelog/shared';
+import { createProblemDetails, type RatingResponse } from '@arcatv/shared';
 
 import { ApiError } from '../../../src/lib/api/errors.js';
 

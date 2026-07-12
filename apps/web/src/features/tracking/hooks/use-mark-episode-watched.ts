@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
 
-import type { EpisodeWatchResponse } from '@bingelog/shared';
+import type { EpisodeWatchResponse } from '@arcatv/shared';
 
 import { markEpisodeWatched } from '../../../lib/api/endpoints/tracking.api.js';
 

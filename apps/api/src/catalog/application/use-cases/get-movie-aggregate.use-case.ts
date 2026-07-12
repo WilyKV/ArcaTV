@@ -1,4 +1,4 @@
-import type { MovieFiche } from '@bingelog/shared';
+import type { MovieFiche } from '@arcatv/shared';
 
 import type { CatalogAggregateReaderPort } from '../ports/catalog-aggregate-reader.port.js';
 import type { GetMovieDetailsUseCase } from './get-movie-details.use-case.js';

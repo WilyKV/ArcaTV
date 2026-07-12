@@ -10,7 +10,7 @@ import {
   type SearchCatalogResult,
   type ShowAggregate,
   type WatchProvidersResponse,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 
 import { GetMovieAggregateUseCase } from '../application/use-cases/get-movie-aggregate.use-case.js';
 import { GetShowAggregateUseCase } from '../application/use-cases/get-show-aggregate.use-case.js';

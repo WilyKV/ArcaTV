@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { MAX_SEARCH_QUERY_LENGTH } from '@bingelog/shared';
+import { MAX_SEARCH_QUERY_LENGTH } from '@arcatv/shared';
 
 import { parseMovieRatingRow } from './ratings-movie.parser.js';
 
@@ -61,7 +61,7 @@ import { parseMovieRatingRow } from './ratings-movie.parser.js';
  *   2. trimmed `movie_name` longer than `MAX_MOVIE_NAME_LENGTH` -> `invalid`
  *      (reason mentions "movie_name" and something conveying
  *      too-long/exceeds) — SAME bound as `movie.parser.ts`'s FIX1
- *      (`MAX_SEARCH_QUERY_LENGTH` from `@bingelog/shared`, currently `200`),
+ *      (`MAX_SEARCH_QUERY_LENGTH` from `@arcatv/shared`, currently `200`),
  *      reused rather than re-declared, for the identical downstream reason
  *      (TMDB search-query bound).
  *   3. `extractScoreFromVoteKey(column(row, 'vote_key'))` returns `null` (no

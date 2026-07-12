@@ -1,4 +1,4 @@
-import type { MovieFiche } from '@bingelog/shared';
+import type { MovieFiche } from '@arcatv/shared';
 
 import { MediaNotFoundError, TmdbUnavailableError } from '../../domain/errors.js';
 import type { ClockPort } from '../ports/clock.port.js';

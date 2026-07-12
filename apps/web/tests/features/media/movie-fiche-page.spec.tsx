@@ -76,7 +76,7 @@ import {
   type LibraryItem,
   type MovieAggregate,
   type WatchProvidersResponse,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 
 import i18n from '../../../src/i18n/index.js';
 import { ApiError } from '../../../src/lib/api/errors.js';

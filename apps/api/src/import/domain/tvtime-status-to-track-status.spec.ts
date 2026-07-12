@@ -14,7 +14,7 @@ import { mapTvTimeStatusToTrackStatus } from './tvtime-status-to-track-status.js
  * Expected contract for the (not-yet-written) production code:
  *
  *   // apps/api/src/import/domain/tvtime-status-to-track-status.ts
- *   import type { TrackStatus } from '@bingelog/shared';
+ *   import type { TrackStatus } from '@arcatv/shared';
  *
  *   export function mapTvTimeStatusToTrackStatus(tvTimeStatus: string): TrackStatus
  *

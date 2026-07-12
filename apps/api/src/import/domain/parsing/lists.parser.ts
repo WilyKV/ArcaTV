@@ -1,4 +1,4 @@
-import { MAX_LIST_NAME_LENGTH } from '@bingelog/shared';
+import { MAX_LIST_NAME_LENGTH } from '@arcatv/shared';
 
 import type { ImportItem } from '../model/import-item.js';
 import { extractTvdbRefFromArtworkUrl } from './tvdb-artwork-url.js';

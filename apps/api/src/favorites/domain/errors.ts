@@ -1,4 +1,4 @@
-import { FavoritesErrorCode } from '@bingelog/shared';
+import { FavoritesErrorCode } from '@arcatv/shared';
 
 /**
  * Domain error vocabulary for the `favorites` module — mirrors

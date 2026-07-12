@@ -1,6 +1,6 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
-import type { CatalogSearchType, SearchCatalogResult } from '@bingelog/shared';
+import type { CatalogSearchType, SearchCatalogResult } from '@arcatv/shared';
 
 import { searchCatalog } from '../../../lib/api/endpoints/catalog.api.js';
 

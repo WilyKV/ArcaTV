@@ -60,7 +60,7 @@ import { ResolveMediaByExternalIdUseCase } from './resolve-media-by-external-id.
  *     upsertByTmdbId(input: {
  *       tmdbId: number;
  *       mediaType: CatalogMediaType;
- *       data: unknown; // ShowFiche | MovieFiche, from @bingelog/shared
+ *       data: unknown; // ShowFiche | MovieFiche, from @arcatv/shared
  *     }): Promise<CachedMediaRecord>;
  *   }
  *
@@ -80,7 +80,7 @@ import { ResolveMediaByExternalIdUseCase } from './resolve-media-by-external-id.
  *       cacheRepository: ResolveByExternalIdCacheRepositoryPort;
  *       tmdbProvider: ResolveByExternalIdTmdbProviderPort;
  *     });
- *     execute(query: ExternalIdQuery): Promise<MatchResult>; // MatchResult from @bingelog/shared
+ *     execute(query: ExternalIdQuery): Promise<MatchResult>; // MatchResult from @arcatv/shared
  *   }
  *
  * IMPORTANT — the real shape of `found.data` (bug B1):

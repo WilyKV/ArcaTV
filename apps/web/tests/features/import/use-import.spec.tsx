@@ -69,7 +69,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { JSX, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ImportJobListResponse, ImportJobResponse, ImportRecordListResponse } from '@bingelog/shared';
+import type { ImportJobListResponse, ImportJobResponse, ImportRecordListResponse } from '@arcatv/shared';
 
 const importApiMocks = vi.hoisted(() => ({
   uploadImport: vi.fn<(file: File) => Promise<ImportJobResponse>>(),

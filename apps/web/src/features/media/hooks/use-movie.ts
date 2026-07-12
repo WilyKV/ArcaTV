@@ -1,6 +1,6 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
-import type { MovieAggregate } from '@bingelog/shared';
+import type { MovieAggregate } from '@arcatv/shared';
 
 import { getMovie } from '../../../lib/api/endpoints/catalog.api.js';
 

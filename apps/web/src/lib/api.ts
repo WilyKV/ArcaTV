@@ -1,4 +1,4 @@
-import { healthResponseSchema, type HealthResponse } from '@bingelog/shared';
+import { healthResponseSchema, type HealthResponse } from '@arcatv/shared';
 
 const API_BASE_URL: string = import.meta.env['VITE_API_BASE_URL'] ?? 'http://localhost:3080/api/v1';
 

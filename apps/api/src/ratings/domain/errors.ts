@@ -1,9 +1,9 @@
-import { RatingErrorCode } from '@bingelog/shared';
+import { RatingErrorCode } from '@arcatv/shared';
 
 /**
  * Domain error vocabulary for the `ratings` module — mirrors
  * apps/api/src/tracking/domain/errors.ts: each class carries a stable,
- * machine-readable `code` matching `RatingErrorCode` (@bingelog/shared) and
+ * machine-readable `code` matching `RatingErrorCode` (@arcatv/shared) and
  * an explicit `this.name`. Constructors never take caller-supplied input
  * (anti-enumeration, OWASP A01): a "not found" response is always
  * byte-for-byte identical whether the resource truly does not exist or

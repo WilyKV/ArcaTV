@@ -196,9 +196,9 @@ describe('import repositories (integration)', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine')
-      .withDatabase('bingelog_test')
-      .withUsername('bingelog')
-      .withPassword('bingelog')
+      .withDatabase('arcatv_test')
+      .withUsername('arcatv')
+      .withPassword('arcatv')
       .start();
 
     const databaseUrl = container.getConnectionUri();
@@ -259,7 +259,7 @@ describe('import repositories (integration)', () => {
 
   describe('create — persists a new ImportJob', () => {
     it('creates a PENDING ImportJob carrying the supplied checksum', async () => {
-      const user = await createUser('import-create@bingelog.test');
+      const user = await createUser('import-create@arcatv.test');
 
       const job = await repository.create({
         userId: user.id,
@@ -281,7 +281,7 @@ describe('import repositories (integration)', () => {
 
   describe('findByChecksum — idempotence lookup, isolated by userId', () => {
     it('finds a job by (userId, checksum) after it was created', async () => {
-      const user = await createUser('import-find-checksum@bingelog.test');
+      const user = await createUser('import-find-checksum@arcatv.test');
       const created = await repository.create({
         userId: user.id,
         status: 'PENDING',
@@ -297,7 +297,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('returns null for a checksum that was never ingested', async () => {
-      const user = await createUser('import-find-checksum-miss@bingelog.test');
+      const user = await createUser('import-find-checksum-miss@arcatv.test');
 
       const found = await repository.findByChecksum(user.id, 'checksum-that-never-existed');
 
@@ -305,8 +305,8 @@ describe('import repositories (integration)', () => {
     });
 
     it('returns null when the SAME checksum exists but for a DIFFERENT user (isolation)', async () => {
-      const owner = await createUser('import-isolation-owner@bingelog.test');
-      const stranger = await createUser('import-isolation-stranger@bingelog.test');
+      const owner = await createUser('import-isolation-owner@arcatv.test');
+      const stranger = await createUser('import-isolation-stranger@arcatv.test');
       await repository.create({
         userId: owner.id,
         status: 'COMPLETED',
@@ -326,7 +326,7 @@ describe('import repositories (integration)', () => {
 
   describe('findById — isolated by userId', () => {
     it('finds a job by its own id for its owning user', async () => {
-      const user = await createUser('import-find-by-id@bingelog.test');
+      const user = await createUser('import-find-by-id@arcatv.test');
       const created = await repository.create({
         userId: user.id,
         status: 'PENDING',
@@ -342,8 +342,8 @@ describe('import repositories (integration)', () => {
     });
 
     it('returns null when a DIFFERENT user requests a job id they do not own (isolation)', async () => {
-      const owner = await createUser('import-find-by-id-owner@bingelog.test');
-      const stranger = await createUser('import-find-by-id-stranger@bingelog.test');
+      const owner = await createUser('import-find-by-id-owner@arcatv.test');
+      const stranger = await createUser('import-find-by-id-stranger@arcatv.test');
       const created = await repository.create({
         userId: owner.id,
         status: 'PENDING',
@@ -359,7 +359,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('returns null for a job id that does not exist at all', async () => {
-      const user = await createUser('import-find-by-id-miss@bingelog.test');
+      const user = await createUser('import-find-by-id-miss@arcatv.test');
 
       const found = await repository.findById('00000000-0000-0000-0000-000000000000', user.id);
 
@@ -369,8 +369,8 @@ describe('import repositories (integration)', () => {
 
   describe('findAllByUser — isolated by userId', () => {
     it("returns only the requesting user's own jobs, never another user's", async () => {
-      const userA = await createUser('import-list-a@bingelog.test');
-      const userB = await createUser('import-list-b@bingelog.test');
+      const userA = await createUser('import-list-a@arcatv.test');
+      const userB = await createUser('import-list-b@arcatv.test');
       const jobA1 = await repository.create({
         userId: userA.id,
         status: 'PENDING',
@@ -402,7 +402,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('returns an empty array for a user with no import jobs at all', async () => {
-      const user = await createUser('import-list-empty@bingelog.test');
+      const user = await createUser('import-list-empty@arcatv.test');
 
       const jobs = await repository.findAllByUser(user.id);
 
@@ -412,7 +412,7 @@ describe('import repositories (integration)', () => {
 
   describe('createManyRaw — persists raw ImportRecord rows linked to their job', () => {
     it('inserts one ImportRecord per supplied row, linked to the job, with the JSON payload round-tripping exactly', async () => {
-      const user = await createUser('import-records@bingelog.test');
+      const user = await createUser('import-records@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PENDING',
@@ -453,7 +453,7 @@ describe('import repositories (integration)', () => {
       // status createManyRaw's freshly-inserted rows must carry, since
       // PENDING is what marks a record as "not yet processed" for the
       // crash-recovery cursor (`findByJobAndStatus`).
-      const user = await createUser('import-records-status-pending@bingelog.test');
+      const user = await createUser('import-records-status-pending@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PENDING',
@@ -473,7 +473,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('supports being called with an empty array (an archive with zero relevant rows) without error', async () => {
-      const user = await createUser('import-records-empty@bingelog.test');
+      const user = await createUser('import-records-empty@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PENDING',
@@ -560,7 +560,7 @@ describe('import repositories (integration)', () => {
    */
   describe('createWithRecords — atomic ImportJob + ImportRecord creation (T-b reliability fix)', () => {
     it('creates the ImportJob AND all its ImportRecords in one shot, records defaulting to PENDING, and returns the mapped job', async () => {
-      const user = await createUser('import-create-with-records-happy@bingelog.test');
+      const user = await createUser('import-create-with-records-happy@arcatv.test');
       const rawPayloadRow1 = { fileTag: 'tracking-v2', columns: { series_name: 'Breaking Bad' } };
       const rawPayloadRow2 = { fileTag: 'tracking-v2', columns: { series_name: 'The Wire' } };
       const rawPayloadRow3 = { fileTag: 'tracking-v2', columns: { series_name: 'Fargo' } };
@@ -602,7 +602,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('creates the job even when the archive yielded zero rows (empty records array, still atomic)', async () => {
-      const user = await createUser('import-create-with-records-empty@bingelog.test');
+      const user = await createUser('import-create-with-records-empty@arcatv.test');
 
       const job = await repository.createWithRecords(
         {
@@ -621,7 +621,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('ROLLBACK: when the record insert fails inside the transaction, NO orphan job and NO records are left behind (the reliability bug)', async () => {
-      const user = await createUser('import-create-with-records-rollback@bingelog.test');
+      const user = await createUser('import-create-with-records-rollback@arcatv.test');
       const checksum = 'checksum-create-with-records-rollback';
       // 2^31 overflows Postgres int4 (max 2^31 - 1) → the importRecord insert
       // fails with a real DB error, AFTER the importJob row was created inside
@@ -657,7 +657,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('ROLLBACK leaves findByChecksum empty, so re-uploading the SAME file later succeeds (fixes the permanent-lockout bug)', async () => {
-      const user = await createUser('import-create-with-records-reupload@bingelog.test');
+      const user = await createUser('import-create-with-records-reupload@arcatv.test');
       const checksum = 'checksum-create-with-records-reupload';
 
       // First attempt fails mid-transaction (record insert overflows int4).
@@ -697,7 +697,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('ROLLBACK: when the job insert itself violates the unique (userId, fileChecksum) constraint, the pre-existing job and its records are untouched and no new records leak in', async () => {
-      const user = await createUser('import-create-with-records-dup-checksum@bingelog.test');
+      const user = await createUser('import-create-with-records-dup-checksum@arcatv.test');
       const checksum = 'checksum-create-with-records-duplicate';
       const original = await repository.createWithRecords(
         {
@@ -743,7 +743,7 @@ describe('import repositories (integration)', () => {
 
   describe('UNIQUE(userId, fileChecksum) constraint', () => {
     it('rejects creating a second ImportJob with the same (userId, fileChecksum) pair', async () => {
-      const user = await createUser('import-unique-constraint@bingelog.test');
+      const user = await createUser('import-unique-constraint@arcatv.test');
       await repository.create({
         userId: user.id,
         status: 'COMPLETED',
@@ -770,8 +770,8 @@ describe('import repositories (integration)', () => {
     });
 
     it('allows the SAME checksum for two DIFFERENT users (the unique constraint is per-user, not global)', async () => {
-      const userA = await createUser('import-unique-per-user-a@bingelog.test');
-      const userB = await createUser('import-unique-per-user-b@bingelog.test');
+      const userA = await createUser('import-unique-per-user-a@arcatv.test');
+      const userB = await createUser('import-unique-per-user-b@arcatv.test');
       await repository.create({
         userId: userA.id,
         status: 'COMPLETED',
@@ -843,7 +843,7 @@ describe('import repositories (integration)', () => {
    */
   describe('findByJobAndStatus — returns only the records of ONE job matching ONE status', () => {
     it('returns only the PENDING record when sibling records of the same job are RESOLVED/UNRESOLVED/IGNORED', async () => {
-      const user = await createUser('import-status-mixed@bingelog.test');
+      const user = await createUser('import-status-mixed@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PROCESSING',
@@ -863,7 +863,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('does not leak records belonging to a DIFFERENT job even when their status matches the query', async () => {
-      const user = await createUser('import-status-other-job@bingelog.test');
+      const user = await createUser('import-status-other-job@arcatv.test');
       const jobA = await repository.create({
         userId: user.id,
         status: 'PROCESSING',
@@ -889,7 +889,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('returns an empty array when the job has records, but none in the requested status', async () => {
-      const user = await createUser('import-status-empty-result@bingelog.test');
+      const user = await createUser('import-status-empty-result@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PROCESSING',
@@ -906,7 +906,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('returns rows shaped as { id, rowNumber, rawPayload, createdAt }, with rawPayload round-tripping exactly (ImportRecordRow)', async () => {
-      const user = await createUser('import-status-row-shape@bingelog.test');
+      const user = await createUser('import-status-row-shape@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PROCESSING',
@@ -931,7 +931,7 @@ describe('import repositories (integration)', () => {
     });
 
     it("populates createdAt with the ImportRecord row's own DB-stamped creation timestamp (T-c4 — closes the watchedAt fallback reliability gap)", async () => {
-      const user = await createUser('import-status-created-at@bingelog.test');
+      const user = await createUser('import-status-created-at@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PROCESSING',
@@ -981,7 +981,7 @@ describe('import repositories (integration)', () => {
      * ========================================================================
      */
     it('maps resolutionNote onto ImportRecordRow (the persisted note round-trips)', async () => {
-      const user = await createUser('import-status-resolution-note@bingelog.test');
+      const user = await createUser('import-status-resolution-note@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'COMPLETED_WITH_ERRORS',
@@ -1001,7 +1001,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('maps a null resolutionNote when the record has none', async () => {
-      const user = await createUser('import-status-resolution-note-null@bingelog.test');
+      const user = await createUser('import-status-resolution-note-null@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PROCESSING',
@@ -1109,7 +1109,7 @@ describe('import repositories (integration)', () => {
    */
   describe('findByJobAndStatus — keyset pagination (afterId/take)', () => {
     it('walks 2500 PENDING records across 3 pages of take:1000 (1000/1000/500), strictly ordered by id ascending, with no duplicates and no gaps', async () => {
-      const user = await createUser('import-keyset-pagination-3-pages@bingelog.test');
+      const user = await createUser('import-keyset-pagination-3-pages@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PROCESSING',
@@ -1159,7 +1159,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('a record marked RESOLVED between two page fetches does not reappear in a later page (keyset cursor is anchored by id, not by a shifting result-set position)', async () => {
-      const user = await createUser('import-keyset-resolved-between-pages@bingelog.test');
+      const user = await createUser('import-keyset-resolved-between-pages@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PROCESSING',
@@ -1202,7 +1202,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('records still PENDING with an id at or below the cursor are NOT refetched', async () => {
-      const user = await createUser('import-keyset-below-cursor-not-refetched@bingelog.test');
+      const user = await createUser('import-keyset-below-cursor-not-refetched@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PROCESSING',
@@ -1224,7 +1224,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('called WITHOUT options returns every matching record, unbounded (retro-compatible with the pre-T-f2 behavior)', async () => {
-      const user = await createUser('import-keyset-retro-compat-no-options@bingelog.test');
+      const user = await createUser('import-keyset-retro-compat-no-options@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PROCESSING',
@@ -1246,8 +1246,8 @@ describe('import repositories (integration)', () => {
 
   describe('findAllRunnable — internal cross-user boot sweep (NOT scoped by userId — documented ADR-0009 exception)', () => {
     it('returns only jobs in PENDING or PROCESSING, across ALL users, excluding COMPLETED/COMPLETED_WITH_ERRORS/FAILED', async () => {
-      const userA = await createUser('import-runnable-user-a@bingelog.test');
-      const userB = await createUser('import-runnable-user-b@bingelog.test');
+      const userA = await createUser('import-runnable-user-a@arcatv.test');
+      const userB = await createUser('import-runnable-user-b@arcatv.test');
       const pendingA = await repository.create({
         userId: userA.id,
         status: 'PENDING',
@@ -1326,7 +1326,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('returns the minimal projection { id, userId } — no other ImportJob fields', async () => {
-      const user = await createUser('import-runnable-projection@bingelog.test');
+      const user = await createUser('import-runnable-projection@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PENDING',
@@ -1343,8 +1343,8 @@ describe('import repositories (integration)', () => {
     });
 
     it('is a cross-user sweep — jobs from MULTIPLE different users are all returned together, unlike every other scoped method on this port', async () => {
-      const userA = await createUser('import-runnable-cross-user-a@bingelog.test');
-      const userB = await createUser('import-runnable-cross-user-b@bingelog.test');
+      const userA = await createUser('import-runnable-cross-user-a@arcatv.test');
+      const userB = await createUser('import-runnable-cross-user-b@arcatv.test');
       const jobA = await repository.create({
         userId: userA.id,
         status: 'PENDING',
@@ -1376,7 +1376,7 @@ describe('import repositories (integration)', () => {
       // fixture rows from earlier tests in this file are still present. The
       // meaningful, isolation-safe assertion is that THIS test's own job
       // — once finalized to COMPLETED — is absent from the result.
-      const user = await createUser('import-runnable-excludes-completed@bingelog.test');
+      const user = await createUser('import-runnable-excludes-completed@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PENDING',
@@ -1400,7 +1400,7 @@ describe('import repositories (integration)', () => {
 
   describe('updateStatus — transitions one record and its resolutionNote, independently of its siblings', () => {
     it('sets status to UNRESOLVED and persists the supplied resolution note', async () => {
-      const user = await createUser('import-update-status-unresolved@bingelog.test');
+      const user = await createUser('import-update-status-unresolved@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PROCESSING',
@@ -1419,7 +1419,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('clears resolutionNote back to null on a subsequent RESOLVED transition', async () => {
-      const user = await createUser('import-update-status-resolved-clears-note@bingelog.test');
+      const user = await createUser('import-update-status-resolved-clears-note@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PROCESSING',
@@ -1439,7 +1439,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('never touches a sibling record of the same job', async () => {
-      const user = await createUser('import-update-status-sibling-untouched@bingelog.test');
+      const user = await createUser('import-update-status-sibling-untouched@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PROCESSING',
@@ -1516,7 +1516,7 @@ describe('import repositories (integration)', () => {
    */
   describe('markProcessing — transitions a job to PROCESSING and stamps startedAt (conditional on PENDING)', () => {
     it('sets status to PROCESSING, persists the supplied startedAt, and returns true (won the transition)', async () => {
-      const user = await createUser('import-mark-processing@bingelog.test');
+      const user = await createUser('import-mark-processing@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PENDING',
@@ -1536,7 +1536,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('does not touch processedRecords, unresolvedRecords or completedAt', async () => {
-      const user = await createUser('import-mark-processing-untouched-fields@bingelog.test');
+      const user = await createUser('import-mark-processing-untouched-fields@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PENDING',
@@ -1555,7 +1555,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('returns false and does NOT overwrite startedAt when the job is already PROCESSING (concurrent-worker guard)', async () => {
-      const user = await createUser('import-mark-processing-already-processing@bingelog.test');
+      const user = await createUser('import-mark-processing-already-processing@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PENDING',
@@ -1581,7 +1581,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('returns false and does not resurrect a job already in a terminal status (e.g. COMPLETED)', async () => {
-      const user = await createUser('import-mark-processing-terminal@bingelog.test');
+      const user = await createUser('import-mark-processing-terminal@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PENDING',
@@ -1652,7 +1652,7 @@ describe('import repositories (integration)', () => {
    */
   describe('refreshCounters — recomputes processedRecords/unresolvedRecords from ImportRecord rows and persists them', () => {
     it('counts RESOLVED as processedRecords and UNRESOLVED as unresolvedRecords, excluding IGNORED and PENDING, and returns them', async () => {
-      const user = await createUser('import-refresh-counters-mixed@bingelog.test');
+      const user = await createUser('import-refresh-counters-mixed@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PROCESSING',
@@ -1678,7 +1678,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('persists the computed counters onto the ImportJob row (processedRecords, unresolvedRecords columns)', async () => {
-      const user = await createUser('import-refresh-counters-persist@bingelog.test');
+      const user = await createUser('import-refresh-counters-persist@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PROCESSING',
@@ -1699,7 +1699,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('returns zero counts for a job with no RESOLVED/UNRESOLVED records at all', async () => {
-      const user = await createUser('import-refresh-counters-empty@bingelog.test');
+      const user = await createUser('import-refresh-counters-empty@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PENDING',
@@ -1718,7 +1718,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('is idempotent — calling refreshCounters twice in a row yields the exact same stable result (no double counting)', async () => {
-      const user = await createUser('import-refresh-counters-idempotent@bingelog.test');
+      const user = await createUser('import-refresh-counters-idempotent@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PROCESSING',
@@ -1738,7 +1738,7 @@ describe('import repositories (integration)', () => {
     });
 
     it("does not leak a sibling job's record counts into this job's refreshCounters result (scoped by jobId)", async () => {
-      const user = await createUser('import-refresh-counters-isolation@bingelog.test');
+      const user = await createUser('import-refresh-counters-isolation@arcatv.test');
       const jobA = await repository.create({
         userId: user.id,
         status: 'PROCESSING',
@@ -1768,7 +1768,7 @@ describe('import repositories (integration)', () => {
 
   describe('finalize — stamps a terminal status, the record counters and completedAt', () => {
     it('persists status COMPLETED_WITH_ERRORS, processedRecords, unresolvedRecords and completedAt exactly as supplied', async () => {
-      const user = await createUser('import-finalize-with-errors@bingelog.test');
+      const user = await createUser('import-finalize-with-errors@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PENDING',
@@ -1795,7 +1795,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('supports the plain COMPLETED terminal status (no unresolved records left)', async () => {
-      const user = await createUser('import-finalize-completed@bingelog.test');
+      const user = await createUser('import-finalize-completed@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PENDING',
@@ -1822,7 +1822,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('does not affect startedAt (already stamped by markProcessing, untouched by finalize)', async () => {
-      const user = await createUser('import-finalize-preserves-started-at@bingelog.test');
+      const user = await createUser('import-finalize-preserves-started-at@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PENDING',
@@ -1886,7 +1886,7 @@ describe('import repositories (integration)', () => {
    */
   describe('resetUnresolvedToPending — flips UNRESOLVED records back to PENDING and clears their note', () => {
     it('resets ONLY the UNRESOLVED records to PENDING (clearing resolutionNote) and returns their count', async () => {
-      const user = await createUser('import-reset-unresolved-mixed@bingelog.test');
+      const user = await createUser('import-reset-unresolved-mixed@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'COMPLETED_WITH_ERRORS',
@@ -1918,7 +1918,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('returns 0 and changes nothing when the job has no UNRESOLVED records (idempotent no-op)', async () => {
-      const user = await createUser('import-reset-unresolved-none@bingelog.test');
+      const user = await createUser('import-reset-unresolved-none@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'COMPLETED',
@@ -1940,7 +1940,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('does not touch UNRESOLVED records belonging to a DIFFERENT job (scoped by jobId)', async () => {
-      const user = await createUser('import-reset-unresolved-other-job@bingelog.test');
+      const user = await createUser('import-reset-unresolved-other-job@arcatv.test');
       const jobA = await repository.create({
         userId: user.id,
         status: 'COMPLETED_WITH_ERRORS',
@@ -1970,7 +1970,7 @@ describe('import repositories (integration)', () => {
 
   describe('markPending — unconditionally returns a job to PENDING and clears completedAt', () => {
     it('sets status to PENDING and nulls completedAt on a COMPLETED_WITH_ERRORS job', async () => {
-      const user = await createUser('import-mark-pending-with-errors@bingelog.test');
+      const user = await createUser('import-mark-pending-with-errors@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PENDING',
@@ -1995,7 +1995,7 @@ describe('import repositories (integration)', () => {
     });
 
     it('does not touch startedAt or the record counters (only status + completedAt)', async () => {
-      const user = await createUser('import-mark-pending-untouched@bingelog.test');
+      const user = await createUser('import-mark-pending-untouched@arcatv.test');
       const job = await repository.create({
         userId: user.id,
         status: 'PENDING',

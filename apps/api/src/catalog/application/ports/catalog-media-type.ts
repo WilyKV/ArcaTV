@@ -6,8 +6,8 @@
  * declared its own structurally-identical `'SHOW' | 'MOVIE'` alias.
  *
  * Deliberately a standalone string-literal union (not re-exported from
- * `@bingelog/shared`'s `MediaType`): this type is internal wiring between the
+ * `@arcatv/shared`'s `MediaType`): this type is internal wiring between the
  * catalog module's own ports, not a value shared with apps/web, so it has no
- * Zod schema attached here (unlike `@bingelog/shared`'s `mediaTypeSchema`).
+ * Zod schema attached here (unlike `@arcatv/shared`'s `mediaTypeSchema`).
  */
 export type CatalogMediaType = 'SHOW' | 'MOVIE';

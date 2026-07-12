@@ -1,4 +1,4 @@
-import { TrackStatus } from '@bingelog/shared';
+import { TrackStatus } from '@arcatv/shared';
 
 /**
  * Pure domain policy — no I/O, no Prisma, no NestJS DI (same shape as

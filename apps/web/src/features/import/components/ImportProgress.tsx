@@ -1,7 +1,7 @@
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { ImportJobResponse } from '@bingelog/shared';
+import type { ImportJobResponse } from '@arcatv/shared';
 
 import { ProgressBar } from '../../../components/ui/ProgressBar.js';
 import { StatusBadge } from './StatusBadge.js';

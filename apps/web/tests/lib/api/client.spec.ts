@@ -1,4 +1,4 @@
-import { AuthErrorCode, accessTokenResponseSchema, meResponseSchema, type AccessTokenResponse } from '@bingelog/shared';
+import { AuthErrorCode, accessTokenResponseSchema, meResponseSchema, type AccessTokenResponse } from '@arcatv/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { apiRequest, apiRequestParsed, registerUnauthorizedHandler } from '../../../src/lib/api/client.js';

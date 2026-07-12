@@ -12,7 +12,7 @@ import { z } from 'zod';
  * `apps/api/prisma/schema.prisma`'s `enum TrackStatus` currently only declares
  * PLANNED/WATCHING/COMPLETED/DROPPED — it does NOT yet have `PAUSED`. Until a
  * new Prisma migration adds it to the Postgres `track_status` enum type (via
- * `pnpm --filter @bingelog/api exec prisma migrate dev --name add_paused_track_status`
+ * `pnpm --filter @arcatv/api exec prisma migrate dev --name add_paused_track_status`
  * or equivalent), every tracking test that exercises `TrackStatus.PAUSED`
  * end-to-end against a real Postgres (apps/api/test/tracking-http.e2e-spec.ts,
  * apps/api/test/tracking.integration-spec.ts) will fail at the DB layer even

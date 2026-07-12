@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { createListSchema, type CreateList, type ListResponse } from '@bingelog/shared';
+import { createListSchema, type CreateList, type ListResponse } from '@arcatv/shared';
 
 import { Button } from '../../components/ui/Button.js';
 import { EmptyState } from '../../components/ui/EmptyState.js';

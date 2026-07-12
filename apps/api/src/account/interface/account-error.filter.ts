@@ -1,6 +1,6 @@
 import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import { Catch, Logger } from '@nestjs/common';
-import { createProblemDetails } from '@bingelog/shared';
+import { createProblemDetails } from '@arcatv/shared';
 import type { Request, Response } from 'express';
 
 import {

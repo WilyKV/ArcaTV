@@ -8,7 +8,7 @@ import {
   type SearchCatalogResult,
   type ShowAggregate,
   type WatchProvidersResponse,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 
 import { apiRequestParsed } from '../client.js';
 

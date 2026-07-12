@@ -32,49 +32,49 @@ describe('EmailAllowlistPolicy', () => {
     it('should allow any email when the allowlist is empty (no restriction configured)', () => {
       const policy = new EmailAllowlistPolicy([]);
 
-      expect(policy.isAllowed('anyone@bingelog.test')).toBe(true);
+      expect(policy.isAllowed('anyone@arcatv.test')).toBe(true);
     });
 
     it('should allow an email that is present in a non-empty allowlist', () => {
-      const policy = new EmailAllowlistPolicy(['jane@bingelog.test', 'john@bingelog.test']);
+      const policy = new EmailAllowlistPolicy(['jane@arcatv.test', 'john@arcatv.test']);
 
-      expect(policy.isAllowed('jane@bingelog.test')).toBe(true);
+      expect(policy.isAllowed('jane@arcatv.test')).toBe(true);
     });
 
     it('should reject an email absent from a non-empty allowlist', () => {
-      const policy = new EmailAllowlistPolicy(['jane@bingelog.test']);
+      const policy = new EmailAllowlistPolicy(['jane@arcatv.test']);
 
-      expect(policy.isAllowed('ghost@bingelog.test')).toBe(false);
+      expect(policy.isAllowed('ghost@arcatv.test')).toBe(false);
     });
 
     it('should match case-insensitively on both sides of the comparison', () => {
-      const policy = new EmailAllowlistPolicy(['Jane@Bingelog.Test']);
+      const policy = new EmailAllowlistPolicy(['Jane@ArcaTV.Test']);
 
-      expect(policy.isAllowed('jane@bingelog.test')).toBe(true);
-      expect(policy.isAllowed('JANE@BINGELOG.TEST')).toBe(true);
+      expect(policy.isAllowed('jane@arcatv.test')).toBe(true);
+      expect(policy.isAllowed('JANE@ARCATV.TEST')).toBe(true);
     });
 
     it('should trim surrounding whitespace on the candidate email before matching', () => {
-      const policy = new EmailAllowlistPolicy(['jane@bingelog.test']);
+      const policy = new EmailAllowlistPolicy(['jane@arcatv.test']);
 
-      expect(policy.isAllowed('  jane@bingelog.test  ')).toBe(true);
+      expect(policy.isAllowed('  jane@arcatv.test  ')).toBe(true);
     });
 
     it('should trim surrounding whitespace on the configured allowlist entries before matching', () => {
-      const policy = new EmailAllowlistPolicy([' jane@bingelog.test ']);
+      const policy = new EmailAllowlistPolicy([' jane@arcatv.test ']);
 
-      expect(policy.isAllowed('jane@bingelog.test')).toBe(true);
+      expect(policy.isAllowed('jane@arcatv.test')).toBe(true);
     });
 
     it('should reject an email that only partially/superset-matches an allowlist entry', () => {
-      const policy = new EmailAllowlistPolicy(['jane@bingelog.test']);
+      const policy = new EmailAllowlistPolicy(['jane@arcatv.test']);
 
-      expect(policy.isAllowed('jane@bingelog.test.evil.example')).toBe(false);
-      expect(policy.isAllowed('sub.jane@bingelog.test')).toBe(false);
+      expect(policy.isAllowed('jane@arcatv.test.evil.example')).toBe(false);
+      expect(policy.isAllowed('sub.jane@arcatv.test')).toBe(false);
     });
 
     it('should reject an empty-string email against a non-empty allowlist', () => {
-      const policy = new EmailAllowlistPolicy(['jane@bingelog.test']);
+      const policy = new EmailAllowlistPolicy(['jane@arcatv.test']);
 
       expect(policy.isAllowed('')).toBe(false);
     });

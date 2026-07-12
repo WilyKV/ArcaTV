@@ -61,7 +61,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import type { JSX } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { TrackStatus, type FavoriteResponse, type ListFavoritesResponse, type LibraryItem, type LibraryResponse } from '@bingelog/shared';
+import { TrackStatus, type FavoriteResponse, type ListFavoritesResponse, type LibraryItem, type LibraryResponse } from '@arcatv/shared';
 
 import i18n from '../../../src/i18n/index.js';
 

@@ -1,4 +1,4 @@
-import { movieAggregateSchema } from '@bingelog/shared';
+import { movieAggregateSchema } from '@arcatv/shared';
 import { createZodDto } from 'nestjs-zod';
 
 /**

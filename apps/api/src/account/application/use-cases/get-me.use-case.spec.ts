@@ -1,4 +1,4 @@
-import { AuthErrorCode } from '@bingelog/shared';
+import { AuthErrorCode } from '@arcatv/shared';
 import { describe, expect, it, jest } from '@jest/globals';
 
 import { UserNotFoundError } from '../../domain/errors.js';
@@ -39,7 +39,7 @@ import { GetMeUseCase, type GetMeUserRepositoryPort } from './get-me.use-case.js
 function buildUser(overrides: Partial<PublicUser> = {}): PublicUser {
   return {
     id: 'user-1',
-    email: 'jane@bingelog.test',
+    email: 'jane@arcatv.test',
     displayName: 'Jane Doe',
     createdAt: '2026-07-05T12:00:00.000Z',
     ...overrides,

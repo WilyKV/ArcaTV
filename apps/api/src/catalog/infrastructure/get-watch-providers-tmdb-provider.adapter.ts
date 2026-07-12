@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { WatchProvidersResponse } from '@bingelog/shared';
+import type { WatchProvidersResponse } from '@arcatv/shared';
 
 import type { GetWatchProvidersTmdbProviderPort } from '../application/use-cases/get-watch-providers.use-case.js';
 import type { CatalogMediaType } from '../application/ports/catalog-media-type.js';

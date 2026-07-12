@@ -35,7 +35,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import type { JSX } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { FavoriteResponse, ListFavoritesResponse } from '@bingelog/shared';
+import type { FavoriteResponse, ListFavoritesResponse } from '@arcatv/shared';
 
 import i18n from '../../../src/i18n/index.js';
 

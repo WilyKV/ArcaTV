@@ -20,7 +20,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { AddFavorite, FavoriteResponse, ListFavoritesResponse } from '@bingelog/shared';
+import type { AddFavorite, FavoriteResponse, ListFavoritesResponse } from '@arcatv/shared';
 
 import { addFavorite, listFavorites, removeFavorite } from '../../../src/lib/api/endpoints/favorites.api.js';
 import { ApiError } from '../../../src/lib/api/errors.js';

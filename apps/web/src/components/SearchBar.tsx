@@ -1,7 +1,7 @@
 import type { ChangeEvent, JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { CatalogSearchType } from '@bingelog/shared';
+import type { CatalogSearchType } from '@arcatv/shared';
 
 import { Field } from './ui/Field.js';
 

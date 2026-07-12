@@ -6,7 +6,7 @@ import type {
   LibrarySortOrder,
   TrackedItemMediaType,
   TrackStatus,
-} from '@bingelog/shared';
+} from '@arcatv/shared';
 
 import { getLibrary } from '../../../lib/api/endpoints/tracking.api.js';
 

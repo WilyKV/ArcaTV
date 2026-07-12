@@ -44,7 +44,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { RatingResponse } from '@bingelog/shared';
+import type { RatingResponse } from '@arcatv/shared';
 
 import i18n from '../../../src/i18n/index.js';
 

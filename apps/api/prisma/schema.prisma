@@ -1,4 +1,4 @@
-// Bingelog — initial data model (M0-T6).
+// ArcaTV — initial data model (M0-T6).
 //
 // Scope note: entities are the "core" ones agreed in InitialPrompt.md §8. The
 // exact shape of ImportJob/ImportRecord's raw payload is intentionally generic

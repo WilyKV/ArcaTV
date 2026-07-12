@@ -1,6 +1,6 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
-import type { ShowAggregate } from '@bingelog/shared';
+import type { ShowAggregate } from '@arcatv/shared';
 
 import { getShow } from '../../../lib/api/endpoints/catalog.api.js';
 

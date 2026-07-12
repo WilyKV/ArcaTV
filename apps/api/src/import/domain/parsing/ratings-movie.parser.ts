@@ -1,4 +1,4 @@
-import { MAX_SEARCH_QUERY_LENGTH } from '@bingelog/shared';
+import { MAX_SEARCH_QUERY_LENGTH } from '@arcatv/shared';
 
 import type { ImportItem } from '../model/import-item.js';
 import { convertTvTimeScore, extractScoreFromVoteKey } from './tvtime-rating-score.js';
