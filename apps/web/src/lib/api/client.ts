@@ -20,8 +20,21 @@ interface RefreshResponseBody {
 const unauthorizedHandlers = new Set<() => void>();
 let refreshInFlight: Promise<boolean> | null = null;
 
+/**
+ * Resolves an API base + path into an absolute URL. `base` may be absolute
+ * (e.g. `http://localhost:3080/api/v1`, used in dev where the API and web
+ * apps run on different origins) or relative (e.g. `/api/v1`, used in
+ * production behind a single-origin reverse proxy). Passing
+ * `window.location.origin` as the second argument to the `URL` constructor
+ * is a no-op when `base` is already absolute — it's only consulted to
+ * resolve a relative base — so this keeps both deployment modes working.
+ */
+export function resolveApiUrl(base: string, path: string): URL {
+  return new URL(`${base}${path}`, window.location.origin);
+}
+
 function buildUrl(path: string, query: RequestOptions['query']): string {
-  const url = new URL(`${API_BASE_URL}${path}`);
+  const url = resolveApiUrl(API_BASE_URL, path);
   if (query === undefined) return url.toString();
 
   for (const [key, value] of Object.entries(query)) {
