@@ -1,7 +1,7 @@
 # TODO — Suivi d'avancement ArcaTV
 
 > **Source de vérité** : ce fichier synthétise l'état du projet. À tenir à jour après chaque jalon.
-> Branche actuelle : `main` | État : Juillet 2026
+> Branche actuelle : `main` | État : Déployé Coolify, ArcaTV
 
 ---
 
@@ -74,6 +74,25 @@
 - [x] API : ~1109 unit + ~438 intégration ✅ (inchangé depuis T-f ; T-e : +76 unit, +38 intégration ; T-f : import-async e2e 3/3)
 
 ---
+
+## 🎬 Rebrand ArcaTV
+
+Renommage complet du projet **Bingelog** → **ArcaTV** + nouvelle identité visuelle.
+
+- [x] **Rebrand complet scope npm** (commit `a92f9b6`) : `@bingelog/*` → `@arcatv/*` (~319 fichiers)
+  - [x] `package.json` workspaces + dépendances internes
+  - [x] `tsconfig.json` + paths
+  - [x] Imports dans tout le codebase
+  - [x] Manifeste PWA, i18n, Swagger, documentation
+  - [x] Identifiants Postgres internes (`bingelog*`) **conservés volontairement** (compatibilité volume local/données)
+
+- [x] **Logo & identité visuelle ArcaTV** (commit `60e5431`)
+  - [x] Concept : arche/coffre + triangle play (sanctuaire du visionnage)
+  - [x] Palette dégradé sky + accent ambre
+  - [x] `favicon.svg` + icônes PWA regénérées (192x192, 512x512)
+  - [x] Composant `Logo` intégré dans l'en-tête web
+  - [x] ADR-0003 (Licence & Nom) mise à jour : étymologie arca = arche/sanctuaire
+
 
 ## ✅ TERMINÉE — M1 : Import GDPR TV Time (LE CŒUR)
 
@@ -335,6 +354,29 @@ Avec formule `score = titleScore × yearFactor` et tolérance ±1 an :
 - [x] **Tranche « URL-sync des filtres » volontairement différée** — l'état recherche/filtres/tri/page en state local (pas de `validateSearch` sur `libraryRoute`) → vue non partageable/rechargeable via URL (pattern nouveau pour l'app). Tracée en dette technique (voir ci-dessous)
 ---
 
+## 📱 UX mobile & PWA
+
+Optimisation mobile-first et installation PWA.
+
+- [x] **Barre de navigation mobile 5 onglets** (commit `f96a47f`)
+  - [x] Onglet « Séries » → `/shows` (bibliothèque pré-filtrée `initialMediaType=SHOW`)
+  - [x] Onglet « Films » → `/movies` (bibliothèque pré-filtrée `initialMediaType=MOVIE`)
+  - [x] Onglet « Explorer » → `/search` (recherche TMDB)
+  - [x] Onglet « Profil » → `/home` (accueil/séance ; page dédiée à concevoir ultérieurement)
+  - [x] Onglet « Autre » → `/more` (page listant Bibliothèque/Favoris/Listes/Import/Statistiques)
+  - [x] Header desktop-only, layout responsive
+  - [x] i18n fr/en (labels onglets, aria-labels)
+
+- [x] **Bouton d'installation PWA visible** (commit `79ecb7b`)
+  - [x] Hook `useInstallPrompt` détecte événement `beforeinstallprompt`
+  - [x] Composant `InstallButton` affiché en header + page `/more`
+  - [x] UX claire : "Installer ArcaTV" + invite native navigateur
+  - [x] Masqué sur iOS/Safari (pas de support `beforeinstallprompt`)
+  - [x] Icônes PWA (favicon + splashscreens) regénérées
+  - [x] Tests web 1096 verts
+
+---
+
 ## 📋 Backlog — « App ultra complète » (post-M1)
 
 > **M1 (import GDPR) étant clôturée**, prochaines étapes possibles (à prioriser au prochain jalon) :
@@ -506,52 +548,83 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 
 ---
 
-## 🚀 Déploiement Coolify (production)
+## 🚀 Déploiement (Coolify, production) — EN LIGNE
 
-**Commit 41e2408** — Stack production Docker-composée, prête pour Coolify.
+**Application déployée et fonctionnelle** — stack production Docker-composée, API + web derrière reverse-proxy Caddy unique.
 
-### Infrastructure
-- **docker-compose.prod.yml** : Postgres + API + web (NODE_ENV=production, secrets via env Coolify, volume postgres persistant, healthchecks)
-- Dev `docker-compose.yml` inchangé
-- Migrations Prisma appliquées au boot de l'API (`migrate deploy` via entrypoint)
+### Infrastructure & Configuration
 
-### Configuration
-- **.env.production.example** : template placeholders, **zéro secret**
-- **docs/deploy-coolify.md** : guide pas-à-pas
+- [x] **Postgres = ressource Coolify externe** (commit `491c906`)
+  - Service postgres retiré du compose prod
+  - `DATABASE_URL` injectée par Coolify
+  - Volume persistant externalisé
 
-### Points d'attention
-- **VITE_API_BASE_URL** : BUILD ARG (figé dans bundle web) → doit valoir l'URL publique de l'API *avant* le build
-- **Secrets requis** : `JWT_ACCESS_SECRET` (≥32), `POSTGRES_PASSWORD` → générer dans Coolify
-- **AUTH_ALLOWED_EMAILS** : définir selon politique d'accès (vide = ouvert)
-- **Tests** : setup production ✅
+- [x] **Prisma binary target Alpine/OpenSSL 3.0** (commit `d17bb83`)
+  - Fix `binaryTargets` : `linux-musl-openssl-3.0.x` pour images Alpine
+  - Migrations Prisma appliquées au boot API (`migrate deploy`)
+
+- [x] **Reverse-proxy Caddy (domaine unique)** (commits `edeecdc`, `18a5f05`)
+  - `/api/*` → API service
+  - Reste (`/`, `/home`, `/shows`, etc) → web service
+  - **API base relative** : `VITE_API_BASE_URL=/api/v1` (build arg)
+  - `resolveApiUrl` côté frontend résout contre l'origine
+  - **Caddyfile bâké dans image** (`Dockerfile.proxy`) pour éviter bug bind-mount Coolify
+
+### Variables Coolify (obligatoires)
+
+| Variable | Exemple | Notes |
+|----------|---------|-------|
+| `DATABASE_URL` | `postgresql://...` | Resource Postgres externe |
+| `JWT_ACCESS_SECRET` | (générer ≥32 chars) | Secret signature tokens |
+| `CORS_ORIGIN` | `https://arcatv.example.com` | Domaine unique |
+| `TMDB_API_KEY` | (clé TMDB) | Résolution données catalogue |
+| `AUTH_ALLOWED_EMAILS` | `kevin.nicol@hotmail.fr` | Allowlist inscription/connexion |
+| `VITE_API_BASE_URL` | `/api/v1` | Build arg web (rebuild requis si changé) |
+
+### État Production
+
+- [x] **Setup Docker Compose** : `docker-compose.prod.yml` (API + web + healthchecks)
+- [x] **Guide déploiement** : `docs/deploy-coolify.md`
+- [x] **Secrets sécurisés** : zéro hardcoding, env-driven
+- [x] **Domaine unique** : reverse-proxy Caddy
+- [x] **Application fonctionnelle** : inscription/connexion OK, accès verrouillé email autorisé
+
+---
+## 🎯 Reste à faire
+
+### E4 — Calendrier « À venir »
+
+- **SEUL ÉPIC UX NON FAIT** — prochains épisodes, compte à rebours, plateforme
+- Faisable : `Episode.airDate` déjà stocké en DB (~25 épisodes futurs testés)
+- Cycle RED interrompu par limite session, reverté sur `main`
+- Notifications push = hors périmètre
+
+### Page « Profil »
+
+- Onglet Profil actuellement → `/home` (accueil)
+- Page dédiée à concevoir (préférences, infos compte, logout)
+
+### Aide install iOS
+
+- Bouton PWA masqué sur iOS/Safari (pas `beforeinstallprompt`)
+- À ajouter : aide manuelle « Partager → écran d'accueil » (optionnel)
+
+### Import — Cas durs non résolus
+
+- **347 records non-résolus** en production (non-bloquant, documenté)
+  - Séries TVDB sans mapping clair
+  - Spécials S0E0 (format non-standard)
+  - Films ambigus / sans match TMDB
+
+### Dettes technique — non-bloquantes
+
+- **URL-sync filtres/vue bibliothèque** : état local → non partageable/reloadable. À traiter en tranche dédiée.
+- **Genres non persistés** : TMDB genres non stockés → bloque stats par genre (amélioration future)
+- **Messages 413/429 dédiés** : upload affiche générique au lieu de distinguer fichier trop lourd vs rate-limit
+- **Pluralisation i18n** : compteurs (records, non-résolus, listes) sans forme plurielle fr/en
+- **Historique import cliquable** : lignes de jobs passés non-cliquables pour rouvrir rapport
+- **Backend durcissement prod** : BullMQ multi-instance + `retryCount` anti boot-loop (ADR-0011, Backlog)
 
 ---
 
-## Références
-
-- **CLAUDE.md** : mémoire projet (stack, conventions, priorités)
-- **docs/import-schema.md** : schéma export GDPR TV Time
-- **docs/adr/** : Architecture Decision Records (ADR-0001 à 0011)
-- **InitialPrompt.md** : contexte historique
-
----
-
-**Dernière mise à jour** : juillet 2026 — E3 toggle grille/liste & E1 accueil Séance (héro + carrousels) livrés | Branche : main
-
-## 📋 Backlog inspiré des screenshots TV Time
-
-**État UX** : 4 épics livrés / **E4 seul épic restant** — calendrier en attente (RED partiel abandonné/reverté sur main ; faisable : `Episode.airDate` stocké, ~25 épisodes futurs en base).
-
-- [x] **E1 Accueil « Séance »** ✅ LIVRÉ — `MediaCarousel` réutilisable (heading + lien « voir plus ») + `HomePage` (`/home`) : héro du 1er show WATCHING, carrousels Séries/Favoris/Films, états charge/erreur/vide, navigation. i18n fr/en. Tests web 972 ✅.
-- [x] **E3 Toggle grille/liste bibliothèque** ✅ LIVRÉ — composant `LibraryList`/`LibraryListItem` (vue lignes : poster + titre + statut + progression + note), toggle accessible (`role=group`, `aria-pressed`) sur `LibraryPage`, état local, pagination/filtres non resettés. i18n fr/en (`library.viewGrid/viewList/viewToggleLabel`). Tests web ✅.
-- [ ] **E4** calendrier « À venir » (prochains épisodes, compte à rebours, plateforme) — **SEUL ÉPIC NON FAIT**
-- [x] **E5** « Où regarder » (watch providers TMDB) ✅ LIVRÉ — Backend : endpoints `GET /catalog/{shows,movies}/:tmdbId/watch-providers?region=FR` (défaut FR), fournisseurs flatrate/rent/buy (nom, logo), triés par display_priority, région absente → listes vides. Schémas `watchProviderSchema`/`watchProvidersResponseSchema`/`watchProvidersQuerySchema`. Client TMDB `getWatchProviders` (mapping région, 404→not_found, down→503). Tests contrat/client/use-case/e2e ✅. Frontend : client + hook `useWatchProviders` + composant `WhereToWatch` (streaming/location/achat avec logos, état « indisponible ») intégré sur `ShowFichePage` et `MovieFichePage`. i18n fr/en (`media.whereToWatch.*`). Tests web 1014 ✅.
-- [x] **E6 — Statistiques** ✅ LIVRÉ — Backend : endpoint `GET /tracking/stats` (userId-scoped), agrégation CTE (pas de N+1) → `watchedEpisodeCount`, `watchedShowCount` (shows distincts avec ≥1 épisode vu), `watchedMovieCount` (COMPLETED), `episodesRuntimeMinutes`, `moviesRuntimeMinutes`, `totalRuntimeMinutes`. Schéma shared `statsResponseSchema`. Use-case + port + méthode repo `readStats`. Tests contrat/use-case/intégration ✅. Frontend : client `getStats` + hook `useStats` + helper pur `formatWatchDuration` (minutes → mois/jours/heures) + page `StatsPage` (`/stats`, carte « temps de visionnage » façon TV Time + compteurs épisodes/séries/films, états charge/erreur, a11y `role=group`). i18n fr/en. Tests web 1045 ✅. Limite connue : genres non persistés (TMDB genres non stockés).
-- (écarté: Explorer/communauté social — hors ADN tracker perso)
-
-**Dettes associées** :
-- **URL-sync filtres + mode d'affichage bibliothèque** : état actuellement local (recherche, filtres, tri, page, grille/liste) → non partageable/rechargeable via URL. Pattern nouveau pour l'app ; à traiter en tranche dédiée.
-
-
----
-**Dernière mise à jour** : juillet 2026 — accès restreint (allowlist email, bêta fermée) & déploiement Coolify prêt ; E4 calendrier = seul épic restant | Branche : main
+**Dernière mise à jour** : 13 juillet 2026 — ArcaTV (rebrand + logo), déploiement Coolify en ligne (domaine unique via Caddy), nav mobile 5 onglets & bouton install PWA | Branche : `main`
