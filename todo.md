@@ -510,7 +510,7 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 - [x] **E1 Accueil « Séance »** ✅ LIVRÉ — `MediaCarousel` réutilisable (heading + lien « voir plus ») + `HomePage` (`/home`) : héro du 1er show WATCHING, carrousels Séries/Favoris/Films, états charge/erreur/vide, navigation. i18n fr/en. Tests web 972 ✅.
 - [x] **E3 Toggle grille/liste bibliothèque** ✅ LIVRÉ — composant `LibraryList`/`LibraryListItem` (vue lignes : poster + titre + statut + progression + note), toggle accessible (`role=group`, `aria-pressed`) sur `LibraryPage`, état local, pagination/filtres non resettés. i18n fr/en (`library.viewGrid/viewList/viewToggleLabel`). Tests web ✅.
 - [ ] **E4** calendrier « À venir » (prochains épisodes, compte à rebours, plateforme)
-- [ ] **E5** « Où regarder » (watch providers TMDB)
+- [x] **E5** « Où regarder » (watch providers TMDB) ✅ LIVRÉ — Backend : endpoints `GET /catalog/{shows,movies}/:tmdbId/watch-providers?region=FR` (défaut FR), fournisseurs flatrate/rent/buy (nom, logo), triés par display_priority, région absente → listes vides. Schémas `watchProviderSchema`/`watchProvidersResponseSchema`/`watchProvidersQuerySchema`. Client TMDB `getWatchProviders` (mapping région, 404→not_found, down→503). Tests contrat/client/use-case/e2e ✅. Frontend : client + hook `useWatchProviders` + composant `WhereToWatch` (streaming/location/achat avec logos, état « indisponible ») intégré sur `ShowFichePage` et `MovieFichePage`. i18n fr/en (`media.whereToWatch.*`). Tests web 1014 ✅.
 - [ ] **E6** statistiques (temps de visionnage, genres)
 - (écarté: Explorer/communauté social — hors ADN tracker perso)
 
@@ -519,4 +519,4 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 
 
 ---
-**Dernière mise à jour** : juillet 2026 — E3 toggle grille/liste & E1 accueil Séance (héro + carrousels) livrés | Branche : main
+**Dernière mise à jour** : juillet 2026 — E1 Accueil Séance, E3 toggle grille/liste, E5 « Où regarder » (watch providers TMDB) livrés | Branche : main
