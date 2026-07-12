@@ -511,7 +511,7 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 - [x] **E3 Toggle grille/liste bibliothèque** ✅ LIVRÉ — composant `LibraryList`/`LibraryListItem` (vue lignes : poster + titre + statut + progression + note), toggle accessible (`role=group`, `aria-pressed`) sur `LibraryPage`, état local, pagination/filtres non resettés. i18n fr/en (`library.viewGrid/viewList/viewToggleLabel`). Tests web ✅.
 - [ ] **E4** calendrier « À venir » (prochains épisodes, compte à rebours, plateforme)
 - [x] **E5** « Où regarder » (watch providers TMDB) ✅ LIVRÉ — Backend : endpoints `GET /catalog/{shows,movies}/:tmdbId/watch-providers?region=FR` (défaut FR), fournisseurs flatrate/rent/buy (nom, logo), triés par display_priority, région absente → listes vides. Schémas `watchProviderSchema`/`watchProvidersResponseSchema`/`watchProvidersQuerySchema`. Client TMDB `getWatchProviders` (mapping région, 404→not_found, down→503). Tests contrat/client/use-case/e2e ✅. Frontend : client + hook `useWatchProviders` + composant `WhereToWatch` (streaming/location/achat avec logos, état « indisponible ») intégré sur `ShowFichePage` et `MovieFichePage`. i18n fr/en (`media.whereToWatch.*`). Tests web 1014 ✅.
-- [ ] **E6** statistiques (temps de visionnage, genres)
+- [x] **E6 — Statistiques** ✅ LIVRÉ — Backend : endpoint `GET /tracking/stats` (userId-scoped), agrégation CTE (pas de N+1) → `watchedEpisodeCount`, `watchedShowCount` (shows distincts avec ≥1 épisode vu), `watchedMovieCount` (COMPLETED), `episodesRuntimeMinutes`, `moviesRuntimeMinutes`, `totalRuntimeMinutes`. Schéma shared `statsResponseSchema`. Use-case + port + méthode repo `readStats`. Tests contrat/use-case/intégration ✅. Frontend : client `getStats` + hook `useStats` + helper pur `formatWatchDuration` (minutes → mois/jours/heures) + page `StatsPage` (`/stats`, carte « temps de visionnage » façon TV Time + compteurs épisodes/séries/films, états charge/erreur, a11y `role=group`). i18n fr/en. Tests web 1045 ✅. Limite connue : genres non persistés (TMDB genres non stockés).
 - (écarté: Explorer/communauté social — hors ADN tracker perso)
 
 **Dettes associées** :
@@ -519,4 +519,4 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 
 
 ---
-**Dernière mise à jour** : juillet 2026 — E1 Accueil Séance, E3 toggle grille/liste, E5 « Où regarder » (watch providers TMDB) livrés | Branche : main
+**Dernière mise à jour** : juillet 2026 — E6 Statistiques (temps de visionnage + compteurs), E1 Accueil Séance, E3 toggle grille/liste, E5 « Où regarder » (watch providers TMDB) livrés | Branche : main
