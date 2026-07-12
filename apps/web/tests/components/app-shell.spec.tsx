@@ -126,6 +126,18 @@ describe('AppShell', () => {
     expect(link).toHaveAttribute('href', '/import');
   });
 
+  // RED — E1 tranche 2: AppShell must gain a nav link to the new /home
+  // "Séance" screen (i18n key `nav.home`, e.g. "Accueil"/"Home"). Green wires
+  // the <a href="/home"> into src/components/AppShell.tsx and adds
+  // `nav.home` to both locales. This new test fails until then; the
+  // existing nav tests above stay green.
+  it('should render a nav link to the home screen', async () => {
+    renderAppShell();
+
+    const link = await screen.findByRole('link', { name: i18n.t('nav.home') });
+    expect(link).toHaveAttribute('href', '/home');
+  });
+
   it('should render the routed child content via the Outlet', async () => {
     renderAppShell('/search');
 

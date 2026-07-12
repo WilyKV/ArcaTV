@@ -25,6 +25,9 @@ export function AppShell(): JSX.Element {
         <div className="flex items-center gap-6">
           <span className="text-lg font-semibold tracking-tight">{t('app.name')}</span>
           <nav className="flex items-center gap-4 text-sm">
+            <a href="/home" className="text-slate-300 hover:text-white">
+              {t('nav.home')}
+            </a>
             <a href="/library" className="text-slate-300 hover:text-white">
               {t('nav.library')}
             </a>

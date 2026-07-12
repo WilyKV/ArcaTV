@@ -4,6 +4,7 @@ import { AppShell } from './components/AppShell.js';
 import { LoginPage } from './features/auth/LoginPage.js';
 import { RegisterPage } from './features/auth/RegisterPage.js';
 import { FavoritesPage } from './features/favorites/FavoritesPage.js';
+import { HomePage } from './features/home/HomePage.js';
 import { ImportPage } from './features/import/ImportPage.js';
 import { LibraryPage } from './features/library/LibraryPage.js';
 import { ListDetailPage } from './features/lists/ListDetailPage.js';
@@ -37,7 +38,7 @@ const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   beforeLoad: () => {
-    throw redirect({ to: '/library' });
+    throw redirect({ to: '/home' });
   },
 });
 
@@ -50,6 +51,12 @@ const protectedRoute = createRoute({
       throw redirect({ to: '/login', search: { redirect: location.href } });
     }
   },
+});
+
+const homeRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: '/home',
+  component: HomePage,
 });
 
 const libraryRoute = createRoute({
@@ -126,6 +133,7 @@ const registerRoute = createRoute({
 export const routeTree = rootRoute.addChildren([
   indexRoute,
   protectedRoute.addChildren([
+    homeRoute,
     libraryRoute,
     searchRoute,
     favoritesRoute,

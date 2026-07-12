@@ -12,6 +12,7 @@
     }
   },
   "nav": {
+    "home": "Home",
     "library": "Library",
     "search": "Search",
     "favorites": "Favorites",
@@ -22,7 +23,13 @@
   "home": {
     "title": "Welcome to Bingelog",
     "subtitle": "Your show and movie library, coming soon.",
-    "status": "API status"
+    "status": "API status",
+    "shows": "Shows",
+    "favoriteShows": "Favorite shows",
+    "movies": "Movies",
+    "seeMore": "See more",
+    "emptyTitle": "Your session is waiting",
+    "emptyDescription": "Import your data or search for a show or movie to start tracking your progress."
   },
   "health": {
     "loading": "Checking API connection…",

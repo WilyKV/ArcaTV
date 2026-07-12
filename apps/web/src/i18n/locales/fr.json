@@ -12,6 +12,7 @@
     }
   },
   "nav": {
+    "home": "Accueil",
     "library": "Bibliothèque",
     "search": "Recherche",
     "favorites": "Favoris",
@@ -22,7 +23,13 @@
   "home": {
     "title": "Bienvenue sur Bingelog",
     "subtitle": "Votre bibliothèque de séries et de films, bientôt ici.",
-    "status": "Statut de l'API"
+    "status": "Statut de l'API",
+    "shows": "Séries",
+    "favoriteShows": "Séries préférées",
+    "movies": "Films",
+    "seeMore": "Voir plus",
+    "emptyTitle": "Votre séance vous attend",
+    "emptyDescription": "Importez vos données ou recherchez une série ou un film pour commencer à suivre votre progression."
   },
   "health": {
     "loading": "Vérification de la connexion à l'API…",
