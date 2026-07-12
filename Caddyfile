@@ -1,0 +1,18 @@
+# Single-origin reverse proxy for prod (docker-compose.prod.yml).
+#
+# Coolify maps ONE domain to this `proxy` service (port 80). It routes
+# `/api/*` to the `api` service and everything else to the `web` service, so
+# both apps live behind the same public origin — no separate API domain, no
+# CORS between web and API. `api` and `web` stay internal (`expose: ["3000"]`
+# only, no domain of their own).
+#
+# No path stripping on purpose: the API listens under `/api/v1` itself, so
+# `/api/v1/...` must reach it unchanged.
+:80 {
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+}

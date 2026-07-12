@@ -9,10 +9,13 @@
 #
 # Coolify builds each service's image from this file, injects the
 # environment variables configured in its UI (see .env.production.example
-# and docs/deploy-coolify.md for the full list), and reverse-proxies
-# incoming traffic on the configured domains to the `web` and `api`
-# services' internal port 3000. No host ports are published here — Coolify's
-# proxy talks to containers over the Compose network.
+# and docs/deploy-coolify.md for the full list), and maps its ONE public
+# domain to the `proxy` service (Caddy, port 80). `proxy` in turn routes
+# `/api/*` to `api:3000` and everything else to `web:3000` over the internal
+# Compose network — `web` and `api` are never given a domain of their own,
+# so the whole app is served from a single origin (see ./Caddyfile). No host
+# ports are published here — Coolify's own proxy talks to `proxy` over the
+# Compose network.
 name: arcatv
 
 services:
@@ -51,12 +54,27 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
       args:
-        # Baked into the static bundle at BUILD time — must already be the
-        # public API URL before Coolify builds this image. See
-        # docs/deploy-coolify.md for why this can't be changed post-build.
+        # Baked into the static bundle at BUILD time. RELATIVE by default
+        # (e.g. `/api/v1`) since `proxy` serves web + API on the same
+        # origin — no domain to bake in, no rebuild needed if the domain
+        # changes. See docs/deploy-coolify.md.
         VITE_API_BASE_URL: ${VITE_API_BASE_URL}
     restart: unless-stopped
     depends_on:
       - api
     expose:
       - '3000'
+
+  # Single public entrypoint: Coolify maps its one domain to this service
+  # (port 80). Routes `/api/*` to `api`, everything else to `web` — see
+  # ./Caddyfile. `api`/`web` stay internal (no domain of their own).
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - api
+      - web
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    expose:
+      - '80'

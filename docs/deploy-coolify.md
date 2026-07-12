@@ -13,8 +13,24 @@ Ce fichier ne remplace pas `docker-compose.yml` (stack de dev, ports non-standar
 2. Connecter le dépôt Git du projet (branche à déployer, ex. `main`).
 3. Renseigner le chemin du fichier compose : `docker-compose.prod.yml` (à la racine
    du repo — PAS `docker-compose.yml`, qui reste réservé au dev local).
-4. Coolify détecte les 2 services applicatifs : `api`, `web`. **Postgres n'est PAS
-   dans ce compose** — voir la section « Base de données » ci-dessous.
+4. Coolify détecte les 3 services applicatifs : `api`, `web`, `proxy`. **Postgres
+   n'est PAS dans ce compose** — voir la section « Base de données » ci-dessous.
+
+### Topologie « domaine unique »
+
+`web` et `api` n'ont **aucun domaine public à eux** : ils restent internes
+(`expose: ["3000"]`, joignables uniquement depuis les autres services du compose).
+Le **seul** domaine public de l'application pointe vers le service `proxy`
+(Caddy, port 80, voir `./Caddyfile` à la racine du repo), qui route :
+
+- `/api/*` → `api:3000` (sans strip de préfixe — l'API écoute déjà sous
+  `/api/v1`, la requête lui arrive telle quelle) ;
+- tout le reste → `web:3000` (SPA React).
+
+Ça résout le problème classique du serveur statique qui intercepte les requêtes
+API avant qu'elles n'atteignent le backend (fallback SPA → 200 HTML au lieu du
+JSON attendu) : avec ce routage explicite par préfixe, `/api/v1/...` ne peut
+plus tomber sur `web`.
 
 ## a-bis. Base de données
 
@@ -43,28 +59,30 @@ Dans l'onglet **Environment Variables** de la ressource Coolify, définir (voir 
 > - `DATABASE_URL` : connection string de la resource Postgres Coolify séparée
 >   (section a-bis).
 > - `JWT_ACCESS_SECRET` : secret ≥ 32 caractères.
-> - `CORS_ORIGIN` : URL publique du service `web`. **Si absente/vide, l'API refuse
->   de démarrer** (`Invalid environment configuration: CORS_ORIGIN: String must
->   contain at least 1 character(s)`) — c'est un fail-fast **voulu** (voir
->   `apps/api/src/common/config/env.schema.ts`), pas un bug : le compose de prod ne
->   fournit **aucun défaut** pour `CORS_ORIGIN`, elle doit venir de Coolify.
+> - `CORS_ORIGIN` : URL publique **unique** de l'application (le domaine mappé au
+>   service `proxy`, PAS un domaine séparé pour `web`/`api`). **Si absente/vide,
+>   l'API refuse de démarrer** (`Invalid environment configuration: CORS_ORIGIN:
+>   String must contain at least 1 character(s)`) — c'est un fail-fast **voulu**
+>   (voir `apps/api/src/common/config/env.schema.ts`), pas un bug : le compose de
+>   prod ne fournit **aucun défaut** pour `CORS_ORIGIN`, elle doit venir de Coolify.
 > - `TMDB_API_KEY` : clé API TMDB de production.
 > - `AUTH_ALLOWED_EMAILS` : verrouille l'inscription à la liste d'emails fournie.
-> - `VITE_API_BASE_URL` : **build arg** du service `web`, figé au build — URL
->   publique de l'API. Tout changement nécessite un **rebuild** du service `web`
->   (un simple restart ne suffit pas), voir point (c).
+> - `VITE_API_BASE_URL` : **build arg** du service `web`, figé au build. Vaut
+>   `/api/v1` (RELATIF) par défaut — grâce au `proxy` à origine unique, le
+>   navigateur résout ce chemin contre le domaine courant, donc plus besoin de
+>   rebuild si le domaine change. Voir point (c).
 
 | Variable | Exemple / note |
 |---|---|
 | `DATABASE_URL` | `postgresql://<user>:<password>@<db-host>:5432/arcatv?schema=public` (host = hostname interne de la resource Postgres Coolify séparée) |
-| `CORS_ORIGIN` | URL publique du service `web`, ex. `https://app.arcatv.example.com` |
+| `CORS_ORIGIN` | domaine public **unique** de l'app (mappé à `proxy`), ex. `https://app.arcatv.example.com` |
 | `JWT_ACCESS_SECRET` | secret ≥ 32 caractères, ex. généré via `openssl rand -base64 48` |
 | `JWT_ACCESS_TTL` | `15m` |
 | `JWT_REFRESH_TTL` | `30d` |
 | `TMDB_API_KEY` | clé API TMDB de production |
 | `TMDB_API_BASE_URL` | `https://api.themoviedb.org/3` |
 | `AUTH_ALLOWED_EMAILS` | **`kevin.nicol@hotmail.fr`** pour verrouiller l'accès à ce seul compte tant que le produit n'est pas public (CSV, vide = inscription ouverte à tous) |
-| `VITE_API_BASE_URL` | URL publique du service `api` + `/api/v1`, ex. `https://api.arcatv.example.com/api/v1` — voir point (c), CRITIQUE |
+| `VITE_API_BASE_URL` | `/api/v1` (RELATIF — même origine, voir point (c)) |
 | `SENTRY_DSN` | optionnel, laisser vide si non utilisé |
 
 Ne jamais committer ces valeurs réelles dans le dépôt : `.env.production.example` ne
@@ -76,29 +94,31 @@ contient que des placeholders.
 dans le bundle JS statique au moment du `pnpm build` — ce n'est PAS une variable lue
 au runtime par le conteneur `web`.
 
-Conséquences pratiques :
+Avec la topologie « domaine unique » (section a, `proxy`), sa valeur par défaut est
+**relative** (`/api/v1`, voir `.env.production.example`) : le navigateur la résout
+lui-même contre l'origine courante (`window.location.origin`, voir
+`apps/web/src/lib/api/client.ts::resolveApiUrl`). Conséquences pratiques :
 
-- La valeur doit être l'URL **publique et définitive** de l'API (le domaine que
-  Coolify va mapper au service `api`), **avant** de lancer le build du service `web`.
-- Si le domaine de l'API change après coup, il faut **rebuild** le service `web`
-  (un simple restart du conteneur ne suffit pas — le vieux bundle contient encore
-  l'ancienne URL).
-- Vérifier cette variable dans Coolify avant le tout premier déploiement, et à
-  chaque changement de domaine de l'API.
+- Plus besoin de connaître le domaine final avant de builder `web`, et plus de
+  **rebuild** nécessaire si le domaine change plus tard — un simple restart suffit.
+- N'utiliser une URL **absolue** ici (ex. `https://api.arcatv.example.com/api/v1`)
+  que si `web` et `api` sont un jour séparés sur deux origines différentes (retour
+  en arrière par rapport à cette topologie) — dans ce cas seulement, un changement
+  de domaine de l'API redevient un rebuild obligatoire du service `web`.
 
 ## d. Domaines et ports
 
-Dans Coolify, mapper un domaine à chaque service applicatif (le proxy Coolify route
-vers le port interne exposé par le conteneur, sans publication de port hôte dans le
-compose) :
+Dans Coolify, mapper le domaine public **unique** de l'application au service
+`proxy` (port interne `80`, voir `./Caddyfile`) — pas à `web` ni à `api` directement :
 
-- **`web`** (port interne `3000`) → domaine public de l'app, ex.
-  `app.arcatv.example.com`. Healthcheck applicatif : `GET /` (défini dans
-  `apps/web/Dockerfile`).
-- **`api`** (port interne `3000`) → domaine public de l'API, ex.
-  `api.arcatv.example.com`. Healthcheck : `GET /api/v1/health` (défini dans
-  `apps/api/Dockerfile`, utilisé aussi par Coolify pour le statut de santé du
-  conteneur).
+- **`proxy`** (port interne `80`) → domaine public de l'app, ex.
+  `app.arcatv.example.com`. Route `/api/*` vers `api:3000`, tout le reste vers
+  `web:3000` (voir `./Caddyfile`).
+- **`web`** (port interne `3000`) → **interne uniquement**, pas de domaine propre.
+  Healthcheck applicatif : `GET /` (défini dans `apps/web/Dockerfile`).
+- **`api`** (port interne `3000`) → **interne uniquement**, pas de domaine propre.
+  Healthcheck : `GET /api/v1/health` (défini dans `apps/api/Dockerfile`, utilisé
+  aussi par Coolify pour le statut de santé du conteneur).
 
 La base Postgres n'est **pas** un service de ce compose : c'est une resource
 Coolify séparée (section a-bis), gérée et exposée (ou non) indépendamment de
