@@ -32,6 +32,15 @@ API avant qu'elles n'atteignent le backend (fallback SPA → 200 HTML au lieu du
 JSON attendu) : avec ce routage explicite par préfixe, `/api/v1/...` ne peut
 plus tomber sur `web`.
 
+Le service `proxy` est une **image construite** (`Dockerfile.proxy` à la racine
+du repo, `FROM caddy:2-alpine` + `COPY Caddyfile /etc/caddy/Caddyfile`) et non
+un bind-mount du `Caddyfile` de l'hôte : Coolify crée le chemin source d'un
+bind-mount comme un **dossier** avant de démarrer le conteneur, ce qui casse un
+montage fichier-vers-fichier (`Caddyfile:/etc/caddy/Caddyfile:ro`) avec l'erreur
+« not a directory: are you trying to mount a directory onto a file? ». Baker le
+`Caddyfile` dans l'image au build évite ce problème — le service `proxy` n'a
+donc **aucune clé `volumes:`**.
+
 ## a-bis. Base de données
 
 `docker-compose.prod.yml` ne contient **aucun service Postgres embarqué**. La base

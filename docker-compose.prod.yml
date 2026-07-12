@@ -69,12 +69,12 @@ services:
   # (port 80). Routes `/api/*` to `api`, everything else to `web` — see
   # ./Caddyfile. `api`/`web` stay internal (no domain of their own).
   proxy:
-    image: caddy:2-alpine
+    build:
+      context: .
+      dockerfile: Dockerfile.proxy
     restart: unless-stopped
     depends_on:
       - api
       - web
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
     expose:
       - '80'
