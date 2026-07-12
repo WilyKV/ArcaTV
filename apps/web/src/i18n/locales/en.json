@@ -18,6 +18,7 @@
     "favorites": "Favorites",
     "lists": "Lists",
     "import": "Import",
+    "stats": "Stats",
     "logout": "Log out"
   },
   "home": {
@@ -224,6 +225,16 @@
       "submit": "Log in",
       "registerLink": "Create an account"
     }
+  },
+  "stats": {
+    "title": "Statistics",
+    "watchTime": "Watch time",
+    "months": "months",
+    "days": "days",
+    "hours": "hours",
+    "episodesWatched": "Episodes watched",
+    "showsWatched": "Shows",
+    "moviesWatched": "Movies"
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",

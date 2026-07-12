@@ -31,6 +31,7 @@
  * tracking.contract.ts.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ZodError } from 'zod';
 
 import {
   TrackStatus,
@@ -41,6 +42,7 @@ import {
   type NextEpisodeResponse,
   type ProgressResponse,
   type ShowEpisodesViewResponse,
+  type StatsResponse,
   type TrackedItemResponse,
 } from '@bingelog/shared';
 
@@ -50,6 +52,7 @@ import {
   getNextEpisode,
   getProgress,
   getShowEpisodesView,
+  getStats,
   markEpisodeWatched,
   markSeasonWatched,
 } from '../../../src/lib/api/endpoints/tracking.api.js';
@@ -831,6 +834,90 @@ describe('tracking.api', () => {
       });
 
       await expect(getShowEpisodesView(TRACKED_ITEM_ID)).rejects.toThrow();
+    });
+  });
+
+  // --- E6 tranche 2 addition below: getStats (page Statistiques) -----------
+  //
+  // Production code under test does not exist yet: `getStats` is not defined
+  // on src/lib/api/endpoints/tracking.api.ts, even though
+  // `statsResponseSchema`/`StatsResponse` are already exported from
+  // `@bingelog/shared` (packages/shared/src/contracts/tracking.contract.ts —
+  // GET /api/v1/tracking/stats, E6 tranche 1 backend). Same `mockFetch`
+  // strategy as the rest of this file.
+
+  describe('getStats', () => {
+    const sampleStats: StatsResponse = {
+      watchedEpisodeCount: 120,
+      watchedShowCount: 8,
+      watchedMovieCount: 15,
+      episodesRuntimeMinutes: 5400,
+      moviesRuntimeMinutes: 1800,
+      totalRuntimeMinutes: 7200,
+    };
+
+    it('should call GET /tracking/stats with no arguments', async () => {
+      const { callLogFor } = mockFetch({ 'GET /tracking/stats': jsonResponse(200, sampleStats) });
+
+      await getStats();
+
+      const [call] = callLogFor('GET /tracking/stats');
+      expect(call).toBeDefined();
+      const url = new URL(call!.url);
+      expect(url.pathname).toContain('/tracking/stats');
+    });
+
+    it('should include the Authorization Bearer header using the stored access token', async () => {
+      tokenStore.set('test-token-123');
+      const { callLogFor } = mockFetch({ 'GET /tracking/stats': jsonResponse(200, sampleStats) });
+
+      await getStats();
+
+      const [call] = callLogFor('GET /tracking/stats');
+      expect(getRequestHeader(call!.init, 'Authorization')).toBe('Bearer test-token-123');
+    });
+
+    it('should return the parsed stats response when the request succeeds', async () => {
+      mockFetch({ 'GET /tracking/stats': jsonResponse(200, sampleStats) });
+
+      const result = await getStats();
+
+      expect(result).toEqual(sampleStats);
+    });
+
+    it('should throw an ApiError when the request fails', async () => {
+      mockFetch({ 'GET /tracking/stats': problemResponse(500, { title: 'Internal Server Error' }) });
+
+      await expect(getStats()).rejects.toBeInstanceOf(ApiError);
+    });
+
+    /**
+     * "Réponse invalide → ZodError" acceptance point: `getStats` is expected
+     * to parse the response through `statsResponseSchema` via
+     * `apiRequestParsed` (like every other client function in this file), so
+     * a schema-violating body must reject with a `ZodError` — never silently
+     * return malformed/negative data.
+     */
+    it('should reject with a ZodError (not silently return malformed data) when a count field is negative', async () => {
+      const malformedBody = { ...sampleStats, watchedEpisodeCount: -1 };
+      mockFetch({ 'GET /tracking/stats': jsonResponse(200, malformedBody) });
+
+      await expect(getStats()).rejects.toBeInstanceOf(ZodError);
+    });
+
+    it('should reject with a ZodError when a required field is missing entirely', async () => {
+      const incompleteBody: Record<string, unknown> = { ...sampleStats };
+      delete incompleteBody['totalRuntimeMinutes'];
+      mockFetch({ 'GET /tracking/stats': jsonResponse(200, incompleteBody) });
+
+      await expect(getStats()).rejects.toBeInstanceOf(ZodError);
+    });
+
+    it('should reject with a ZodError when the response carries an unexpected extra field (.strict())', async () => {
+      const malformedBody = { ...sampleStats, unexpectedField: 'nope' };
+      mockFetch({ 'GET /tracking/stats': jsonResponse(200, malformedBody) });
+
+      await expect(getStats()).rejects.toBeInstanceOf(ZodError);
     });
   });
 });

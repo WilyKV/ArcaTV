@@ -12,6 +12,7 @@ import { ListsPage } from './features/lists/ListsPage.js';
 import { MovieFichePage } from './features/media/MovieFichePage.js';
 import { ShowFichePage } from './features/media/ShowFichePage.js';
 import { SearchPage } from './features/search/SearchPage.js';
+import { StatsPage } from './features/stats/StatsPage.js';
 
 export interface RouterAuthContext {
   readonly status: 'authenticated' | 'unauthenticated';
@@ -89,6 +90,12 @@ const importRoute = createRoute({
   component: ImportPage,
 });
 
+const statsRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: '/stats',
+  component: StatsPage,
+});
+
 const listDetailRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: '/lists/$listId',
@@ -139,6 +146,7 @@ export const routeTree = rootRoute.addChildren([
     favoritesRoute,
     listsRoute,
     importRoute,
+    statsRoute,
     listDetailRoute,
     showFicheRoute,
     movieFicheRoute,

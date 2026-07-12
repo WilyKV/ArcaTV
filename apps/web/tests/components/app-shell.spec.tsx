@@ -138,6 +138,18 @@ describe('AppShell', () => {
     expect(link).toHaveAttribute('href', '/home');
   });
 
+  // RED — E6 tranche 2: AppShell must gain a nav link to the new /stats
+  // "Statistiques" screen (i18n key `nav.stats`). Green wires the
+  // <a href="/stats"> into src/components/AppShell.tsx and adds `nav.stats`
+  // to both locales. This new test fails until then; the existing nav tests
+  // above stay green.
+  it('should render a nav link to the stats screen', async () => {
+    renderAppShell();
+
+    const link = await screen.findByRole('link', { name: i18n.t('nav.stats') });
+    expect(link).toHaveAttribute('href', '/stats');
+  });
+
   it('should render the routed child content via the Outlet', async () => {
     renderAppShell('/search');
 

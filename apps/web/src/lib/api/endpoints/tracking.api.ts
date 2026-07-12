@@ -6,6 +6,7 @@ import {
   episodeWatchResponseSchema,
   bulkMarkWatchedResponseSchema,
   showEpisodesViewResponseSchema,
+  statsResponseSchema,
   type LibraryQuery,
   type LibraryResponse,
   type TrackedItemResponse,
@@ -16,6 +17,7 @@ import {
   type EpisodeWatchResponse,
   type BulkMarkWatchedResponse,
   type ShowEpisodesViewResponse,
+  type StatsResponse,
 } from '@bingelog/shared';
 
 import { apiRequest, apiRequestParsed } from '../client.js';
@@ -115,4 +117,8 @@ export async function markSeasonWatched(
     `/tracking/items/${trackedItemId}/seasons/${seasonNumber}/watched`,
     { auth: true, method: 'POST' },
   );
+}
+
+export async function getStats(): Promise<StatsResponse> {
+  return apiRequestParsed(statsResponseSchema, '/tracking/stats', { auth: true });
 }

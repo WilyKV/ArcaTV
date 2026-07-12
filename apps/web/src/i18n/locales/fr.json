@@ -18,6 +18,7 @@
     "favorites": "Favoris",
     "lists": "Listes",
     "import": "Import",
+    "stats": "Statistiques",
     "logout": "Déconnexion"
   },
   "home": {
@@ -224,6 +225,16 @@
       "submit": "Se connecter",
       "registerLink": "Créer un compte"
     }
+  },
+  "stats": {
+    "title": "Statistiques",
+    "watchTime": "Temps de visionnage",
+    "months": "mois",
+    "days": "jours",
+    "hours": "heures",
+    "episodesWatched": "Épisodes vus",
+    "showsWatched": "Séries",
+    "moviesWatched": "Films"
   },
   "errors": {
     "generic": "Une erreur est survenue. Réessayez.",
