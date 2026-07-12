@@ -13,8 +13,10 @@ import { AddToListButton } from '../lists/components/AddToListButton.js';
 import { RatingWidget } from '../ratings/components/RatingWidget.js';
 import { ApiError } from '../../lib/api/errors.js';
 import { useTrackedItemByTmdb } from '../tracking/hooks/use-tracked-item.js';
+import { WhereToWatch } from './components/WhereToWatch.js';
 import { useAddTrackedItem } from './hooks/use-add-tracked-item.js';
 import { useMovie } from './hooks/use-movie.js';
+import { useWatchProviders } from './hooks/use-watch-providers.js';
 
 function errorMessageKey(error: Error | null): string {
   return error instanceof ApiError && error.code === 'MEDIA_NOT_FOUND'
@@ -93,13 +95,21 @@ export function MovieFichePage(): JSX.Element {
   const { data, isPending, isError, error } = useMovie(tmdbId);
   const tracked = useTrackedItemByTmdb(tmdbId).data ?? null;
   const isTracked = tracked !== null;
+  const watchProviders = useWatchProviders('movie', tmdbId);
 
   return (
     <div className="flex flex-col gap-6">
       {isPending && <Spinner />}
       {isError && <ErrorBanner message={t(errorMessageKey(error))} />}
       {!isPending && !isError && data !== undefined && (
-        <MovieDetails movie={data.movie} tmdbId={tmdbId} isTracked={isTracked} />
+        <>
+          <MovieDetails movie={data.movie} tmdbId={tmdbId} isTracked={isTracked} />
+          <WhereToWatch
+            data={watchProviders.data}
+            isPending={watchProviders.isPending}
+            isError={watchProviders.isError}
+          />
+        </>
       )}
       <footer className="text-xs text-slate-500">{t('media.tmdbAttribution')}</footer>
     </div>

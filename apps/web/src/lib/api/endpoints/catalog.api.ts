@@ -2,10 +2,12 @@ import {
   movieAggregateSchema,
   searchCatalogResultSchema,
   showAggregateSchema,
+  watchProvidersResponseSchema,
   type CatalogSearchType,
   type MovieAggregate,
   type SearchCatalogResult,
   type ShowAggregate,
+  type WatchProvidersResponse,
 } from '@bingelog/shared';
 
 import { apiRequestParsed } from '../client.js';
@@ -36,4 +38,18 @@ export async function getShow(tmdbId: number): Promise<ShowAggregate> {
 
 export async function getMovie(tmdbId: number): Promise<MovieAggregate> {
   return apiRequestParsed(movieAggregateSchema, `/catalog/movies/${tmdbId}`, { auth: true });
+}
+
+export async function getWatchProviders(
+  mediaType: 'show' | 'movie',
+  tmdbId: number,
+  region?: string,
+): Promise<WatchProvidersResponse> {
+  const kind = mediaType === 'show' ? 'shows' : 'movies';
+  const query: Record<string, string | number | undefined> = {};
+  if (region !== undefined) query['region'] = region;
+  return apiRequestParsed(watchProvidersResponseSchema, `/catalog/${kind}/${tmdbId}/watch-providers`, {
+    auth: true,
+    query,
+  });
 }

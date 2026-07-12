@@ -21,8 +21,10 @@ import { useTrackedItemByTmdb } from '../tracking/hooks/use-tracked-item.js';
 import { useUnmarkEpisodeWatched } from '../tracking/hooks/use-unmark-episode-watched.js';
 import { NextEpisodePanel } from './components/NextEpisodePanel.js';
 import { SeasonsAccordion } from './components/SeasonsAccordion.js';
+import { WhereToWatch } from './components/WhereToWatch.js';
 import { useAddTrackedItem } from './hooks/use-add-tracked-item.js';
 import { useShow } from './hooks/use-show.js';
+import { useWatchProviders } from './hooks/use-watch-providers.js';
 
 function errorMessageKey(error: Error | null): string {
   return error instanceof ApiError && error.code === 'MEDIA_NOT_FOUND'
@@ -187,6 +189,7 @@ export function ShowFichePage(): JSX.Element {
   const markSeason = useMarkSeasonWatched(trackedItemId);
   const unmarkEpisode = useUnmarkEpisodeWatched(trackedItemId);
   const episodesView = useShowEpisodesView(tracked?.trackedItemId);
+  const watchProviders = useWatchProviders('show', tmdbId);
 
   // Defensive guard: useProgress is expected to resolve show-shaped data for
   // a show's TrackedItem. If it unexpectedly resolves movie-shaped data
@@ -217,6 +220,11 @@ export function ShowFichePage(): JSX.Element {
             />
           )}
           {!isTracked && <SeasonList seasons={data.seasons} />}
+          <WhereToWatch
+            data={watchProviders.data}
+            isPending={watchProviders.isPending}
+            isError={watchProviders.isError}
+          />
         </>
       )}
       <footer className="text-xs text-slate-500">{t('media.tmdbAttribution')}</footer>

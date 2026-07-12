@@ -1,8 +1,11 @@
 /**
- * RED phase — T4a (Module C, front, catalog search).
+ * RED phase — T4a (Module C, front, catalog search), EXTENDED in E5 tranche
+ * 2 (Module C, front, "Où regarder" — watch providers, couche endpoints).
  *
  * Production code under test does not exist yet:
  *   - src/lib/api/endpoints/catalog.api.ts (searchCatalog)
+ *   - src/lib/api/endpoints/catalog.api.ts's `getWatchProviders` (new in this
+ *     tranche — see the `getWatchProviders` describe block below)
  *
  * Mocking strategy: mock the network layer directly via `mockFetch` (see
  * tests/helpers/fetch.ts), mirroring the pattern used by
@@ -18,12 +21,31 @@
  * server-applied defaults (`type` defaults to 'all', `page` defaults to 1
  * server-side per `searchCatalogQuerySchema`), so the client only sends the
  * params the caller actually provided.
+ *
+ * `getWatchProviders(mediaType, tmdbId, region?)` mirrors that same
+ * "omit undefined query params, let the server apply its own default"
+ * convention: `region` is only sent as a query param when the caller
+ * actually provides it, letting the backend's own `watchProvidersQuerySchema`
+ * default ('FR') apply server-side — exactly like `searchCatalog`'s
+ * `type`/`page`. It branches the URL path on `mediaType` between
+ * `/catalog/shows/:tmdbId/watch-providers` and
+ * `/catalog/movies/:tmdbId/watch-providers`, and parses the response via
+ * `watchProvidersResponseSchema` (`@bingelog/shared`) — a malformed response
+ * body (e.g. a `region` that isn't a 2-letter code) must therefore surface as
+ * a Zod validation failure, not a silently-accepted malformed value.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ZodError } from 'zod';
 
-import { MediaType, type MovieAggregate, type SearchCatalogResult, type ShowAggregate } from '@bingelog/shared';
+import {
+  MediaType,
+  type MovieAggregate,
+  type SearchCatalogResult,
+  type ShowAggregate,
+  type WatchProvidersResponse,
+} from '@bingelog/shared';
 
-import { getMovie, getShow, searchCatalog } from '../../../src/lib/api/endpoints/catalog.api.js';
+import { getMovie, getShow, getWatchProviders, searchCatalog } from '../../../src/lib/api/endpoints/catalog.api.js';
 import { ApiError } from '../../../src/lib/api/errors.js';
 import { jsonResponse, mockFetch, problemResponse } from '../../helpers/fetch.js';
 
@@ -91,6 +113,24 @@ const sampleMovieAggregate: MovieAggregate = {
     releaseDate: '1999-03-30',
     runtimeMinutes: 136,
   },
+};
+
+// --- E5 tranche 2 additions below: getWatchProviders ("Où regarder") -----
+
+const sampleShowWatchProviders: WatchProvidersResponse = {
+  region: 'FR',
+  link: 'https://www.themoviedb.org/tv/1399-watch',
+  flatrate: [{ providerId: 8, name: 'Netflix', logoPath: '/netflix-logo.png' }],
+  rent: [],
+  buy: [{ providerId: 2, name: 'Apple TV', logoPath: null }],
+};
+
+const sampleMovieWatchProviders: WatchProvidersResponse = {
+  region: 'FR',
+  link: null,
+  flatrate: [],
+  rent: [{ providerId: 3, name: 'Google Play Movies', logoPath: '/google-play-logo.png' }],
+  buy: [],
 };
 
 describe('catalog.api', () => {
@@ -248,6 +288,121 @@ describe('catalog.api', () => {
       });
 
       await expect(getMovie(603)).rejects.toMatchObject({ code: 'TMDB_UNAVAILABLE' });
+    });
+  });
+
+  describe('getWatchProviders', () => {
+    it('should call GET /catalog/shows/:tmdbId/watch-providers when mediaType is "show"', async () => {
+      const { callLogFor } = mockFetch({
+        'GET /catalog/shows/1399/watch-providers': jsonResponse(200, sampleShowWatchProviders),
+      });
+
+      await getWatchProviders('show', 1399);
+
+      const [call] = callLogFor('GET /catalog/shows/1399/watch-providers');
+      expect(call).toBeDefined();
+      const url = new URL(call!.url);
+      expect(url.pathname).toContain('/catalog/shows/1399/watch-providers');
+    });
+
+    it('should call GET /catalog/movies/:tmdbId/watch-providers when mediaType is "movie"', async () => {
+      const { callLogFor } = mockFetch({
+        'GET /catalog/movies/603/watch-providers': jsonResponse(200, sampleMovieWatchProviders),
+      });
+
+      await getWatchProviders('movie', 603);
+
+      const [call] = callLogFor('GET /catalog/movies/603/watch-providers');
+      expect(call).toBeDefined();
+      const url = new URL(call!.url);
+      expect(url.pathname).toContain('/catalog/movies/603/watch-providers');
+    });
+
+    it('should pass region as a query param when provided', async () => {
+      const { callLogFor } = mockFetch({
+        'GET /catalog/shows/1399/watch-providers': jsonResponse(200, sampleShowWatchProviders),
+      });
+
+      await getWatchProviders('show', 1399, 'US');
+
+      const [call] = callLogFor('GET /catalog/shows/1399/watch-providers');
+      const url = new URL(call!.url);
+      expect(url.searchParams.get('region')).toBe('US');
+    });
+
+    it('should omit region from the query string when not provided, letting the server apply its FR default', async () => {
+      const { callLogFor } = mockFetch({
+        'GET /catalog/shows/1399/watch-providers': jsonResponse(200, sampleShowWatchProviders),
+      });
+
+      await getWatchProviders('show', 1399);
+
+      const [call] = callLogFor('GET /catalog/shows/1399/watch-providers');
+      const url = new URL(call!.url);
+      expect(url.searchParams.has('region')).toBe(false);
+    });
+
+    it('should return the parsed watch-providers response when the request succeeds', async () => {
+      mockFetch({
+        'GET /catalog/shows/1399/watch-providers': jsonResponse(200, sampleShowWatchProviders),
+      });
+
+      const result = await getWatchProviders('show', 1399);
+
+      expect(result).toEqual(sampleShowWatchProviders);
+    });
+
+    it('should return an empty flatrate/rent/buy response as-is (no providers available in region)', async () => {
+      const emptyResult: WatchProvidersResponse = { region: 'FR', link: null, flatrate: [], rent: [], buy: [] };
+      mockFetch({ 'GET /catalog/movies/603/watch-providers': jsonResponse(200, emptyResult) });
+
+      const result = await getWatchProviders('movie', 603);
+
+      expect(result).toEqual(emptyResult);
+    });
+
+    it('should throw a ZodError when the response body does not match watchProvidersResponseSchema', async () => {
+      mockFetch({
+        'GET /catalog/shows/1399/watch-providers': jsonResponse(200, {
+          region: 'fr-not-a-valid-code',
+          link: null,
+          flatrate: [],
+          rent: [],
+          buy: [],
+        }),
+      });
+
+      await expect(getWatchProviders('show', 1399)).rejects.toBeInstanceOf(ZodError);
+    });
+
+    it('should throw an ApiError when the request fails', async () => {
+      mockFetch({
+        'GET /catalog/shows/1399/watch-providers': problemResponse(500, { title: 'Internal Server Error' }),
+      });
+
+      await expect(getWatchProviders('show', 1399)).rejects.toBeInstanceOf(ApiError);
+    });
+
+    it('should throw an ApiError carrying the MEDIA_NOT_FOUND code when the show does not exist (404)', async () => {
+      mockFetch({
+        'GET /catalog/shows/1399/watch-providers': problemResponse(404, {
+          title: 'Not Found',
+          code: 'MEDIA_NOT_FOUND',
+        }),
+      });
+
+      await expect(getWatchProviders('show', 1399)).rejects.toMatchObject({ code: 'MEDIA_NOT_FOUND' });
+    });
+
+    it('should throw an ApiError carrying the TMDB_UNAVAILABLE code when the upstream TMDB integration is down (503)', async () => {
+      mockFetch({
+        'GET /catalog/movies/603/watch-providers': problemResponse(503, {
+          title: 'Service Unavailable',
+          code: 'TMDB_UNAVAILABLE',
+        }),
+      });
+
+      await expect(getWatchProviders('movie', 603)).rejects.toMatchObject({ code: 'TMDB_UNAVAILABLE' });
     });
   });
 });

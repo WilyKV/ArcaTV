@@ -2,7 +2,9 @@
  * RED phase — T4b (Module C, front, fiches média + ajout au suivi), EXTENDED
  * in T5b (Module C, front, progression + marquage — intégration dans les
  * fiches média), EXTENDED AGAIN in tranche 3b-ii (Module « fiche série
- * épisodes enrichie », front, intégration de SeasonsAccordion dans la fiche).
+ * épisodes enrichie », front, intégration de SeasonsAccordion dans la
+ * fiche), EXTENDED AGAIN in E5 tranche 2 (Module C, front, "Où regarder" —
+ * intégration de WhereToWatch dans la fiche).
  *
  * Production code under test does not exist yet:
  *   - src/features/media/ShowFichePage.tsx
@@ -17,6 +19,14 @@
  *     tests/features/tracking/*.spec.tsx — mocked below one level above
  *     their own TanStack Query wiring, same rationale as useShow/
  *     useAddTrackedItem)
+ *   - src/features/media/hooks/use-watch-providers.ts (useWatchProviders —
+ *     E5 tranche 2, see use-watch-providers.spec.tsx for its own isolated
+ *     coverage) — mocked below, same rationale as the other hooks
+ *   - src/features/media/components/WhereToWatch.tsx (E5 tranche 2 — see
+ *     where-to-watch.spec.tsx for its own isolated coverage). ShowFichePage
+ *     does not call useWatchProviders nor render WhereToWatch at all yet;
+ *     it is rendered for real here (not mocked), fed by the mocked hook,
+ *     mirroring how NextEpisodePanel/SeasonsAccordion are integrated above.
  *
  * NEW gaps introduced by tranche 3b-ii (this is why the tests added below
  * are RED, on top of the pre-existing "ShowFichePage.tsx doesn't exist yet"
@@ -118,6 +128,7 @@ import {
   type ProgressResponse,
   type ShowAggregate,
   type ShowEpisodesViewResponse,
+  type WatchProvidersResponse,
 } from '@bingelog/shared';
 
 import i18n from '../../../src/i18n/index.js';
@@ -195,6 +206,12 @@ interface UseUnmarkEpisodeWatchedResult {
   readonly isPending: boolean;
 }
 
+interface UseWatchProvidersResult {
+  readonly data: WatchProvidersResponse | undefined;
+  readonly isPending: boolean;
+  readonly isError: boolean;
+}
+
 const useShowMock = vi.hoisted(() => vi.fn<(tmdbId: number) => UseShowResult>());
 const useAddTrackedItemMock = vi.hoisted(() => vi.fn<() => UseAddTrackedItemResult>());
 const useTrackedItemByTmdbMock = vi.hoisted(() => vi.fn<(tmdbId: number) => UseTrackedItemByTmdbResult>());
@@ -215,6 +232,9 @@ const useShowEpisodesViewMock = vi.hoisted(() =>
 );
 const useUnmarkEpisodeWatchedMock = vi.hoisted(() =>
   vi.fn<(trackedItemId: string) => UseUnmarkEpisodeWatchedResult>(),
+);
+const useWatchProvidersMock = vi.hoisted(() =>
+  vi.fn<(mediaType: 'show' | 'movie', tmdbId: number | undefined, region?: string) => UseWatchProvidersResult>(),
 );
 
 vi.mock('../../../src/features/media/hooks/use-show.js', () => ({ useShow: useShowMock }));
@@ -241,6 +261,11 @@ vi.mock('../../../src/features/tracking/hooks/use-show-episodes-view.js', () => 
 }));
 vi.mock('../../../src/features/tracking/hooks/use-unmark-episode-watched.js', () => ({
   useUnmarkEpisodeWatched: useUnmarkEpisodeWatchedMock,
+}));
+// E5 tranche 2 addition — see the docstring above for why this hook doesn't
+// exist in src/ yet.
+vi.mock('../../../src/features/media/hooks/use-watch-providers.js', () => ({
+  useWatchProviders: useWatchProvidersMock,
 }));
 
 // T6a addition: ShowFichePage is expected to render the real FavoriteButton
@@ -465,6 +490,24 @@ function idleUnmarkEpisodeWatched(mutate: (episodeId: string) => void = vi.fn())
   return { mutate, isPending: false };
 }
 
+// --- E5 tranche 2 default for useWatchProviders -----------------------------
+//
+// A benign "no provider available" default so the pre-existing tests below
+// (none of which are about "Où regarder") keep passing unchanged once
+// ShowFichePage calls useWatchProviders unconditionally.
+
+function noWatchProviders(): UseWatchProvidersResult {
+  return { data: { region: 'FR', link: null, flatrate: [], rent: [], buy: [] }, isPending: false, isError: false };
+}
+
+const sampleShowWatchProviders: WatchProvidersResponse = {
+  region: 'FR',
+  link: 'https://www.themoviedb.org/tv/1399-watch',
+  flatrate: [{ providerId: 8, name: 'Netflix', logoPath: '/netflix-logo.png' }],
+  rent: [],
+  buy: [],
+};
+
 describe('ShowFichePage', () => {
   beforeEach(() => {
     useTrackedItemByTmdbMock.mockReturnValue(notTrackedState());
@@ -474,6 +517,7 @@ describe('ShowFichePage', () => {
     useMarkSeasonWatchedMock.mockReturnValue(idleMarkSeasonWatched());
     useShowEpisodesViewMock.mockReturnValue(idleEpisodesView());
     useUnmarkEpisodeWatchedMock.mockReturnValue(idleUnmarkEpisodeWatched());
+    useWatchProvidersMock.mockReturnValue(noWatchProviders());
   });
 
   afterEach(() => {
@@ -550,6 +594,26 @@ describe('ShowFichePage', () => {
     renderShowFichePage();
 
     expect(await screen.findByText(i18n.t('media.tmdbAttribution'))).toBeInTheDocument();
+  });
+
+  it('should call useWatchProviders with mediaType "show" and the tmdbId route param', async () => {
+    useShowMock.mockReturnValue(successState(sampleShow));
+    useAddTrackedItemMock.mockReturnValue(idleMutation());
+
+    renderShowFichePage(1399);
+
+    await waitFor(() => expect(useWatchProvidersMock).toHaveBeenCalledWith('show', 1399));
+  });
+
+  it('should render the WhereToWatch section fed by useWatchProviders', async () => {
+    useShowMock.mockReturnValue(successState(sampleShow));
+    useAddTrackedItemMock.mockReturnValue(idleMutation());
+    useWatchProvidersMock.mockReturnValue({ data: sampleShowWatchProviders, isPending: false, isError: false });
+
+    renderShowFichePage(1399);
+
+    expect(await screen.findByText(i18n.t('media.whereToWatch.title'))).toBeInTheDocument();
+    expect(screen.getByText('Netflix')).toBeInTheDocument();
   });
 
   it('should render the FavoriteButton', async () => {

@@ -1,7 +1,8 @@
 /**
  * RED phase — T4b (Module C, front, fiches média + ajout au suivi), EXTENDED
  * in T5b (Module C, front, progression + marquage — intégration dans les
- * fiches média).
+ * fiches média), EXTENDED AGAIN in E5 tranche 2 (Module C, front, "Où
+ * regarder" — intégration de WhereToWatch dans la fiche).
  *
  * Production code under test does not exist yet:
  *   - src/features/media/MovieFichePage.tsx
@@ -12,6 +13,13 @@
  *     RED-then-Green'd on its own — see
  *     tests/features/tracking/use-tracked-item.spec.tsx — mocked below one
  *     level above its own TanStack Query wiring)
+ *   - src/features/media/hooks/use-watch-providers.ts (useWatchProviders —
+ *     E5 tranche 2, see use-watch-providers.spec.tsx for its own isolated
+ *     coverage) — mocked below, same rationale as the other hooks
+ *   - src/features/media/components/WhereToWatch.tsx (E5 tranche 2 — see
+ *     where-to-watch.spec.tsx for its own isolated coverage). MovieFichePage
+ *     does not call useWatchProviders nor render WhereToWatch at all yet; it
+ *     is rendered for real here (not mocked), fed by the mocked hook.
  *   - the following i18n keys (developer-added, copy not fixed by these
  *     tests):
  *       media.notFound            — shown in the ErrorBanner on a 404
@@ -62,7 +70,13 @@ import userEvent from '@testing-library/user-event';
 import type { JSX } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createProblemDetails, TrackStatus, type LibraryItem, type MovieAggregate } from '@bingelog/shared';
+import {
+  createProblemDetails,
+  TrackStatus,
+  type LibraryItem,
+  type MovieAggregate,
+  type WatchProvidersResponse,
+} from '@bingelog/shared';
 
 import i18n from '../../../src/i18n/index.js';
 import { ApiError } from '../../../src/lib/api/errors.js';
@@ -94,9 +108,18 @@ interface UseTrackedItemByTmdbResult {
   readonly error: Error | null;
 }
 
+interface UseWatchProvidersResult {
+  readonly data: WatchProvidersResponse | undefined;
+  readonly isPending: boolean;
+  readonly isError: boolean;
+}
+
 const useMovieMock = vi.hoisted(() => vi.fn<(tmdbId: number) => UseMovieResult>());
 const useAddTrackedItemMock = vi.hoisted(() => vi.fn<() => UseAddTrackedItemResult>());
 const useTrackedItemByTmdbMock = vi.hoisted(() => vi.fn<(tmdbId: number) => UseTrackedItemByTmdbResult>());
+const useWatchProvidersMock = vi.hoisted(() =>
+  vi.fn<(mediaType: 'show' | 'movie', tmdbId: number | undefined, region?: string) => UseWatchProvidersResult>(),
+);
 
 vi.mock('../../../src/features/media/hooks/use-movie.js', () => ({ useMovie: useMovieMock }));
 vi.mock('../../../src/features/media/hooks/use-add-tracked-item.js', () => ({
@@ -104,6 +127,11 @@ vi.mock('../../../src/features/media/hooks/use-add-tracked-item.js', () => ({
 }));
 vi.mock('../../../src/features/tracking/hooks/use-tracked-item.js', () => ({
   useTrackedItemByTmdb: useTrackedItemByTmdbMock,
+}));
+// E5 tranche 2 addition — see the docstring above for why this hook doesn't
+// exist in src/ yet.
+vi.mock('../../../src/features/media/hooks/use-watch-providers.js', () => ({
+  useWatchProviders: useWatchProvidersMock,
 }));
 
 // T6a addition: MovieFichePage is expected to render the real FavoriteButton
@@ -223,9 +251,28 @@ function trackedState(item: LibraryItem): UseTrackedItemByTmdbResult {
   return { data: item, isPending: false, isSuccess: true, isError: false, error: null };
 }
 
+// --- E5 tranche 2 default for useWatchProviders -----------------------------
+//
+// A benign "no provider available" default so the pre-existing tests below
+// (none of which are about "Où regarder") keep passing unchanged once
+// MovieFichePage calls useWatchProviders unconditionally.
+
+function noWatchProviders(): UseWatchProvidersResult {
+  return { data: { region: 'FR', link: null, flatrate: [], rent: [], buy: [] }, isPending: false, isError: false };
+}
+
+const sampleMovieWatchProviders: WatchProvidersResponse = {
+  region: 'FR',
+  link: null,
+  flatrate: [],
+  rent: [{ providerId: 3, name: 'Google Play Movies', logoPath: '/google-play-logo.png' }],
+  buy: [],
+};
+
 describe('MovieFichePage', () => {
   beforeEach(() => {
     useTrackedItemByTmdbMock.mockReturnValue(notTrackedState());
+    useWatchProvidersMock.mockReturnValue(noWatchProviders());
   });
 
   afterEach(() => {
@@ -299,6 +346,26 @@ describe('MovieFichePage', () => {
     renderMovieFichePage();
 
     expect(await screen.findByText(i18n.t('media.tmdbAttribution'))).toBeInTheDocument();
+  });
+
+  it('should call useWatchProviders with mediaType "movie" and the tmdbId route param', async () => {
+    useMovieMock.mockReturnValue(successState(sampleMovie));
+    useAddTrackedItemMock.mockReturnValue(idleMutation());
+
+    renderMovieFichePage(603);
+
+    await waitFor(() => expect(useWatchProvidersMock).toHaveBeenCalledWith('movie', 603));
+  });
+
+  it('should render the WhereToWatch section fed by useWatchProviders', async () => {
+    useMovieMock.mockReturnValue(successState(sampleMovie));
+    useAddTrackedItemMock.mockReturnValue(idleMutation());
+    useWatchProvidersMock.mockReturnValue({ data: sampleMovieWatchProviders, isPending: false, isError: false });
+
+    renderMovieFichePage(603);
+
+    expect(await screen.findByText(i18n.t('media.whereToWatch.title'))).toBeInTheDocument();
+    expect(screen.getByText('Google Play Movies')).toBeInTheDocument();
   });
 
   it('should render the FavoriteButton', async () => {

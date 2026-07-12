@@ -199,6 +199,13 @@
       "markSeason": "Mark season as watched",
       "untitled": "Episode {{number}} untitled",
       "toggleWatched": "Toggle watched"
+    },
+    "whereToWatch": {
+      "title": "Where to watch",
+      "flatrate": "Streaming",
+      "rent": "Rent",
+      "buy": "Buy",
+      "unavailable": "Not available to stream right now"
     }
   },
   "auth": {

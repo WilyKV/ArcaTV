@@ -199,6 +199,13 @@
       "markSeason": "Marquer la saison vue",
       "untitled": "Épisode {{number}} sans titre",
       "toggleWatched": "Marquer vu/non vu"
+    },
+    "whereToWatch": {
+      "title": "Où regarder",
+      "flatrate": "En streaming",
+      "rent": "En location",
+      "buy": "À l'achat",
+      "unavailable": "Indisponible en streaming pour le moment"
     }
   },
   "auth": {
