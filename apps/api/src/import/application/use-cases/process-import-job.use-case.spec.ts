@@ -2005,6 +2005,32 @@ describe('ProcessImportJobUseCase', () => {
     });
   });
 
+  /**
+   * ==========================================================================
+   * RED PHASE — bug fix: movie status now driven by `item.movieType`, not
+   * `item.watchCount` (import-integrity fix, CLAUDE.md priority #1)
+   * ==========================================================================
+   * WHY THIS IS RED RIGHT NOW: `process-import-job.use-case.ts` (line ~398)
+   * still calls `mapTvTimeMovieToTrackStatus(item.watchCount)`. Every test
+   * below that builds a row via `movieColumns({ type: '...' })` and asserts a
+   * COMPLETED/PLANNED outcome is exercising the `type` column, which the
+   * CURRENT production code never even reads for this decision — so these
+   * assertions fail until the developer (a) adds `movieType` to
+   * `ImportItem`'s `watched-movie` variant, (b) makes `parseMovieRow`
+   * populate it from the `type` column, and (c) changes the call site to
+   * `mapTvTimeMovieToTrackStatus(item.movieType)`.
+   *
+   * BUG BEING FIXED: a real `tracking-prod-records.csv` export NEVER
+   * populates `watch_count` (always blank) — under the OLD mapping, every
+   * imported movie therefore landed as PLANNED, even ones the user had
+   * genuinely watched. The REAL signal is `type`: `'watch'` (97 rows in the
+   * sample, all with a watch date) -> COMPLETED; `'towatch'` (71 rows,
+   * explicit watchlist) -> PLANNED; `'follow'` (166 rows, no watch-date
+   * signal at all) -> PLANNED, a PRODUCT DECISION (absence of a watch date is
+   * never treated as "watched", however large a stale `watch_count`/
+   * `rewatch_count` might otherwise suggest).
+   * ==========================================================================
+   */
   describe('T-d4 — dispatch: watched-movie items (tracking-prod-records.csv)', () => {
     it('resolves the movie by title+releaseYear, upserts a tracked movie with the mapped TrackStatus, then marks the record RESOLVED', async () => {
       const deps = createDeps();
@@ -2018,19 +2044,25 @@ describe('ProcessImportJobUseCase', () => {
       await useCase.execute(JOB_ID, USER_ID);
 
       expect(deps.movieResolver.resolveByTitle).toHaveBeenCalledWith(DEFAULT_MOVIE_TITLE, DEFAULT_MOVIE_YEAR);
+      // movieColumns()'s default `type` is 'follow' (mirrors the most common
+      // real-export row) -> PLANNED under the NEW movieType-driven mapping.
+      // RED: current production still derives this from watchCount, not
+      // movieType, and item.movieType does not exist yet.
       expect(deps.watchWriter.upsertTrackedMovie).toHaveBeenCalledWith(
         USER_ID,
         DEFAULT_MOVIE_ID,
-        mapTvTimeMovieToTrackStatus(1),
+        mapTvTimeMovieToTrackStatus('follow'),
       );
       expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-movie', 'RESOLVED', null);
     });
 
-    it('maps watchCount >= 1 to COMPLETED via mapTvTimeMovieToTrackStatus', async () => {
+    it("maps movieType 'watch' to COMPLETED — the real TV Time signal for a genuinely-watched movie (watch_count is irrelevant/blank in a real export)", async () => {
       const deps = createDeps();
       const row = buildRecordRow({
         id: 'record-movie-watched',
-        rawPayload: { fileTag: MOVIE_TAG, columns: movieColumns({ watch_count: '3' }) },
+        // watch_count deliberately left blank, exactly like a real export
+        // row — proves the decision no longer depends on it at all.
+        rawPayload: { fileTag: MOVIE_TAG, columns: movieColumns({ type: 'watch', watch_count: '' }) },
       });
       deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
       const useCase = createUseCase(deps);
@@ -2040,11 +2072,47 @@ describe('ProcessImportJobUseCase', () => {
       expect(deps.watchWriter.upsertTrackedMovie).toHaveBeenCalledWith(USER_ID, DEFAULT_MOVIE_ID, 'COMPLETED');
     });
 
-    it('maps watchCount 0 to PLANNED via mapTvTimeMovieToTrackStatus', async () => {
+    it("maps movieType 'towatch' to PLANNED — an explicit watchlist entry, never watched", async () => {
       const deps = createDeps();
       const row = buildRecordRow({
-        id: 'record-movie-planned',
-        rawPayload: { fileTag: MOVIE_TAG, columns: movieColumns({ watch_count: '0' }) },
+        id: 'record-movie-towatch',
+        rawPayload: { fileTag: MOVIE_TAG, columns: movieColumns({ type: 'towatch' }) },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.watchWriter.upsertTrackedMovie).toHaveBeenCalledWith(USER_ID, DEFAULT_MOVIE_ID, 'PLANNED');
+    });
+
+    it("REGRESSION GUARD (the exact bug being fixed): maps movieType 'follow' to PLANNED even when watch_count/rewatch_count are non-zero — movieType alone drives the decision, never watchCount", async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-movie-follow-with-legacy-counts',
+        rawPayload: {
+          fileTag: MOVIE_TAG,
+          // A 'follow' row with a suspiciously high watch_count/rewatch_count
+          // — under the OLD (buggy) watchCount-based mapping this would have
+          // incorrectly become COMPLETED. It must stay PLANNED: a 'follow'
+          // row carries no watch-date signal, so it is never treated as
+          // watched, regardless of any other legacy column.
+          columns: movieColumns({ type: 'follow', watch_count: '12', rewatch_count: '5' }),
+        },
+      });
+      deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
+      const useCase = createUseCase(deps);
+
+      await useCase.execute(JOB_ID, USER_ID);
+
+      expect(deps.watchWriter.upsertTrackedMovie).toHaveBeenCalledWith(USER_ID, DEFAULT_MOVIE_ID, 'PLANNED');
+    });
+
+    it('maps an empty/unrecognized movieType to PLANNED — safe default, mirrors mapTvTimeMovieToTrackStatus\'s own contract', async () => {
+      const deps = createDeps();
+      const row = buildRecordRow({
+        id: 'record-movie-unknown-type',
+        rawPayload: { fileTag: MOVIE_TAG, columns: movieColumns({ type: '' }) },
       });
       deps.recordRepository.findByJobAndStatus.mockResolvedValue([row]);
       const useCase = createUseCase(deps);
@@ -2461,10 +2529,15 @@ describe('ProcessImportJobUseCase', () => {
 
       await expect(useCase.execute(JOB_ID, USER_ID)).rejects.toThrow();
 
+      // RED: movieRow uses movieColumns() with no `type` override, so its
+      // default `type` is 'follow' (see the movieColumns() fixture). Once the
+      // production call site (process-import-job.use-case.ts:~398) is fixed
+      // to pass `item.movieType` instead of `item.watchCount`, this resolves
+      // to mapTvTimeMovieToTrackStatus('follow') === 'PLANNED'.
       expect(deps.watchWriter.upsertTrackedMovie).toHaveBeenCalledWith(
         USER_ID,
         DEFAULT_MOVIE_ID,
-        mapTvTimeMovieToTrackStatus(1),
+        mapTvTimeMovieToTrackStatus('follow'),
       );
       expect(deps.recordRepository.updateStatus).toHaveBeenCalledWith('record-movie-before-failure', 'RESOLVED', null);
       expect(deps.recordRepository.updateStatus).not.toHaveBeenCalledWith(

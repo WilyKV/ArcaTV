@@ -76,5 +76,6 @@ export function parseMovieRow(row: MovieTrackingRow): ImportItem {
     movieName,
     releaseYear: parseReleaseYear(column(row, 'release_date')),
     watchCount: parseWatchCount(column(row, 'watch_count')),
+    movieType: column(row, 'type').trim(),
   };
 }

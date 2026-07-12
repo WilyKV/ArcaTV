@@ -35,6 +35,7 @@ export type ImportItem =
       movieName: string;
       releaseYear: number | null;
       watchCount: number;
+      movieType: string;
     }
   | {
       kind: 'favorited-series';

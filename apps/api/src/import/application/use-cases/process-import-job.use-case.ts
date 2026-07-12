@@ -395,7 +395,7 @@ export class ProcessImportJobUseCase {
       state,
       () => movieResolver.resolveByTitle(item.movieName, item.releaseYear),
       (resolution) =>
-        this.deps.watchWriter.upsertTrackedMovie(userId, resolution.movieId, mapTvTimeMovieToTrackStatus(item.watchCount)),
+        this.deps.watchWriter.upsertTrackedMovie(userId, resolution.movieId, mapTvTimeMovieToTrackStatus(item.movieType)),
     );
   }
 

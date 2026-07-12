@@ -54,6 +54,49 @@ import { parseMovieRow } from './movie.parser.js';
  * abbreviations) rather than the raw CSV column names.
  * ----------------------------------------------------------------------------
  *
+ * ============================================================================
+ * RED PHASE ADDENDUM — bug fix: `movieType` field (real movie status signal)
+ * ============================================================================
+ * WHY THIS IS RED RIGHT NOW: `parseMovieRow` currently builds the
+ * `watched-movie` item WITHOUT a `movieType` field at all — every `toEqual`
+ * assertion below that now includes `movieType: '...'` in its expected object
+ * fails today (an extra expected key with no matching actual key), and every
+ * NEW test in the "movieType field" describe block below fails outright
+ * (`result.movieType` is `undefined`).
+ *
+ * BUG BEING FIXED (CLAUDE.md priority #1 — fiabilité de l'import): a real
+ * `tracking-prod-records.csv` export NEVER populates `watch_count` (always
+ * blank) — that column cannot signal "already watched" vs "to watch". The
+ * REAL signal is the `type` column: `type='watch'` (97 rows in the sample,
+ * ALL with a non-empty `watch_date_range_key`) means "genuinely watched";
+ * `type='towatch'` (71 rows) means "on the watchlist"; `type='follow'` (166
+ * rows, none carry a watch date) is tracked/followed but NOT provably
+ * watched. `type='list'` is unchanged — still `ignored` upstream, never
+ * reaches the `watched-movie` variant at all.
+ *
+ * FIELD ADDED to the `watched-movie` `ImportItem` variant (append-only, do
+ * NOT remove `watchCount` — it stays, even though it is no longer the status
+ * signal, since nothing in this tranche requires deleting it):
+ *
+ *   | {
+ *       kind: 'watched-movie';
+ *       rowNumber: number;
+ *       movieName: string;
+ *       releaseYear: number | null;
+ *       watchCount: number;
+ *       movieType: string;   // NEW — raw, TRIMMED value of the `type` column
+ *     }
+ *
+ * `movieType` is the TRIMMED (via `.trim()`, same tolerance style as every
+ * other string field this parser touches) raw value of the `type` CSV
+ * column — `'watch' | 'towatch' | 'follow' | ''` in practice, but this parser
+ * does NOT validate/enumerate the value (that is
+ * `mapTvTimeMovieToTrackStatus`'s job, see its own spec) — any string,
+ * including an unrecognized future TV Time type, passes through verbatim
+ * (post-trim), never throws, never becomes `invalid` on account of `type`
+ * alone.
+ * ============================================================================
+ *
  * AGGREGATE ROW DETECTION — ⚠️ UNCERTAIN, NEEDS CONFIRMATION AGAINST A REAL
  * SAMPLE ⚠️:
  *   docs/import-schema.md §3.2 states "Première ligne est un agrégat
@@ -244,6 +287,7 @@ describe('parseMovieRow', () => {
       movieName: 'Film Exemple 1',
       releaseYear: 2022,
       watchCount: 3,
+      movieType: 'follow', // RED: parser does not populate movieType yet
     });
   });
 
@@ -266,6 +310,7 @@ describe('parseMovieRow', () => {
       movieName: 'Never Watched Film',
       releaseYear: 2019,
       watchCount: 0,
+      movieType: 'follow', // RED: parser does not populate movieType yet
     });
   });
 
@@ -298,7 +343,7 @@ describe('parseMovieRow', () => {
     const result = parseMovieRow(row);
 
     // Assert
-    expect(result).toMatchObject({ kind: 'watched-movie', releaseYear: null });
+    expect(result).toMatchObject({ kind: 'watched-movie', releaseYear: null, movieType: 'follow' });
   });
 
   it('returns releaseYear:null when release_date is malformed', () => {
@@ -314,7 +359,7 @@ describe('parseMovieRow', () => {
     const result = parseMovieRow(row);
 
     // Assert
-    expect(result).toMatchObject({ kind: 'watched-movie', releaseYear: null });
+    expect(result).toMatchObject({ kind: 'watched-movie', releaseYear: null, movieType: 'follow' });
   });
 
   it('defaults watchCount to 0 (tolerant, never invalid) when watch_count is non-numeric', () => {
@@ -330,7 +375,12 @@ describe('parseMovieRow', () => {
     const result = parseMovieRow(row);
 
     // Assert
-    expect(result).toMatchObject({ kind: 'watched-movie', movieName: 'Film With Garbage Watch Count', watchCount: 0 });
+    expect(result).toMatchObject({
+      kind: 'watched-movie',
+      movieName: 'Film With Garbage Watch Count',
+      watchCount: 0,
+      movieType: 'follow',
+    });
   });
 
   it('defaults watchCount to 0 (tolerant, never invalid) when watch_count is absent entirely', () => {
@@ -345,7 +395,12 @@ describe('parseMovieRow', () => {
     const result = parseMovieRow(row);
 
     // Assert
-    expect(result).toMatchObject({ kind: 'watched-movie', movieName: 'Film With No Watch Count Column', watchCount: 0 });
+    expect(result).toMatchObject({
+      kind: 'watched-movie',
+      movieName: 'Film With No Watch Count Column',
+      watchCount: 0,
+      movieType: 'follow',
+    });
   });
 
   describe('movie_name length guard (poison-pill defense — code-review FIX1)', () => {
@@ -369,6 +424,7 @@ describe('parseMovieRow', () => {
         movieName,
         releaseYear: 2020,
         watchCount: 1,
+        movieType: 'follow', // RED: parser does not populate movieType yet
       });
     });
 
@@ -465,6 +521,7 @@ describe('parseMovieRow', () => {
         movieName: 'A Perfectly Normal Movie Title',
         releaseYear: 2018,
         watchCount: 2,
+        movieType: 'follow', // RED: parser does not populate movieType yet
       });
     });
 
@@ -482,6 +539,150 @@ describe('parseMovieRow', () => {
 
       // Assert
       expect(result).toEqual({ kind: 'ignored', rowNumber: 2, reason: LIST_ROW_REASON });
+    });
+  });
+
+  describe('movieType field (RED — bug fix: real movie status signal, replaces watch_count)', () => {
+    it("returns movieType:'watch' for a type=watch row — the movie was genuinely watched (has a watch_date_range_key in a real export)", () => {
+      // Arrange
+      const row = buildMovieRow({
+        movie_name: 'A Movie The User Actually Watched',
+        type: 'watch',
+        watch_count: '',
+        release_date: '2020-01-01',
+      });
+
+      // Act
+      const result = parseMovieRow(row);
+
+      // Assert
+      expect(result).toEqual({
+        kind: 'watched-movie',
+        rowNumber: 2,
+        movieName: 'A Movie The User Actually Watched',
+        releaseYear: 2020,
+        watchCount: 0,
+        movieType: 'watch',
+      });
+    });
+
+    it("returns movieType:'towatch' for a type=towatch row — an explicit watchlist entry", () => {
+      // Arrange
+      const row = buildMovieRow({
+        movie_name: 'A Movie On The Watchlist',
+        type: 'towatch',
+        release_date: '2021-06-15',
+      });
+
+      // Act
+      const result = parseMovieRow(row);
+
+      // Assert
+      expect(result).toMatchObject({
+        kind: 'watched-movie',
+        movieName: 'A Movie On The Watchlist',
+        movieType: 'towatch',
+      });
+    });
+
+    it("returns movieType:'follow' for a type=follow row — PRODUCT DECISION: no watch-date signal, must not be conflated with 'watch'", () => {
+      // Arrange
+      const row = buildMovieRow({
+        movie_name: 'A Followed Movie',
+        type: 'follow',
+        release_date: '2019-03-03',
+      });
+
+      // Act
+      const result = parseMovieRow(row);
+
+      // Assert
+      expect(result).toMatchObject({
+        kind: 'watched-movie',
+        movieName: 'A Followed Movie',
+        movieType: 'follow',
+      });
+    });
+
+    it('returns movieType:"" (empty string) when the type column is empty (defensive default, still a valid watched-movie item)', () => {
+      // Arrange
+      const row = buildMovieRow({
+        movie_name: 'A Movie With No Type At All',
+        type: '',
+        release_date: '2022-02-02',
+      });
+
+      // Act
+      const result = parseMovieRow(row);
+
+      // Assert
+      expect(result).toMatchObject({
+        kind: 'watched-movie',
+        movieName: 'A Movie With No Type At All',
+        movieType: '',
+      });
+    });
+
+    it('passes through an unrecognized future type value verbatim (post-trim) — parseMovieRow never validates/enumerates type, that is mapTvTimeMovieToTrackStatus\'s job', () => {
+      // Arrange
+      const row = buildMovieRow({
+        movie_name: 'A Movie With A Future Unknown Type',
+        type: 'rewatching',
+        release_date: '2023-07-07',
+      });
+
+      // Act
+      const result = parseMovieRow(row);
+
+      // Assert
+      expect(result).toMatchObject({
+        kind: 'watched-movie',
+        movieName: 'A Movie With A Future Unknown Type',
+        movieType: 'rewatching',
+      });
+    });
+
+    it('trims surrounding whitespace from the raw type column value before assigning movieType', () => {
+      // Arrange
+      const row = buildMovieRow({
+        movie_name: 'A Movie With A Padded Type Column',
+        type: '  watch  ',
+        release_date: '2020-05-05',
+      });
+
+      // Act
+      const result = parseMovieRow(row);
+
+      // Assert
+      expect(result).toMatchObject({
+        kind: 'watched-movie',
+        movieName: 'A Movie With A Padded Type Column',
+        movieType: 'watch',
+      });
+    });
+
+    it('a type=watch row with watch_count empty (the REAL shape of a real export row) still yields movieType:\'watch\' — watch_count is no longer load-bearing for the status decision', () => {
+      // Arrange — mirrors the real tracking-prod-records.csv shape: watch_count
+      // is ALWAYS blank in a real export, even on genuinely-watched rows.
+      const row = buildMovieRow({
+        movie_name: 'Real-Shaped Watched Movie Row',
+        type: 'watch',
+        watch_count: '',
+        release_date: '2020-09-09',
+      });
+
+      // Act
+      const result = parseMovieRow(row);
+
+      // Assert
+      expect(result).toEqual({
+        kind: 'watched-movie',
+        rowNumber: 2,
+        movieName: 'Real-Shaped Watched Movie Row',
+        releaseYear: 2020,
+        watchCount: 0,
+        movieType: 'watch',
+      });
     });
   });
 });

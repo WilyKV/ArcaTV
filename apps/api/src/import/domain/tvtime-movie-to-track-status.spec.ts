@@ -4,96 +4,151 @@ import { mapTvTimeMovieToTrackStatus } from './tvtime-movie-to-track-status.js';
 
 /**
  * ============================================================================
- * NOTE FOR THE GREEN-PHASE DEVELOPER — tranche T-d1 (movie status mapping)
+ * RED PHASE — bug fix: movie import-status signal moves from `watchCount`
+ * (number) to `movieType` (string), tranche "import integrity: movie status"
  * ============================================================================
- * Pure domain function, no I/O — sibling of
- * `apps/api/src/import/domain/tvtime-status-to-track-status.ts`, but for
- * movies rather than series follow-status.
+ * WHY THIS IS RED RIGHT NOW: the current production code
+ * (`tvtime-movie-to-track-status.ts`) still exports
+ * `mapTvTimeMovieToTrackStatus(watchCount: number): TrackStatus`. Every test
+ * below calls it with a STRING argument (`'watch'`, `'towatch'`, `'follow'`,
+ * `''`, an unknown value) — this alone makes the whole file fail to
+ * type-check against the current signature, and even if TypeScript were
+ * bypassed, the current `watchCount >= 1` implementation would coerce any
+ * non-empty string to `NaN >= 1` (false) or otherwise misbehave. Every
+ * assertion in this file is intentionally failing until the green-phase
+ * developer changes the production signature to
+ * `mapTvTimeMovieToTrackStatus(movieType: string): TrackStatus`.
  *
- * Expected contract for the (not-yet-written) production code:
+ * ----------------------------------------------------------------------------
+ * BUG BEING FIXED (CLAUDE.md priority #1 — fiabilité de l'import)
+ * ----------------------------------------------------------------------------
+ * The real TV Time GDPR export (`tracking-prod-records.csv`,
+ * docs/import-schema.md §3.2) NEVER populates `watch_count` — it is
+ * empty/blank on every single row of a real export. The OLD mapping
+ * (`watchCount >= 1 ? COMPLETED : PLANNED`) therefore always received `0`
+ * (via `parseMovieRow`'s tolerant `watch_count` default), so EVERY movie —
+ * including ones the user had genuinely already watched — was imported as
+ * PLANNED ("à voir"), never COMPLETED. This is a data-integrity regression:
+ * users lose their watched-movie history on import.
  *
- *   // apps/api/src/import/domain/tvtime-movie-to-track-status.ts
- *   import type { TrackStatus } from '@bingelog/shared';
+ * THE REAL SIGNAL, confirmed against a real export sample
+ * (`tracking-prod-records.csv`, 334 rows inspected):
+ *   - `type='watch'` (97 rows, ALL with a non-empty `watch_date_range_key`)
+ *     -> the movie was actually watched -> TrackStatus.COMPLETED.
+ *   - `type='towatch'` (71 rows) -> explicit watchlist entry -> PLANNED.
+ *   - `type='follow'` (166 rows, none carry a watch date) -> PLANNED. This is
+ *     a PRODUCT DECISION, not a fact read off the export: `follow` rows carry
+ *     no watch-date signal at all, so we deliberately do NOT infer "watched"
+ *     from a `follow` row, however old or however many rewatch counts it may
+ *     carry — absence of a watch date means "do not fabricate a completed
+ *     watch". Reversible if a richer signal is found later.
+ *   - `type='list'` rows never reach this function — they are `ignored`
+ *     upstream, by `movie.parser.ts`'s dispatch priority (unchanged by this
+ *     fix).
+ *   - empty/unknown `type` (defensive only — should not occur for a
+ *     `watched-movie` item once the parser is fixed, since `list` and empty
+ *     `movie_name` are filtered out earlier) -> PLANNED, the same safe
+ *     default as before.
  *
- *   export function mapTvTimeMovieToTrackStatus(watchCount: number): TrackStatus
+ * MAPPING RULE — NEW SOURCE OF TRUTH:
+ *   `movieType === 'watch'` -> TrackStatus.COMPLETED
+ *   anything else (`'towatch'`, `'follow'`, `''`, unrecognized) -> TrackStatus.PLANNED
+ *   Never WATCHING, PAUSED, or DROPPED — same invariant as before, only the
+ *   INPUT signal changed.
  *
- * SOURCE OF THE INPUT VALUE: `watchCount` on the `watched-movie` `ImportItem`
- * variant produced by `movie.parser.ts` (see `movie-parser.spec.ts`) — that
- * parser guarantees `watchCount` is always a non-negative integer (it
- * defaults to `0` rather than ever producing `NaN` or a negative number), so
- * this function does NOT need to defend against malformed input the way
- * `mapTvTimeStatusToTrackStatus` defends against an unrecognized follow
- * status string. No `UnknownTvTime*Error` counterpart exists for this
- * function — do not add one, and do NOT throw here.
- *
- * MAPPING RULE — PRODUCT DECISION, DEFAULT, REVERSIBLE:
- *   `watchCount >= 1` -> `TrackStatus.COMPLETED`
- *   `watchCount === 0` (or any watchCount < 1, defensively) -> `TrackStatus.PLANNED`
- *
- *   This is a deliberately simple default: TV Time's legacy movie export
- *   (`tracking-prod-records.csv`, docs/import-schema.md §3.2) has no
- *   separate "watchlist" vs "watched" flag for movies the way series rows
- *   have `is_for_later` — `watch_count` is the only signal available. "At
- *   least one recorded watch" is treated as COMPLETED (the movie was seen
- *   at least once); "zero watches" is treated as PLANNED (tracked/followed,
- *   not yet watched). This is a PRODUCT decision, not a fact pulled from the
- *   export schema, and is explicitly REVERSIBLE if user feedback or a richer
- *   sample export later reveals a better signal (e.g. a `type` value
- *   distinguishing "want to watch" from "watched") — do not treat this
- *   mapping as load-bearing for anything beyond this tranche without
- *   revisiting it.
+ * `movieType` is expected to already be TRIMMED by `movie.parser.ts` (see
+ * `movie-parser.spec.ts`'s new `movieType` assertions) — this function does
+ * not need to re-trim, but it also must not choke on an un-trimmed or
+ * garbage string: it never throws, exactly like the OLD implementation.
  *
  * Values confirmed against the REAL enum (not memory):
  *   `packages/shared/src/enums/track-status.enum.ts` exports `TrackStatus`
- *   with PLANNED / WATCHING / PAUSED / COMPLETED / DROPPED. This function
- *   only ever returns PLANNED or COMPLETED — never WATCHING, PAUSED, or
- *   DROPPED (a movie import row carries no signal for those three states).
+ *   with PLANNED / WATCHING / PAUSED / COMPLETED / DROPPED.
  * ============================================================================
  */
 
 describe('mapTvTimeMovieToTrackStatus', () => {
-  it('maps watchCount 0 to PLANNED', () => {
+  it("maps movieType 'watch' to COMPLETED (the movie was genuinely watched)", () => {
     // Arrange
-    const watchCount = 0;
+    const movieType = 'watch';
 
     // Act
-    const result = mapTvTimeMovieToTrackStatus(watchCount);
+    const result = mapTvTimeMovieToTrackStatus(movieType);
+
+    // Assert
+    expect(result).toBe('COMPLETED');
+  });
+
+  it("maps movieType 'towatch' to PLANNED (explicit watchlist entry)", () => {
+    // Arrange
+    const movieType = 'towatch';
+
+    // Act
+    const result = mapTvTimeMovieToTrackStatus(movieType);
 
     // Assert
     expect(result).toBe('PLANNED');
   });
 
-  it('maps watchCount 1 to COMPLETED', () => {
+  it("maps movieType 'follow' to PLANNED — PRODUCT DECISION: a follow row carries no watch-date signal, so absence of a watch date is never treated as watched", () => {
     // Arrange
-    const watchCount = 1;
+    const movieType = 'follow';
 
     // Act
-    const result = mapTvTimeMovieToTrackStatus(watchCount);
+    const result = mapTvTimeMovieToTrackStatus(movieType);
 
     // Assert
-    expect(result).toBe('COMPLETED');
+    expect(result).toBe('PLANNED');
   });
 
-  it('maps watchCount 5 to COMPLETED', () => {
+  it('maps an empty movieType to PLANNED (safe default — no signal at all)', () => {
     // Arrange
-    const watchCount = 5;
+    const movieType = '';
 
     // Act
-    const result = mapTvTimeMovieToTrackStatus(watchCount);
+    const result = mapTvTimeMovieToTrackStatus(movieType);
 
     // Assert
-    expect(result).toBe('COMPLETED');
+    expect(result).toBe('PLANNED');
   });
 
-  it('never returns WATCHING, PAUSED, or DROPPED — a movie watchCount carries no signal for those states', () => {
-    const results = [
-      mapTvTimeMovieToTrackStatus(0),
-      mapTvTimeMovieToTrackStatus(1),
-      mapTvTimeMovieToTrackStatus(5),
-    ];
+  it('maps an unrecognized/garbage movieType to PLANNED (safe default, never throws)', () => {
+    // Arrange
+    const movieType = 'some-future-tv-time-type-nobody-has-seen-yet';
 
+    // Act
+    const result = mapTvTimeMovieToTrackStatus(movieType);
+
+    // Assert
+    expect(result).toBe('PLANNED');
+  });
+
+  it('never returns WATCHING, PAUSED, or DROPPED — a movie movieType carries no signal for those states', () => {
+    // Arrange
+    const movieTypes = ['watch', 'towatch', 'follow', '', 'garbage'];
+
+    // Act
+    const results = movieTypes.map((movieType) => mapTvTimeMovieToTrackStatus(movieType));
+
+    // Assert
     expect(results).not.toContain('WATCHING');
     expect(results).not.toContain('PAUSED');
     expect(results).not.toContain('DROPPED');
+  });
+
+  it("regression guard for the bug being fixed: a high legacy-looking watch_count must NOT make a 'follow' row COMPLETED — only movieType drives the decision now", () => {
+    // Arrange — this movieType corresponds to a real export row that USED TO
+    // (incorrectly, under the old watchCount-based mapping) look "watched"
+    // if watch_count had ever been populated. The function no longer takes
+    // watchCount at all, so there is nothing left to fool it with — this
+    // test simply pins down that 'follow' alone is never enough to produce
+    // COMPLETED, regardless of any other legacy column.
+    const movieType = 'follow';
+
+    // Act
+    const result = mapTvTimeMovieToTrackStatus(movieType);
+
+    // Assert
+    expect(result).toBe('PLANNED');
   });
 });
