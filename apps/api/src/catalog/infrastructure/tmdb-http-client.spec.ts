@@ -228,6 +228,219 @@ describe('TmdbHttpClient', () => {
     });
   });
 
+  describe('searchByTitle resilience to a malformed individual result (bug: one bad TMDB hit crashes the whole search)', () => {
+    /**
+     * NOTE FOR GREEN-PHASE DEVELOPER (bug: malformed TMDB search result
+     * crashes the entire search):
+     * `searchByTitle` maps every raw TMDB hit through `mapSearchHit`
+     * (tmdb-http-client.ts), which ends with a bare
+     * `mediaSearchResultSchema.parse(...)` — a `.strict()` zod schema
+     * requiring `title: z.string().min(1)` and, when not `null`,
+     * `originalTitle`/`posterPath: z.string().min(1)`. That `.parse()` runs
+     * INSIDE the `.map()` call in `searchByTitle`
+     * (`(body.results ?? []).map((hit) => this.mapSearchHit(hit, ...))`), so
+     * a SINGLE malformed hit anywhere in `body.results` — an empty/absent
+     * title, or an empty-string `poster_path`/`original_title` (TMDB sends
+     * `""`, not `null`, for genuinely missing artwork/original-title data)
+     * — throws a ZodError that propagates straight out of `.map()` and
+     * fails the ENTIRE search, discarding every other, perfectly valid,
+     * result on the same page. Real-world manifestation: "unexpected error
+     * while resolving title" for e.g. "Ghost Rider: The Final Ride".
+     *
+     * Required fix:
+     *  - In `mapSearchHit`, use `mediaSearchResultSchema.safeParse(...)`
+     *    instead of `.parse(...)`; before validating, coerce `''` → `null`
+     *    for `posterPath` and `originalTitle` (TMDB's empty-string
+     *    convention for "missing" is not a valid non-null value per the
+     *    shared schema, but IS a valid null one); when `safeParse` still
+     *    reports `success: false` (e.g. title genuinely empty/absent),
+     *    return `null` from `mapSearchHit` instead of throwing — i.e. skip
+     *    that hit.
+     *  - An unparseable/garbage date is already handled by the existing
+     *    `extractYear` helper (returns `null`, never throws) — no change
+     *    needed there.
+     *  - In `searchByTitle`, filter the `null`s out of `results` before
+     *    returning, in BOTH call shapes: the flat `MediaSearchHit[]` array
+     *    AND the paginated `TmdbSearchPage.results` array.
+     *
+     * Until fixed, every test below marked "[RED...]" fails because the
+     * returned promise REJECTS with a ZodError instead of resolving with
+     * the filtered/coerced result set.
+     */
+
+    it('should drop a result with an empty title and still return the other valid results ({year} mode, MOVIE) [RED: throws ZodError today]', async () => {
+      const { client } = buildClient({
+        fetchFn: jest.fn<TmdbFetchFn>(() =>
+          Promise.resolve(
+            jsonResponse(200, {
+              results: [
+                {
+                  id: 1,
+                  title: 'Dune',
+                  original_title: 'Dune',
+                  poster_path: '/dune.jpg',
+                  release_date: '2021-09-15',
+                },
+                { id: 2, title: '', original_title: '', poster_path: '', release_date: '2024-01-01' },
+                {
+                  id: 3,
+                  title: 'Ghost Rider: The Final Ride',
+                  original_title: 'Ghost Rider: The Final Ride',
+                  poster_path: '/ghost-rider.jpg',
+                  release_date: '2024-06-01',
+                },
+              ],
+            }),
+          ),
+        ),
+      });
+
+      const hits = await client.searchByTitle({ title: 'ghost', year: null, mediaType: 'MOVIE' });
+
+      expect(hits).toHaveLength(2);
+      expect(hits.map((hit) => hit.tmdbId)).toEqual([1, 3]);
+    });
+
+    it('should keep a valid result whose poster_path is an empty string, coercing posterPath to null instead of dropping/throwing [RED: throws ZodError today]', async () => {
+      const { client } = buildClient({
+        fetchFn: jest.fn<TmdbFetchFn>(() =>
+          Promise.resolve(
+            jsonResponse(200, {
+              results: [
+                {
+                  id: 42,
+                  title: 'Some Movie Without A Poster',
+                  original_title: '',
+                  poster_path: '',
+                  release_date: '2020-01-01',
+                },
+              ],
+            }),
+          ),
+        ),
+      });
+
+      const hits = await client.searchByTitle({ title: 'some movie', year: null, mediaType: 'MOVIE' });
+
+      expect(hits).toEqual([
+        {
+          tmdbId: 42,
+          title: 'Some Movie Without A Poster',
+          originalTitle: null,
+          year: 2020,
+          posterPath: null,
+          mediaType: 'MOVIE',
+        },
+      ]);
+    });
+
+    it('should drop a SHOW result with an empty name while keeping a valid one on the same page [RED: throws ZodError today]', async () => {
+      const { client } = buildClient({
+        fetchFn: jest.fn<TmdbFetchFn>(() =>
+          Promise.resolve(
+            jsonResponse(200, {
+              results: [
+                { id: 10, name: '', original_name: '', poster_path: null, first_air_date: '2011-04-17' },
+                {
+                  id: 11,
+                  name: 'Some Valid Show',
+                  original_name: 'Some Valid Show',
+                  poster_path: '/valid.jpg',
+                  first_air_date: 'not-a-date',
+                },
+              ],
+            }),
+          ),
+        ),
+      });
+
+      const hits = await client.searchByTitle({ title: 'show', year: null, mediaType: 'SHOW' });
+
+      // NB: a malformed `first_air_date` alone is NOT independently RED —
+      // `extractYear` already tolerates it and returns `year: null` without
+      // throwing (verified separately; no dedicated test needed for that in
+      // isolation). This case is RED solely because of the *other* record
+      // (empty `name`) in the same response array; it is written this way
+      // (combining both anomalies) to also pin down, once the empty-name
+      // record is correctly dropped instead of thrown, that the surviving
+      // record's year is correctly `null` rather than causing some other
+      // secondary failure.
+      expect(hits).toEqual([
+        {
+          tmdbId: 11,
+          title: 'Some Valid Show',
+          originalTitle: 'Some Valid Show',
+          year: null,
+          posterPath: '/valid.jpg',
+          mediaType: 'SHOW',
+        },
+      ]);
+    });
+
+    it('should filter malformed results out of the paginated envelope ({page} mode) while preserving page/totalPages/totalResults [RED: throws ZodError today]', async () => {
+      const { client } = buildClient({
+        fetchFn: jest.fn<TmdbFetchFn>(() =>
+          Promise.resolve(
+            jsonResponse(200, {
+              page: 1,
+              total_pages: 5,
+              total_results: 42,
+              results: [
+                {
+                  id: 1,
+                  title: 'Valid One',
+                  original_title: 'Valid One',
+                  poster_path: '/one.jpg',
+                  release_date: '2019-05-01',
+                },
+                { id: 2, title: '', original_title: null, poster_path: null, release_date: '2020-01-01' },
+                {
+                  id: 3,
+                  title: 'Valid Two',
+                  original_title: 'Valid Two',
+                  poster_path: '/two.jpg',
+                  release_date: '2022-02-02',
+                },
+              ],
+            }),
+          ),
+        ),
+      });
+
+      const page = await client.searchByTitle({ title: 'valid', mediaType: 'MOVIE', page: 1 });
+
+      expect(page.page).toBe(1);
+      expect(page.totalPages).toBe(5);
+      expect(page.totalResults).toBe(42);
+      expect(page.results.map((hit) => hit.tmdbId)).toEqual([1, 3]);
+    });
+
+    it('should return every result unchanged when the whole page is already well-formed (non-regression guard — must stay green before AND after the fix)', async () => {
+      const { client } = buildClient({
+        fetchFn: jest.fn<TmdbFetchFn>(() => Promise.resolve(jsonResponse(200, TMDB_SEARCH_RESPONSE))),
+      });
+
+      const hits = await client.searchByTitle({ title: 'Game of Thrones', year: 2011, mediaType: 'SHOW' });
+
+      // This case does NOT exercise mapSearchHit's error path at all — every
+      // field in TMDB_SEARCH_RESPONSE is already well-formed — so it PASSES
+      // today, before any fix, exactly as it must keep passing after the
+      // fix. Its purpose is to guard against a Green-phase implementation
+      // that over-corrects (e.g. accidentally drops or mutates valid
+      // results while making malformed ones resilient).
+      expect(hits).toEqual([
+        {
+          tmdbId: 1399,
+          title: 'Game of Thrones',
+          originalTitle: 'Game of Thrones',
+          year: 2011,
+          posterPath: '/poster.jpg',
+          mediaType: 'SHOW',
+        },
+      ]);
+    });
+  });
+
   describe('404 → not found, never retried', () => {
     it('should throw MediaNotFoundError for a 404 on show details', async () => {
       const { client, fetchFn } = buildClient({

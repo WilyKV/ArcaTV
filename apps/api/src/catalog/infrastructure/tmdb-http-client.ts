@@ -213,6 +213,16 @@ function extractYear(dateStr: string | null | undefined): number | null {
   return Number.isNaN(year) ? null : year;
 }
 
+/**
+ * TMDB sends `''` (not `null`) for genuinely missing optional string fields
+ * (e.g. `poster_path`, `original_title`/`original_name`) — the shared
+ * schemas require a non-empty string when not `null`, so an empty string
+ * must be coerced to `null` before validation, not treated as a value.
+ */
+function emptyToNull(value: string | null | undefined): string | null {
+  return value !== null && value !== undefined && value.length > 0 ? value : null;
+}
+
 /** Runs `fn` over `items`, never letting more than `limit` invocations run concurrently. */
 async function mapWithConcurrencyLimit<T, R>(
   items: T[],
@@ -288,7 +298,9 @@ export class TmdbHttpClient {
 
     const path = query.mediaType === 'SHOW' ? '/search/tv' : '/search/movie';
     const body = (await this.requestJson(this.buildUrl(path, this.buildSearchParams(query)))) as TmdbSearchResponse;
-    const results = (body.results ?? []).map((hit) => this.mapSearchHit(hit, query.mediaType));
+    const results = (body.results ?? [])
+      .map((hit) => this.mapSearchHit(hit, query.mediaType))
+      .filter((hit): hit is MediaSearchHit => hit !== null);
 
     if ('page' in query) {
       return {
@@ -403,20 +415,28 @@ export class TmdbHttpClient {
    * interfaces above without updating the corresponding mapper) as soon as
    * it happens, not somewhere downstream.
    */
-  private mapSearchHit(raw: TmdbSearchResult, mediaType: CatalogMediaType): MediaSearchHit {
+  /**
+   * Returns `null` (instead of throwing) for a hit that fails validation
+   * (e.g. a genuinely empty/absent title) — a single malformed TMDB search
+   * result must never crash the whole search; the caller (`searchByTitle`)
+   * filters out these `null`s.
+   */
+  private mapSearchHit(raw: TmdbSearchResult, mediaType: CatalogMediaType): MediaSearchHit | null {
     const isShow = mediaType === 'SHOW';
     const title = (isShow ? raw.name : raw.title) ?? '';
-    const originalTitle = (isShow ? raw.original_name : raw.original_title) ?? null;
+    const originalTitle = emptyToNull(isShow ? raw.original_name : raw.original_title);
     const dateStr = isShow ? raw.first_air_date : raw.release_date;
 
-    return mediaSearchResultSchema.parse({
+    const result = mediaSearchResultSchema.safeParse({
       tmdbId: raw.id,
       title,
       originalTitle,
       year: extractYear(dateStr),
-      posterPath: raw.poster_path ?? null,
+      posterPath: emptyToNull(raw.poster_path),
       mediaType,
     });
+
+    return result.success ? result.data : null;
   }
 
   private mapShow(raw: TmdbShowResponse): ShowFiche {
