@@ -5,6 +5,7 @@ import {
   nextEpisodeResponseSchema,
   episodeWatchResponseSchema,
   bulkMarkWatchedResponseSchema,
+  showEpisodesViewResponseSchema,
   type LibraryQuery,
   type LibraryResponse,
   type TrackedItemResponse,
@@ -14,6 +15,7 @@ import {
   type MarkEpisodeWatchedBody,
   type EpisodeWatchResponse,
   type BulkMarkWatchedResponse,
+  type ShowEpisodesViewResponse,
 } from '@bingelog/shared';
 
 import { apiRequestParsed } from '../client.js';
@@ -91,6 +93,12 @@ export async function markEpisodeWatched(
     auth: true,
     method: 'POST',
     body: body ?? {},
+  });
+}
+
+export async function getShowEpisodesView(trackedItemId: string): Promise<ShowEpisodesViewResponse> {
+  return apiRequestParsed(showEpisodesViewResponseSchema, `/tracking/items/${trackedItemId}/episodes`, {
+    auth: true,
   });
 }
 

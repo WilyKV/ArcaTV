@@ -18,6 +18,17 @@
  * with route keys built from a fixed sample uuid so the mocked route path
  * matches exactly what the (not-yet-written) implementation is expected to
  * build via template-literal path segments.
+ *
+ * --- T3a addition below (épic "Fiche série épisodes enrichie"): getShowEpisodesView.
+ * Production code under test does not exist yet either — `getShowEpisodesView`
+ * is not defined on src/lib/api/endpoints/tracking.api.ts, and
+ * `showEpisodesViewResponseSchema` (already exported from `@bingelog/shared`)
+ * is not wired to any client function yet. Same `mockFetch` strategy as the
+ * rest of this file. Fixtures are built strictly against
+ * `showEpisodesViewResponseSchema`'s `.strict()` shape (one regular season +
+ * the "specials" season 0), per the shared contract's documented ordering
+ * convention (specials sorted last) — see packages/shared/src/contracts/
+ * tracking.contract.ts.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -29,6 +40,7 @@ import {
   type LibraryResponse,
   type NextEpisodeResponse,
   type ProgressResponse,
+  type ShowEpisodesViewResponse,
   type TrackedItemResponse,
 } from '@bingelog/shared';
 
@@ -37,6 +49,7 @@ import {
   getLibrary,
   getNextEpisode,
   getProgress,
+  getShowEpisodesView,
   markEpisodeWatched,
   markSeasonWatched,
 } from '../../../src/lib/api/endpoints/tracking.api.js';
@@ -116,6 +129,58 @@ const sampleEpisodeWatchResponse: EpisodeWatchResponse = {
 };
 
 const sampleBulkMarkWatchedResponse: BulkMarkWatchedResponse = { markedCount: 8 };
+
+// --- T3a additions below: getShowEpisodesView (fiche série épisodes enrichie) --
+
+/**
+ * One regular season (fully watched) followed by the "specials" season 0
+ * (partially watched) — exercises `isComplete: true`/`false` and the
+ * nullable `title`/`airDate` fields, mirroring the ordering convention
+ * documented on `showEpisodesViewResponseSchema` (regular seasons ascending,
+ * specials sorted last).
+ */
+const sampleShowEpisodesView: ShowEpisodesViewResponse = {
+  seasons: [
+    {
+      seasonNumber: 1,
+      watchedCount: 2,
+      totalCount: 2,
+      isComplete: true,
+      episodes: [
+        {
+          episodeId: '66666666-6666-4666-8666-666666666666',
+          episodeNumber: 1,
+          title: 'Winter Is Coming',
+          airDate: '2011-04-17',
+          watched: true,
+        },
+        {
+          episodeId: '77777777-7777-4777-8777-777777777777',
+          episodeNumber: 2,
+          title: 'The Kingsroad',
+          airDate: '2011-04-24',
+          watched: true,
+        },
+      ],
+    },
+    {
+      seasonNumber: 0,
+      watchedCount: 0,
+      totalCount: 1,
+      isComplete: false,
+      episodes: [
+        {
+          episodeId: '88888888-8888-4888-8888-888888888888',
+          episodeNumber: 1,
+          // Nullable fields: TMDB sometimes has no title/air date for a special.
+          title: null,
+          airDate: null,
+          watched: false,
+        },
+      ],
+    },
+  ],
+};
 
 describe('tracking.api', () => {
   afterEach(() => {
@@ -642,6 +707,130 @@ describe('tracking.api', () => {
       });
 
       await expect(markSeasonWatched(TRACKED_ITEM_ID, seasonNumber)).rejects.toBeInstanceOf(ApiError);
+    });
+  });
+
+  describe('getShowEpisodesView', () => {
+    it('should call GET /tracking/items/:trackedItemId/episodes with the given trackedItemId in the path', async () => {
+      const { callLogFor } = mockFetch({
+        [`GET /tracking/items/${TRACKED_ITEM_ID}/episodes`]: jsonResponse(200, sampleShowEpisodesView),
+      });
+
+      await getShowEpisodesView(TRACKED_ITEM_ID);
+
+      const [call] = callLogFor(`GET /tracking/items/${TRACKED_ITEM_ID}/episodes`);
+      expect(call).toBeDefined();
+      const url = new URL(call!.url);
+      expect(url.pathname).toContain(`/tracking/items/${TRACKED_ITEM_ID}/episodes`);
+    });
+
+    /**
+     * "URL correcte (id encodé)" acceptance point: the built URL carries
+     * the exact `trackedItemId` value as its own path segment (round-tripped
+     * losslessly through `URL` parsing), the same convention already pinned
+     * for getProgress/getNextEpisode/markSeasonWatched above — proving the
+     * (not-yet-written) implementation interpolates the raw id via a
+     * template literal rather than, say, passing it as a query param or
+     * dropping/mangling it.
+     */
+    it('should build the request URL with the trackedItemId as its own path segment (no query string)', async () => {
+      const { callLogFor } = mockFetch({
+        [`GET /tracking/items/${TRACKED_ITEM_ID}/episodes`]: jsonResponse(200, sampleShowEpisodesView),
+      });
+
+      await getShowEpisodesView(TRACKED_ITEM_ID);
+
+      const [call] = callLogFor(`GET /tracking/items/${TRACKED_ITEM_ID}/episodes`);
+      const url = new URL(call!.url);
+      expect(url.pathname.split('/')).toContain(TRACKED_ITEM_ID);
+      expect(url.search).toBe('');
+    });
+
+    it('should include the Authorization Bearer header using the stored access token', async () => {
+      tokenStore.set('test-token-123');
+      const { callLogFor } = mockFetch({
+        [`GET /tracking/items/${TRACKED_ITEM_ID}/episodes`]: jsonResponse(200, sampleShowEpisodesView),
+      });
+
+      await getShowEpisodesView(TRACKED_ITEM_ID);
+
+      const [call] = callLogFor(`GET /tracking/items/${TRACKED_ITEM_ID}/episodes`);
+      expect(getRequestHeader(call!.init, 'Authorization')).toBe('Bearer test-token-123');
+    });
+
+    it('should return the parsed seasons (regular season + specials season 0) when the request succeeds', async () => {
+      mockFetch({
+        [`GET /tracking/items/${TRACKED_ITEM_ID}/episodes`]: jsonResponse(200, sampleShowEpisodesView),
+      });
+
+      const result = await getShowEpisodesView(TRACKED_ITEM_ID);
+
+      expect(result).toEqual(sampleShowEpisodesView);
+      expect(result.seasons).toHaveLength(2);
+      expect(result.seasons[0]).toMatchObject({ seasonNumber: 1, isComplete: true });
+      expect(result.seasons[1]).toMatchObject({ seasonNumber: 0, isComplete: false });
+    });
+
+    it('should return { seasons: [] } for a movie tracked item without throwing', async () => {
+      const emptyResponse: ShowEpisodesViewResponse = { seasons: [] };
+      mockFetch({
+        [`GET /tracking/items/${TRACKED_ITEM_ID}/episodes`]: jsonResponse(200, emptyResponse),
+      });
+
+      const result = await getShowEpisodesView(TRACKED_ITEM_ID);
+
+      expect(result).toEqual({ seasons: [] });
+    });
+
+    it('should throw an ApiError carrying the code when the tracked item does not exist (404)', async () => {
+      mockFetch({
+        [`GET /tracking/items/${TRACKED_ITEM_ID}/episodes`]: problemResponse(404, {
+          title: 'Not Found',
+          code: 'TRACKED_ITEM_NOT_FOUND',
+        }),
+      });
+
+      await expect(getShowEpisodesView(TRACKED_ITEM_ID)).rejects.toMatchObject({ code: 'TRACKED_ITEM_NOT_FOUND' });
+      await expect(getShowEpisodesView(TRACKED_ITEM_ID)).rejects.toBeInstanceOf(ApiError);
+    });
+
+    it('should reject with a ZodError (not silently return malformed data) when the response violates showEpisodesViewResponseSchema', async () => {
+      // `episodeNumber` as a string instead of a number: schema-invalid,
+      // so `apiRequestParsed` must throw during parsing rather than let it
+      // through — proves getShowEpisodesView actually validates via
+      // showEpisodesViewResponseSchema instead of returning raw JSON.
+      const malformedBody = {
+        seasons: [
+          {
+            seasonNumber: 1,
+            watchedCount: 0,
+            totalCount: 1,
+            isComplete: false,
+            episodes: [
+              {
+                episodeId: '66666666-6666-4666-8666-666666666666',
+                episodeNumber: 'one',
+                title: 'Winter Is Coming',
+                airDate: '2011-04-17',
+                watched: false,
+              },
+            ],
+          },
+        ],
+      };
+      mockFetch({
+        [`GET /tracking/items/${TRACKED_ITEM_ID}/episodes`]: jsonResponse(200, malformedBody),
+      });
+
+      await expect(getShowEpisodesView(TRACKED_ITEM_ID)).rejects.toThrow();
+    });
+
+    it('should reject when the response is missing the required seasons field entirely', async () => {
+      mockFetch({
+        [`GET /tracking/items/${TRACKED_ITEM_ID}/episodes`]: jsonResponse(200, {}),
+      });
+
+      await expect(getShowEpisodesView(TRACKED_ITEM_ID)).rejects.toThrow();
     });
   });
 });
