@@ -1,5 +1,12 @@
 # Production stack for Coolify (Docker Compose deployment).
 #
+# Postgres is NOT included here — use a separate Coolify Postgres resource
+# and point `DATABASE_URL` at it (host = the resource's own hostname, e.g.
+# `postgresql://user:pass@<db-host>:5432/arcatv?schema=public`). This stack
+# only builds/runs the `api` and `web` application services; the database
+# lifecycle (backups, upgrades, storage) is managed independently by its own
+# Coolify resource.
+#
 # Coolify builds each service's image from this file, injects the
 # environment variables configured in its UI (see .env.production.example
 # and docs/deploy-coolify.md for the full list), and reverse-proxies
@@ -9,34 +16,23 @@
 name: arcatv
 
 services:
-  postgres:
-    image: postgres:16-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
-    volumes:
-      - bingelog_postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}']
-      interval: 5s
-      timeout: 5s
-      retries: 10
-
   api:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
     restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
     environment:
       NODE_ENV: production
       API_PORT_INTERNAL: 3000
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
+      # Required — must point at the separate Coolify Postgres resource.
+      # No default here on purpose: a missing/blank value must fail fast
+      # rather than silently point at a wrong host.
+      DATABASE_URL: ${DATABASE_URL}
+      # Required — must be the public URL of the `web` service. No default
+      # on purpose: the app fails fast (zod "String must contain at least 1
+      # character(s)") rather than start with a broken CORS policy.
       CORS_ORIGIN: ${CORS_ORIGIN}
+      # Required — must be >= 32 chars (see env.schema.ts).
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
       JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-15m}
       JWT_REFRESH_TTL: ${JWT_REFRESH_TTL:-30d}
@@ -64,6 +60,3 @@ services:
       - api
     expose:
       - '3000'
-
-volumes:
-  bingelog_postgres_data:

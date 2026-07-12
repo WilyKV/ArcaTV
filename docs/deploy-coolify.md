@@ -13,19 +13,50 @@ Ce fichier ne remplace pas `docker-compose.yml` (stack de dev, ports non-standar
 2. Connecter le dépôt Git du projet (branche à déployer, ex. `main`).
 3. Renseigner le chemin du fichier compose : `docker-compose.prod.yml` (à la racine
    du repo — PAS `docker-compose.yml`, qui reste réservé au dev local).
-4. Coolify détecte les 3 services : `postgres`, `api`, `web`.
+4. Coolify détecte les 2 services applicatifs : `api`, `web`. **Postgres n'est PAS
+   dans ce compose** — voir la section « Base de données » ci-dessous.
+
+## a-bis. Base de données
+
+`docker-compose.prod.yml` ne contient **aucun service Postgres embarqué**. La base
+est une **resource Coolify séparée** :
+
+1. Dans Coolify : **New Resource → Databases → PostgreSQL** (indépendante de
+   l'application `arcatv`).
+2. Une fois la resource créée/démarrée, récupérer sa **connection string** (onglet
+   Connection/Credentials de la resource).
+3. Coller cette connection string dans la variable `DATABASE_URL` de l'application
+   `arcatv` (host = le hostname interne de **cette resource Postgres**, pas
+   forcément `postgres` — ne l'utiliser que si c'est réellement le nom de la
+   resource).
+4. Les migrations Prisma s'appliquent automatiquement **au boot du conteneur `api`**
+   (`apps/api/docker-entrypoint.sh` lance `prisma migrate deploy` avant `node
+   dist/main.js`) — aucune étape manuelle supplémentaire.
 
 ## b. Variables d'environnement à définir dans Coolify
 
 Dans l'onglet **Environment Variables** de la ressource Coolify, définir (voir aussi
 `.env.production.example` à la racine du repo pour le détail et les commentaires) :
 
+> ⚠️ **Variables OBLIGATOIRES** — sans valeur (absente ou vide), le déploiement est
+> cassé :
+> - `DATABASE_URL` : connection string de la resource Postgres Coolify séparée
+>   (section a-bis).
+> - `JWT_ACCESS_SECRET` : secret ≥ 32 caractères.
+> - `CORS_ORIGIN` : URL publique du service `web`. **Si absente/vide, l'API refuse
+>   de démarrer** (`Invalid environment configuration: CORS_ORIGIN: String must
+>   contain at least 1 character(s)`) — c'est un fail-fast **voulu** (voir
+>   `apps/api/src/common/config/env.schema.ts`), pas un bug : le compose de prod ne
+>   fournit **aucun défaut** pour `CORS_ORIGIN`, elle doit venir de Coolify.
+> - `TMDB_API_KEY` : clé API TMDB de production.
+> - `AUTH_ALLOWED_EMAILS` : verrouille l'inscription à la liste d'emails fournie.
+> - `VITE_API_BASE_URL` : **build arg** du service `web`, figé au build — URL
+>   publique de l'API. Tout changement nécessite un **rebuild** du service `web`
+>   (un simple restart ne suffit pas), voir point (c).
+
 | Variable | Exemple / note |
 |---|---|
-| `POSTGRES_USER` | `bingelog` |
-| `POSTGRES_PASSWORD` | secret fort, ex. généré via `openssl rand -base64 32` |
-| `POSTGRES_DB` | `bingelog` |
-| `DATABASE_URL` | `postgresql://<POSTGRES_USER>:<POSTGRES_PASSWORD>@postgres:5432/<POSTGRES_DB>?schema=public` (host `postgres` = nom du service Compose, jamais `localhost`) |
+| `DATABASE_URL` | `postgresql://<user>:<password>@<db-host>:5432/arcatv?schema=public` (host = hostname interne de la resource Postgres Coolify séparée) |
 | `CORS_ORIGIN` | URL publique du service `web`, ex. `https://app.arcatv.example.com` |
 | `JWT_ACCESS_SECRET` | secret ≥ 32 caractères, ex. généré via `openssl rand -base64 48` |
 | `JWT_ACCESS_TTL` | `15m` |
@@ -69,27 +100,24 @@ compose) :
   `apps/api/Dockerfile`, utilisé aussi par Coolify pour le statut de santé du
   conteneur).
 
-Le service `postgres` n'est **pas** exposé publiquement : aucun domaine, aucun port
-hôte publié — accessible uniquement sur le réseau interne Compose via le nom de
-service `postgres:5432`.
+La base Postgres n'est **pas** un service de ce compose : c'est une resource
+Coolify séparée (section a-bis), gérée et exposée (ou non) indépendamment de
+l'application `arcatv`.
 
 ## e. Migrations Prisma
 
 `apps/api/docker-entrypoint.sh` exécute `prisma migrate deploy` **avant** de démarrer
 l'application (`node dist/main.js`), à chaque démarrage du conteneur `api`. Aucune
 étape manuelle n'est requise : un déploiement Coolify (rebuild + restart du service
-`api`) applique automatiquement les migrations en attente contre la base `postgres`
-définie par `DATABASE_URL`, avant que l'API ne se mette à répondre au trafic.
+`api`) applique automatiquement les migrations en attente contre la base pointée par
+`DATABASE_URL` (la resource Postgres Coolify séparée), avant que l'API ne se mette à
+répondre au trafic.
 
-## f. Persistance et sauvegardes du volume Postgres
+## f. Persistance et sauvegardes de la base
 
-- Les données Postgres sont stockées dans le volume Docker nommé
-  `bingelog_postgres_data` (déclaré dans `docker-compose.prod.yml`), qui **survit** aux
-  redéploiements/rebuilds tant que le volume n'est pas supprimé explicitement.
-- Coolify gère ce volume comme un volume Docker standard : vérifier dans son UI
-  (onglet Storage/Volumes de la ressource) qu'il est bien listé et persistant.
-- **Backups** : ce volume n'est PAS sauvegardé automatiquement par Coolify par
-  défaut — configurer une tâche de backup (ex. `pg_dump` planifié vers un stockage
-  externe, ou la fonctionnalité de backup Postgres intégrée à Coolify si disponible
-  sur la version utilisée) avant de considérer le déploiement comme prêt pour de la
-  vraie donnée utilisateur.
+- Les données Postgres sont gérées par la resource Coolify Postgres séparée (section
+  a-bis), pas par ce compose : il n'y a pas de volume Postgres à surveiller ici.
+- **Backups** : configurer les sauvegardes directement sur la resource Postgres
+  Coolify (onglet Backups si disponible sur la version utilisée, ou un `pg_dump`
+  planifié vers un stockage externe) avant de considérer le déploiement comme prêt
+  pour de la vraie donnée utilisateur.
