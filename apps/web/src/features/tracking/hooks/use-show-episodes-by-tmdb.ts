@@ -2,7 +2,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ShowEpisodesViewResponse } from '@arcatv/shared';
 
-import { getShowEpisodesByTmdb } from '../../../lib/api/endpoints/tracking.api.js';
+import { getShowEpisodesByTmdb } from '../../../lib/api/endpoints/tracking.storage.js';
 
 /**
  * The seasons/episodes tree (merged with watch status) for a show by TMDB id —

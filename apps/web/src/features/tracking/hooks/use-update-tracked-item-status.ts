@@ -2,7 +2,7 @@ import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/r
 
 import type { TrackStatus, TrackedItemResponse } from '@arcatv/shared';
 
-import { updateTrackedItemStatus } from '../../../lib/api/endpoints/tracking.api.js';
+import { updateTrackedItemStatus } from '../../../lib/api/endpoints/tracking.storage.js';
 
 /**
  * Changes an existing tracked item's status (e.g. to PLANNED for "À voir" or

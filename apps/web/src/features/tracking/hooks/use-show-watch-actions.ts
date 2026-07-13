@@ -8,7 +8,7 @@ import {
   markSeasonWatched,
   unmarkEpisodeWatched,
   unmarkSeasonWatched,
-} from '../../../lib/api/endpoints/tracking.api.js';
+} from '../../../lib/api/endpoints/tracking.storage.js';
 
 export interface ShowWatchActions {
   readonly toggleEpisode: (episodeId: string, nextWatched: boolean) => void;

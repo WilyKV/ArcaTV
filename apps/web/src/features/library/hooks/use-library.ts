@@ -8,7 +8,7 @@ import type {
   TrackStatus,
 } from '@arcatv/shared';
 
-import { getLibrary } from '../../../lib/api/endpoints/tracking.api.js';
+import { getLibrary } from '../../../lib/api/endpoints/tracking.storage.js';
 
 export interface UseLibraryParams {
   readonly status?: TrackStatus;

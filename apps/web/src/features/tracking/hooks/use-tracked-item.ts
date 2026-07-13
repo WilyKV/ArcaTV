@@ -2,7 +2,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { LibraryItem } from '@arcatv/shared';
 
-import { getLibrary } from '../../../lib/api/endpoints/tracking.api.js';
+import { getLibrary } from '../../../lib/api/endpoints/tracking.storage.js';
 
 async function findTrackedItemByTmdb(tmdbId: number): Promise<LibraryItem | null> {
   // Documented limitation: only inspects the first page (pageSize 100) of

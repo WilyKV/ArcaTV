@@ -2,7 +2,7 @@ import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/r
 
 import type { BulkMarkWatchedResponse } from '@arcatv/shared';
 
-import { markSeasonWatched } from '../../../lib/api/endpoints/tracking.api.js';
+import { markSeasonWatched } from '../../../lib/api/endpoints/tracking.storage.js';
 
 export function useMarkSeasonWatched(
   trackedItemId: string,

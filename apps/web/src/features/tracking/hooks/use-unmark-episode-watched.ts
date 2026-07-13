@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
 
-import { unmarkEpisodeWatched } from '../../../lib/api/endpoints/tracking.api.js';
+import { unmarkEpisodeWatched } from '../../../lib/api/endpoints/tracking.storage.js';
 
 export function useUnmarkEpisodeWatched(trackedItemId: string): UseMutationResult<void, Error, string> {
   const queryClient = useQueryClient();

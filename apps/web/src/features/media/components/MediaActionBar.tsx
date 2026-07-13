@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useAddFavorite, useFavoriteByTmdb, useRemoveFavorite } from '../../favorites/hooks/use-favorites.js';
 import { useTrackedItemByTmdb } from '../../tracking/hooks/use-tracked-item.js';
-import { addTrackedItem, markShowWatched, updateTrackedItemStatus } from '../../../lib/api/endpoints/tracking.api.js';
+import { addTrackedItem, markShowWatched, updateTrackedItemStatus } from '../../../lib/api/endpoints/tracking.storage.js';
 
 export interface MediaActionBarProps {
   readonly tmdbId: number;

@@ -2,7 +2,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ProgressResponse } from '@arcatv/shared';
 
-import { getProgress } from '../../../lib/api/endpoints/tracking.api.js';
+import { getProgress } from '../../../lib/api/endpoints/tracking.storage.js';
 
 export interface UseProgressOptions {
   readonly enabled?: boolean;

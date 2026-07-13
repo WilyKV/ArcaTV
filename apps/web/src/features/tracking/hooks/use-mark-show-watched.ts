@@ -2,7 +2,7 @@ import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/r
 
 import type { BulkMarkWatchedResponse } from '@arcatv/shared';
 
-import { markShowWatched } from '../../../lib/api/endpoints/tracking.api.js';
+import { markShowWatched } from '../../../lib/api/endpoints/tracking.storage.js';
 
 /**
  * Marks a whole show watched ("Déjà regardé" at the series level). Invalidates
