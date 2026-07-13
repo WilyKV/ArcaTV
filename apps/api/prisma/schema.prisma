@@ -50,6 +50,12 @@ model User {
   email        String    @unique
   passwordHash String    @map("password_hash")
   displayName  String    @map("display_name")
+  /// Profile banner: a reference to one of the user's tracked/favorite
+  /// show/movie (by TMDB id + media type). Both null = no banner chosen.
+  /// The frontend resolves the actual image from the referenced media; no
+  /// file is ever stored server-side.
+  bannerTmdbId    Int?    @map("banner_tmdb_id")
+  bannerMediaType String? @map("banner_media_type")
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   /// Soft-delete: rows are never physically removed on account deletion so
@@ -71,8 +77,29 @@ model User {
   lists          List[]
   favorites      Favorite[]
   importJobs     ImportJob[]
+  following      Follow[]       @relation("follower")
+  followers      Follow[]       @relation("following")
 
   @@map("users")
+}
+
+/// A directed follow edge: `follower` follows `following`. Backs the profile
+/// "abonnements" (following count) / "abonnés" (followers count) stats.
+/// Self-follows are rejected by a hand-written CHECK constraint (Prisma has
+/// no declarative CHECK support), and the (follower, following) pair is
+/// unique so following twice is idempotent (catch P2002 — ADR-0010).
+model Follow {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  followerId  String   @map("follower_id") @db.Uuid
+  followingId String   @map("following_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  follower  User @relation("follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+  @@index([followingId])
+  @@map("follows")
 }
 
 model RefreshToken {

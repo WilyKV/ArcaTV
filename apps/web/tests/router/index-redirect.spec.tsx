@@ -43,10 +43,10 @@ describe('router index redirect', () => {
     cleanup();
   });
 
-  it('should redirect an authenticated user from / to /home', async () => {
+  it('should redirect an authenticated user from / to /profile', async () => {
     const router = renderAtPath('authenticated', '/');
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/home'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
   });
 
   it('should no longer redirect an authenticated user from / to /library', async () => {
@@ -57,11 +57,11 @@ describe('router index redirect', () => {
     expect(router.state.location.pathname).not.toBe('/library');
   });
 
-  it('should chain through /home’s auth guard and redirect an unauthenticated user from / to /login', async () => {
+  it('should chain through /profile’s auth guard and redirect an unauthenticated user from / to /login', async () => {
     const router = renderAtPath('unauthenticated', '/');
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
 
-    expect(router.state.location.search).toMatchObject({ redirect: '/home' });
+    expect(router.state.location.search).toMatchObject({ redirect: '/profile' });
   });
 });

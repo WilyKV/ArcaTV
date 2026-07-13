@@ -253,6 +253,32 @@
     "title": "À venir",
     "empty": "Aucun épisode à venir pour vos séries suivies."
   },
+  "profile": {
+    "editButton": "Modifier",
+    "listItemCount": "{{n}} éléments",
+    "emptyLists": "Vous n'avez pas encore de liste.",
+    "stats": {
+      "following": "Abonnements",
+      "followers": "Abonnés",
+      "comments": "Commentaires"
+    },
+    "sections": {
+      "stats": "Statistiques",
+      "lists": "Mes listes",
+      "shows": "Séries",
+      "favoriteShows": "Séries préférées",
+      "movies": "Films",
+      "favoriteMovies": "Films préférés"
+    },
+    "edit": {
+      "title": "Modifier le profil",
+      "displayName": "Nom affiché",
+      "banner": "Bannière",
+      "bannerNone": "Aucune",
+      "save": "Enregistrer",
+      "cancel": "Annuler"
+    }
+  },
   "errors": {
     "generic": "Une erreur est survenue. Réessayez.",
     "auth": {

@@ -13,6 +13,7 @@ import { FavoritesModule } from './favorites/interface/favorites.module.js';
 import { HealthModule } from './health/health.module.js';
 import { ImportModule } from './import/interface/import.module.js';
 import { ListsModule } from './lists/interface/lists.module.js';
+import { ProfileModule } from './profile/interface/profile.module.js';
 import { RatingsModule } from './ratings/interface/ratings.module.js';
 import { TrackingModule } from './tracking/interface/tracking.module.js';
 
@@ -57,6 +58,7 @@ import { TrackingModule } from './tracking/interface/tracking.module.js';
     ListsModule,
     RatingsModule,
     ImportModule,
+    ProfileModule,
   ],
   providers: [
     // Plain JwtService instance (no JwtModule registration), mirroring

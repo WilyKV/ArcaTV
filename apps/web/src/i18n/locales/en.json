@@ -253,6 +253,32 @@
     "title": "Upcoming",
     "empty": "No upcoming episodes for the shows you follow."
   },
+  "profile": {
+    "editButton": "Edit",
+    "listItemCount": "{{n}} items",
+    "emptyLists": "You don't have any list yet.",
+    "stats": {
+      "following": "Following",
+      "followers": "Followers",
+      "comments": "Comments"
+    },
+    "sections": {
+      "stats": "Statistics",
+      "lists": "My lists",
+      "shows": "Shows",
+      "favoriteShows": "Favorite shows",
+      "movies": "Movies",
+      "favoriteMovies": "Favorite movies"
+    },
+    "edit": {
+      "title": "Edit profile",
+      "displayName": "Display name",
+      "banner": "Banner",
+      "bannerNone": "None",
+      "save": "Save",
+      "cancel": "Cancel"
+    }
+  },
   "errors": {
     "generic": "Something went wrong. Please try again.",
     "auth": {

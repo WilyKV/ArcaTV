@@ -17,7 +17,7 @@
  *       "Séries"   -> /shows   (nav.shows)
  *       "Films"    -> /movies  (nav.movies)
  *       "Explorer" -> /search  (nav.explore)
- *       "Profil"   -> /home    (nav.profile)
+ *       "Profil"   -> /profile    (nav.profile)
  *       "Autre"    -> /more    (nav.more)
  *   - `aria-current="page"` is set on the <a> whose href matches the
  *     current route pathname (derived from TanStack Router's location), and
@@ -51,7 +51,7 @@ import i18n from '../../src/i18n/index.js';
 // Router's location — nothing needs mocking here.
 import { BottomNav } from '../../src/components/BottomNav.js';
 
-const TAB_PATHS = ['/shows', '/movies', '/search', '/home', '/more'];
+const TAB_PATHS = ['/shows', '/movies', '/search', '/profile', '/more'];
 
 function createTestRouter(initialPath: string): ReturnType<typeof createRouter> {
   const rootRoute = createRootRoute({ component: (): JSX.Element => <Outlet /> });
@@ -73,48 +73,48 @@ describe('BottomNav', () => {
   });
 
   it('should render a nav landmark labelled via nav.primary', async () => {
-    renderBottomNavAt('/home');
+    renderBottomNavAt('/profile');
 
     expect(await screen.findByRole('navigation', { name: i18n.t('nav.primary') })).toBeInTheDocument();
   });
 
   it('should render a link to /shows labelled nav.shows', async () => {
-    renderBottomNavAt('/home');
+    renderBottomNavAt('/profile');
 
     const link = await screen.findByRole('link', { name: i18n.t('nav.shows') });
     expect(link).toHaveAttribute('href', '/shows');
   });
 
   it('should render a link to /movies labelled nav.movies', async () => {
-    renderBottomNavAt('/home');
+    renderBottomNavAt('/profile');
 
     const link = await screen.findByRole('link', { name: i18n.t('nav.movies') });
     expect(link).toHaveAttribute('href', '/movies');
   });
 
   it('should render a link to /search labelled nav.explore', async () => {
-    renderBottomNavAt('/home');
+    renderBottomNavAt('/profile');
 
     const link = await screen.findByRole('link', { name: i18n.t('nav.explore') });
     expect(link).toHaveAttribute('href', '/search');
   });
 
-  it('should render a link to /home labelled nav.profile', async () => {
+  it('should render a link to /profile labelled nav.profile', async () => {
     renderBottomNavAt('/shows');
 
     const link = await screen.findByRole('link', { name: i18n.t('nav.profile') });
-    expect(link).toHaveAttribute('href', '/home');
+    expect(link).toHaveAttribute('href', '/profile');
   });
 
   it('should render a link to /more labelled nav.more', async () => {
-    renderBottomNavAt('/home');
+    renderBottomNavAt('/profile');
 
     const link = await screen.findByRole('link', { name: i18n.t('nav.more') });
     expect(link).toHaveAttribute('href', '/more');
   });
 
   it('should render exactly 5 tab links', async () => {
-    renderBottomNavAt('/home');
+    renderBottomNavAt('/profile');
 
     await screen.findByRole('link', { name: i18n.t('nav.shows') });
     expect(screen.getAllByRole('link')).toHaveLength(5);
@@ -132,8 +132,8 @@ describe('BottomNav', () => {
     expect(screen.getByRole('link', { name: i18n.t('nav.more') })).not.toHaveAttribute('aria-current');
   });
 
-  it('should mark the "Profil" tab as the current page when rendered at /home, and no other tab', async () => {
-    renderBottomNavAt('/home');
+  it('should mark the "Profil" tab as the current page when rendered at /profile, and no other tab', async () => {
+    renderBottomNavAt('/profile');
 
     const profileLink = await screen.findByRole('link', { name: i18n.t('nav.profile') });
     expect(profileLink).toHaveAttribute('aria-current', 'page');

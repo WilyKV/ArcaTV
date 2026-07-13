@@ -58,7 +58,7 @@ const TABS: readonly BottomNavTab[] = [
   { href: '/shows', labelKey: 'nav.shows', icon: <ShowsIcon /> },
   { href: '/movies', labelKey: 'nav.movies', icon: <MoviesIcon /> },
   { href: '/search', labelKey: 'nav.explore', icon: <ExploreIcon /> },
-  { href: '/home', labelKey: 'nav.profile', icon: <ProfileIcon /> },
+  { href: '/profile', labelKey: 'nav.profile', icon: <ProfileIcon /> },
   { href: '/more', labelKey: 'nav.more', icon: <MoreIcon /> },
 ];
 

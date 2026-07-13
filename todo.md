@@ -434,10 +434,10 @@ Optimisation mobile-first et installation PWA.
 
 | Élément | État | Notes |
 |---------|------|-------|
-| Tests partagés | ✅ ~560 | Zod contracts (importJobResponseSchema, importJobListResponseSchema, importJobIdParamSchema, importRecord*, librarySortSchema, libraryQuerySchema, libraryItemSchema, upcoming* [E4], et al.) |
-| Tests web | ✅ ~1125 | React + TanStack (T-g UI import + hooks A/B + Library v2 + E4 Calendrier : useUpcoming, CalendarPage, groupByAirDate, formatEpisodeCode) |
-| Tests API (unit) | ✅ ~1280 | Jest + Prisma (+ unit A/B : deriveEffectiveStatus, retry logic, pagination query + list-library + GetUpcomingEpisodes [E4]) |
-| Tests API (intégration) | ✅ ~485 | Testcontainers + TMDB mocké (import-repositories 54, import-http 23, tracking-http 33, +4 parité statut effectif, +4 escape LIKE, findUpcomingEpisodes [E4]) |
+| Tests partagés | ✅ ~581 | Zod contracts (import*, library*, upcoming* [E4], profile* [profil/social], et al.) |
+| Tests web | ✅ ~1151 | React + TanStack (import + Library v2 + E4 Calendrier + Profil : useProfile, ProfilePage, ProfileEditForm, avatar-initials) |
+| Tests API (unit) | ✅ ~1295 | Jest + Prisma (+ GetUpcomingEpisodes [E4] + profile use-cases : GetProfile/UpdateProfile/Follow/Unfollow) |
+| Tests API (intégration) | ✅ ~485+ | Testcontainers + TMDB mocké (import, tracking, +findUpcomingEpisodes [E4], +PrismaProfileRepository [profil/social]) |
 | Typecheck (monorepo) | ✅ Propre | `pnpm -w typecheck` (1 warning react-refresh connu/tracé) |
 | Lint (monorepo) | ✅ Propre | ESLint + Prettier |
 | Build web (dont PWA) | ✅ Propre | Vite + vite-plugin-pwa |
@@ -612,12 +612,26 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 
 ---
 
+## ✅ TERMINÉE — Page Profil riche + backend social
+
+> **Livrée de bout en bout.** Nouvelle page profil (route `/profile`, landing par défaut) : bannière (image d'un favori TMDB), avatar en initiales générées, nom affiché éditable, 3 cartes sociales (abonnements/abonnés/commentaires), puis rangées défilables horizontalement (statistiques, listes, séries, séries préférées, films, films préférés). Backend social **suivis** (Follow) construit ; « commentaires » dérivé des notes (`Rating.comment`).
+
+### Backend
+- [x] Schéma : champs `bannerTmdbId`/`bannerMediaType` sur `User` + modèle `Follow` (auto-relation, unique (follower,following), CHECK anti-self-follow). 2 migrations SQL manuelles (conventions init respectées : CHECK bannière, index unique + CHECK follows) — `prisma validate`/`generate` OK
+- [x] Contrats shared `profile.contract.ts` : `profileResponseSchema` (displayName, banner nullable, 3 compteurs), `updateProfileSchema` (tri-state banner), `userIdParamSchema` + tests
+- [x] Module `profile` (clean-archi) : use-cases GetProfile / UpdateProfile / FollowUser (garde self-follow 422 + existence 404) / UnfollowUser (idempotent) + specs unit ; `PrismaProfileRepository` (compteurs indexés, catch P2002, commentaires non-vides) ; controller `GET/PATCH /profile/me`, `POST/DELETE /profile/follows/:userId` ; DTOs ; `ProfileErrorFilter` (RFC 7807) ; wiring `app.module`
+- [x] Test d'intégration Postgres (readProfile compteurs, banner set/clear, follow idempotent, CHECK self-follow, userExists) — valide aussi les migrations en CI
+
+### Frontend
+- [x] API client `profile.api` (get/update/follow/unfollow) + hooks `useProfile`/`useUpdateProfile`
+- [x] `ProfilePage` : en-tête (bannière résolue depuis les favoris, avatar initiales+couleur déterministe, nom + bouton Modifier), `ProfileEditForm` (nom + sélecteur de bannière parmi les favoris), 3 cartes sociales, carrousels stats/listes/séries/séries préf./films/films préf.
+- [x] Route `/profile` protégée ; landing par défaut (`/` → `/profile`) ; onglet Profil bottom-nav → `/profile` (l'ancienne « Séance » `/home` reste via le lien desktop « Accueil »)
+- [x] Helpers purs `avatar-initials` (initiales + couleur) ; i18n fr/en (`profile.*`)
+- [x] Tests frontend : api client, hooks, page (mocks), route, helper avatar ; specs de nav/redirect mises à jour
+
+---
+
 ## 🎯 Reste à faire
-
-### Page « Profil »
-
-- Onglet Profil actuellement → `/home` (accueil)
-- Page dédiée à concevoir (préférences, infos compte, logout)
 
 ### Aide install iOS
 
@@ -642,4 +656,4 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 
 ---
 
-**Dernière mise à jour** : 13 juillet 2026 — E4 Calendrier « À venir » livré de bout en bout (GET /tracking/upcoming + page /calendar) ; ArcaTV (rebrand + logo), déploiement Coolify en ligne (domaine unique via Caddy), nav mobile 5 onglets & bouton install PWA | Branche : `main`
+**Dernière mise à jour** : 13 juillet 2026 — Page Profil riche + backend social (suivis) livrée (route /profile par défaut, bannière/avatar/édition, 3 cartes sociales, carrousels stats/listes/séries/films) ; E4 Calendrier « À venir » (GET /tracking/upcoming + page /calendar) ; ArcaTV rebrand + déploiement Coolify | Branche : `main`

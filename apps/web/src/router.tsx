@@ -13,6 +13,7 @@ import { ListsPage } from './features/lists/ListsPage.js';
 import { MovieFichePage } from './features/media/MovieFichePage.js';
 import { ShowFichePage } from './features/media/ShowFichePage.js';
 import { MorePage } from './features/more/MorePage.js';
+import { ProfilePage } from './features/profile/ProfilePage.js';
 import { SearchPage } from './features/search/SearchPage.js';
 import { StatsPage } from './features/stats/StatsPage.js';
 
@@ -41,7 +42,7 @@ const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   beforeLoad: () => {
-    throw redirect({ to: '/home' });
+    throw redirect({ to: '/profile' });
   },
 });
 
@@ -102,6 +103,12 @@ const calendarRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: '/calendar',
   component: CalendarPage,
+});
+
+const profileRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: '/profile',
+  component: ProfilePage,
 });
 
 const listDetailRoute = createRoute({
@@ -174,6 +181,7 @@ export const routeTree = rootRoute.addChildren([
     importRoute,
     statsRoute,
     calendarRoute,
+    profileRoute,
     listDetailRoute,
     showFicheRoute,
     movieFicheRoute,
