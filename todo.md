@@ -435,8 +435,8 @@ Optimisation mobile-first et installation PWA.
 | Élément | État | Notes |
 |---------|------|-------|
 | Tests partagés | ✅ ~584 | Zod contracts (import* [+title/mediaType], library*, upcoming* [E4], profile*, et al.) |
-| Tests web | ✅ ~1156 | React + TanStack (import [titres+recherche] + Library v2 + E4 Calendrier + Profil ; fiches responsive + favori) |
-| Tests API (unit) | ✅ ~1298 | Jest + Prisma (+ GetUpcomingEpisodes [E4] + profile use-cases + extraction titre records import) |
+| Tests web | ✅ ~1165 | React + TanStack (import + Library v2 + E4 + Profil + fiches : MediaActionBar, seasons accordion) |
+| Tests API (unit) | ✅ ~1303 | Jest + Prisma (+ GetUpcomingEpisodes + profile use-cases + extraction titre import + MarkShowWatched) |
 | Tests API (intégration) | ✅ ~485+ | Testcontainers + TMDB mocké (import, tracking, +findUpcomingEpisodes [E4], +PrismaProfileRepository [profil/social]) |
 | Typecheck (monorepo) | ✅ Propre | `pnpm -w typecheck` (1 warning react-refresh connu/tracé) |
 | Lint (monorepo) | ✅ Propre | ESLint + Prettier |
@@ -631,6 +631,20 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 
 ---
 
+## ✅ Fiches — barre d'actions + suivi épisodes
+
+- [x] **Barre d'actions à 3 boutons ronds** (`MediaActionBar`, fiches film & série) : **Favori** (cœur), **À voir** (check → statut PLANNED), **Déjà regardé** (œil). États actifs colorés selon le statut courant ; chaque action ajoute d'abord l'item à la bibliothèque s'il n'est pas suivi.
+  - Film « déjà regardé » → statut COMPLETED ; Série « déjà regardé » → **toute la série marquée vue**.
+- [x] **« Déjà regardé » à 3 niveaux pour les séries** :
+  - Série entière : nouvel endpoint `POST /tracking/items/:id/watched` (`MarkShowWatchedUseCase`, marque tous les épisodes en une transaction, idempotent) + hook `useMarkShowWatched`
+  - Saison entière : bouton « marquer la saison vue » (existant, restylé avec icône œil, état complet en vert)
+  - Épisode : toggle vu/non-vu par épisode (existant)
+- [x] **Accordéon saisons/épisodes embelli** : clic sur une saison déplie la liste d'épisodes avec **fond léger de la série** (poster TMDB en filigrane), numéro `SxxExx`, titre, coche ronde verte de visionnage ; chevron d'ouverture.
+- [x] **Endpoint web + hook** `updateTrackedItemStatus` (change PLANNED/COMPLETED) réutilisant `PATCH /tracking/items/:id/status`.
+- [x] Tests : `MarkShowWatchedUseCase` (unit), endpoints web (markShowWatched, updateTrackedItemStatus), `MediaActionBar` (rendu + états + actions), i18n fr/en (`media.actions.*`), specs de fiches mises à jour (MediaActionBar).
+
+---
+
 ## ✅ Correctifs UX (fiches + import)
 
 - [x] **Fiche film/série responsive** : header passé en `flex-col` sur mobile (poster centré), `min-w-0` + `flex-wrap` + `break-words` sur le titre → plus de débordement horizontal à droite. Rangée d'étoiles du RatingWidget en `flex-wrap` (sécurité).
@@ -666,4 +680,4 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 
 ---
 
-**Dernière mise à jour** : 13 juillet 2026 — Correctifs UX (fiche film/série responsive, bouton favori visible, import : liste d'échecs avec vrais titres + recherche auto par titre) ; Page Profil riche + backend social (suivis) ; E4 Calendrier « À venir » ; ArcaTV rebrand + déploiement Coolify | Branche : `main`
+**Dernière mise à jour** : 13 juillet 2026 — Fiches : barre d'actions ronde (favori/à voir/déjà regardé) + « déjà regardé » série/saison/épisode + accordéon épisodes embelli (fond série) ; Correctifs UX (fiche responsive, favori visible, import : vrais titres + recherche auto) ; Page Profil riche + backend social (suivis) ; E4 Calendrier « À venir » ; ArcaTV rebrand + déploiement Coolify | Branche : `main`

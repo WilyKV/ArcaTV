@@ -141,8 +141,8 @@ vi.mock('../../../src/features/media/hooks/use-watch-providers.js', () => ({
 // is mocked out to a simple stub — this spec only proves MovieFichePage
 // renders it (integration), without pulling in useFavoriteByTmdb/
 // useAddFavorite/useRemoveFavorite mocking concerns.
-vi.mock('../../../src/features/favorites/components/FavoriteButton.js', () => ({
-  FavoriteButton: (): JSX.Element => <div data-testid="favorite-button" />,
+vi.mock('../../../src/features/media/components/MediaActionBar.js', () => ({
+  MediaActionBar: (): JSX.Element => <div data-testid="media-action-bar" />,
 }));
 
 // T6b addition: MovieFichePage is expected to render the real RatingWidget
@@ -368,13 +368,13 @@ describe('MovieFichePage', () => {
     expect(screen.getByText('Google Play Movies')).toBeInTheDocument();
   });
 
-  it('should render the FavoriteButton', async () => {
+  it('should render the MediaActionBar', async () => {
     useMovieMock.mockReturnValue(successState(sampleMovie));
     useAddTrackedItemMock.mockReturnValue(idleMutation());
 
     renderMovieFichePage();
 
-    expect(await screen.findByTestId('favorite-button')).toBeInTheDocument();
+    expect(await screen.findByTestId('media-action-bar')).toBeInTheDocument();
   });
 
   it('should render the RatingWidget', async () => {

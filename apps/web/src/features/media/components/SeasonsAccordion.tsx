@@ -12,7 +12,11 @@ export interface SeasonsAccordionProps {
   readonly seasons: Seasons;
   readonly onToggleEpisodeWatched: (episodeId: string, nextWatched: boolean) => void;
   readonly onMarkSeasonWatched: (seasonNumber: number) => void;
+  /** Optional show poster, rendered as a faint backdrop behind each open season's episodes. */
+  readonly posterPath?: string | null;
 }
+
+const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p/w780';
 
 function seasonLabel(t: TFunction, seasonNumber: number): string {
   return seasonNumber === 0 ? t('media.episodes.specials') : t('media.season', { number: seasonNumber });
@@ -54,20 +58,30 @@ interface EpisodeRowProps {
 function EpisodeRow({ seasonNumber, episode, onToggleWatched }: EpisodeRowProps): JSX.Element {
   const { t } = useTranslation();
   const title = episode.title ?? t('media.episodes.untitled', { number: episode.episodeNumber });
-  const watchedClass = episode.watched ? 'border-sky-500 bg-sky-500' : 'border-slate-600 bg-slate-900';
+  const toggleClass = episode.watched
+    ? 'border-emerald-500 bg-emerald-500 text-white'
+    : 'border-slate-500 bg-slate-900/70 text-transparent hover:border-slate-300';
 
   return (
-    <li className="flex items-center gap-3 py-1">
+    <li className="flex items-center gap-3 rounded-md px-2 py-2 hover:bg-slate-800/40">
+      <span className="w-9 shrink-0 text-center font-mono text-xs font-semibold text-slate-400">
+        {episodeCode(seasonNumber, episode.episodeNumber)}
+      </span>
+      <span className={`min-w-0 flex-1 truncate text-sm ${episode.watched ? 'text-slate-400' : 'text-slate-100'}`}>
+        {title}
+      </span>
       <button
         type="button"
         role="checkbox"
         aria-checked={episode.watched}
         aria-label={t('media.episodes.toggleWatched')}
         onClick={() => onToggleWatched(episode.episodeId, !episode.watched)}
-        className={`h-4 w-4 shrink-0 rounded border ${watchedClass}`}
-      />
-      <span className="font-mono text-xs text-slate-400">{episodeCode(seasonNumber, episode.episodeNumber)}</span>
-      <span className="text-sm text-slate-200">{title}</span>
+        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors ${toggleClass}`}
+      >
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true">
+          <path d="M20 6 9 17l-5-5" />
+        </svg>
+      </button>
     </li>
   );
 }
@@ -75,6 +89,7 @@ function EpisodeRow({ seasonNumber, episode, onToggleWatched }: EpisodeRowProps)
 interface SeasonPanelProps {
   readonly season: Season;
   readonly isOpen: boolean;
+  readonly posterPath?: string | null | undefined;
   readonly onToggleOpen: () => void;
   readonly onToggleEpisodeWatched: (episodeId: string, nextWatched: boolean) => void;
   readonly onMarkSeasonWatched: (seasonNumber: number) => void;
@@ -85,8 +100,9 @@ function SeasonHeader({
   isOpen,
   onToggleOpen,
   onMarkSeasonWatched,
-}: Omit<SeasonPanelProps, 'onToggleEpisodeWatched'>): JSX.Element {
+}: Omit<SeasonPanelProps, 'onToggleEpisodeWatched' | 'posterPath'>): JSX.Element {
   const { t } = useTranslation();
+  const isComplete = season.totalCount > 0 && season.watchedCount >= season.totalCount;
 
   return (
     <div className="flex items-center gap-3">
@@ -94,9 +110,23 @@ function SeasonHeader({
         type="button"
         aria-expanded={isOpen}
         onClick={onToggleOpen}
-        className="flex flex-1 items-center justify-between text-left text-sm font-medium text-slate-100"
+        className="flex flex-1 items-center justify-between gap-2 text-left text-sm font-medium text-slate-100"
       >
-        <span>{seasonLabel(t, season.seasonNumber)}</span>
+        <span className="flex items-center gap-1.5">
+          <svg
+            viewBox="0 0 24 24"
+            width="14"
+            height="14"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            aria-hidden="true"
+            className={`shrink-0 text-slate-500 transition-transform ${isOpen ? 'rotate-90' : ''}`}
+          >
+            <path d="m9 6 6 6-6 6" />
+          </svg>
+          {seasonLabel(t, season.seasonNumber)}
+        </span>
         <span className="text-xs text-slate-400">
           {season.watchedCount}/{season.totalCount}
         </span>
@@ -105,8 +135,16 @@ function SeasonHeader({
       <button
         type="button"
         onClick={() => onMarkSeasonWatched(season.seasonNumber)}
-        className="shrink-0 rounded-md border border-slate-700 px-2 py-1 text-xs text-slate-200 hover:border-slate-500"
+        className={`flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-xs transition-colors ${
+          isComplete
+            ? 'border-emerald-600 text-emerald-400'
+            : 'border-slate-700 text-slate-200 hover:border-slate-500'
+        }`}
       >
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <path d="M1.5 12S5 5 12 5s10.5 7 10.5 7S19 19 12 19 1.5 12 1.5 12z" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
         {t('media.episodes.markSeason')}
       </button>
     </div>
@@ -116,12 +154,15 @@ function SeasonHeader({
 function SeasonPanel({
   season,
   isOpen,
+  posterPath,
   onToggleOpen,
   onToggleEpisodeWatched,
   onMarkSeasonWatched,
 }: SeasonPanelProps): JSX.Element {
+  const backdrop = posterPath != null ? `${TMDB_IMAGE_BASE}${posterPath}` : null;
+
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-slate-800 bg-slate-900/40 p-3">
+    <div className="flex flex-col gap-2 rounded-lg border border-slate-800 bg-slate-900/40 p-3">
       <SeasonHeader
         season={season}
         isOpen={isOpen}
@@ -129,16 +170,25 @@ function SeasonPanel({
         onMarkSeasonWatched={onMarkSeasonWatched}
       />
       {isOpen && (
-        <ul className="flex flex-col divide-y divide-slate-800">
-          {season.episodes.map((episode) => (
-            <EpisodeRow
-              key={episode.episodeId}
-              seasonNumber={season.seasonNumber}
-              episode={episode}
-              onToggleWatched={onToggleEpisodeWatched}
+        <div className="relative overflow-hidden rounded-md">
+          {backdrop !== null && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-cover bg-center opacity-10"
+              style={{ backgroundImage: `url(${backdrop})` }}
             />
-          ))}
-        </ul>
+          )}
+          <ul className="relative flex flex-col gap-0.5 p-1">
+            {season.episodes.map((episode) => (
+              <EpisodeRow
+                key={episode.episodeId}
+                seasonNumber={season.seasonNumber}
+                episode={episode}
+                onToggleWatched={onToggleEpisodeWatched}
+              />
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );
@@ -155,6 +205,7 @@ export function SeasonsAccordion({
   seasons,
   onToggleEpisodeWatched,
   onMarkSeasonWatched,
+  posterPath,
 }: SeasonsAccordionProps): JSX.Element {
   const [openSeasons, setOpenSeasons] = useState<ReadonlySet<number>>(new Set());
 
@@ -177,6 +228,7 @@ export function SeasonsAccordion({
           key={season.seasonNumber}
           season={season}
           isOpen={openSeasons.has(season.seasonNumber)}
+          posterPath={posterPath}
           onToggleOpen={() => toggleOpen(season.seasonNumber)}
           onToggleEpisodeWatched={onToggleEpisodeWatched}
           onMarkSeasonWatched={onMarkSeasonWatched}

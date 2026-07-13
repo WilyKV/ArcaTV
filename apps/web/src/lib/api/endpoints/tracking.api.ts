@@ -121,6 +121,24 @@ export async function markSeasonWatched(
   );
 }
 
+export async function updateTrackedItemStatus(
+  trackedItemId: string,
+  status: TrackStatus,
+): Promise<TrackedItemResponse> {
+  return apiRequestParsed(trackedItemResponseSchema, `/tracking/items/${trackedItemId}/status`, {
+    auth: true,
+    method: 'PATCH',
+    body: { status },
+  });
+}
+
+export async function markShowWatched(trackedItemId: string): Promise<BulkMarkWatchedResponse> {
+  return apiRequestParsed(bulkMarkWatchedResponseSchema, `/tracking/items/${trackedItemId}/watched`, {
+    auth: true,
+    method: 'POST',
+  });
+}
+
 export async function getStats(): Promise<StatsResponse> {
   return apiRequestParsed(statsResponseSchema, '/tracking/stats', { auth: true });
 }

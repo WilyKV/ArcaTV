@@ -210,6 +210,10 @@
     "addToLibrary": "Add to my library",
     "addedToLibrary": "Added to your library",
     "tmdbAttribution": "Data provided by TMDB",
+    "actions": {
+      "toWatch": "To watch",
+      "watched": "Watched"
+    },
     "episodes": {
       "specials": "Specials",
       "markSeason": "Mark season as watched",

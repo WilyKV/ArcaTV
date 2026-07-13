@@ -57,6 +57,8 @@ import {
   getUpcoming,
   markEpisodeWatched,
   markSeasonWatched,
+  markShowWatched,
+  updateTrackedItemStatus,
 } from '../../../src/lib/api/endpoints/tracking.api.js';
 import { ApiError } from '../../../src/lib/api/errors.js';
 import { tokenStore } from '../../../src/lib/auth/token-store.js';
@@ -847,6 +849,48 @@ describe('tracking.api', () => {
   // `@arcatv/shared` (packages/shared/src/contracts/tracking.contract.ts —
   // GET /api/v1/tracking/stats, E6 tranche 1 backend). Same `mockFetch`
   // strategy as the rest of this file.
+
+  describe('updateTrackedItemStatus', () => {
+    const trackedItemId = '99999999-9999-4999-8999-999999999999';
+    const response: TrackedItemResponse = {
+      id: trackedItemId,
+      mediaType: 'movie',
+      tmdbId: 603,
+      status: TrackStatus.COMPLETED,
+      createdAt: '2026-07-06T12:00:00.000Z',
+      updatedAt: '2026-07-06T12:00:00.000Z',
+    };
+
+    it('should PATCH the status endpoint with the status body', async () => {
+      const { callLogFor } = mockFetch({
+        [`PATCH /tracking/items/${trackedItemId}/status`]: jsonResponse(200, response),
+      });
+
+      const result = await updateTrackedItemStatus(trackedItemId, TrackStatus.COMPLETED);
+
+      const [call] = callLogFor(`PATCH /tracking/items/${trackedItemId}/status`);
+      expect(call!.init?.method).toBe('PATCH');
+      expect(JSON.parse(call!.init?.body as string)).toEqual({ status: 'COMPLETED' });
+      expect(result).toEqual(response);
+    });
+  });
+
+  describe('markShowWatched', () => {
+    const trackedItemId = '88888888-8888-4888-8888-888888888888';
+
+    it('should POST the whole-show watched endpoint and return the parsed count', async () => {
+      const body: BulkMarkWatchedResponse = { markedCount: 7 };
+      const { callLogFor } = mockFetch({
+        [`POST /tracking/items/${trackedItemId}/watched`]: jsonResponse(200, body),
+      });
+
+      const result = await markShowWatched(trackedItemId);
+
+      const [call] = callLogFor(`POST /tracking/items/${trackedItemId}/watched`);
+      expect(call!.init?.method).toBe('POST');
+      expect(result).toEqual(body);
+    });
+  });
 
   describe('getStats', () => {
     const sampleStats: StatsResponse = {

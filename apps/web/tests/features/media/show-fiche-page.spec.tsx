@@ -275,8 +275,8 @@ vi.mock('../../../src/features/media/hooks/use-watch-providers.js', () => ({
 // is mocked out to a simple stub — this spec only proves ShowFichePage
 // renders it (integration), without pulling in useFavoriteByTmdb/
 // useAddFavorite/useRemoveFavorite mocking concerns.
-vi.mock('../../../src/features/favorites/components/FavoriteButton.js', () => ({
-  FavoriteButton: (): JSX.Element => <div data-testid="favorite-button" />,
+vi.mock('../../../src/features/media/components/MediaActionBar.js', () => ({
+  MediaActionBar: (): JSX.Element => <div data-testid="media-action-bar" />,
 }));
 
 // T6b addition: ShowFichePage is expected to render the real RatingWidget
@@ -616,13 +616,13 @@ describe('ShowFichePage', () => {
     expect(screen.getByText('Netflix')).toBeInTheDocument();
   });
 
-  it('should render the FavoriteButton', async () => {
+  it('should render the MediaActionBar', async () => {
     useShowMock.mockReturnValue(successState(sampleShow));
     useAddTrackedItemMock.mockReturnValue(idleMutation());
 
     renderShowFichePage();
 
-    expect(await screen.findByTestId('favorite-button')).toBeInTheDocument();
+    expect(await screen.findByTestId('media-action-bar')).toBeInTheDocument();
   });
 
   it('should render the RatingWidget', async () => {

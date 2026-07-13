@@ -8,7 +8,7 @@ import { Button } from '../../components/ui/Button.js';
 import { ErrorBanner } from '../../components/ui/ErrorBanner.js';
 import { PosterImage } from '../../components/ui/PosterImage.js';
 import { Spinner } from '../../components/ui/Spinner.js';
-import { FavoriteButton } from '../favorites/components/FavoriteButton.js';
+import { MediaActionBar } from './components/MediaActionBar.js';
 import { AddToListButton } from '../lists/components/AddToListButton.js';
 import { RatingWidget } from '../ratings/components/RatingWidget.js';
 import { ApiError } from '../../lib/api/errors.js';
@@ -110,6 +110,7 @@ interface TrackingSectionProps {
   readonly onMarkSeasonWatched: (seasonNumber: number) => void;
   readonly episodesViewSeasons: ShowEpisodesViewResponse['seasons'] | undefined;
   readonly onToggleEpisodeWatched: (episodeId: string, nextWatched: boolean) => void;
+  readonly posterPath: string | null;
 }
 
 function TrackingSection({
@@ -120,6 +121,7 @@ function TrackingSection({
   onMarkSeasonWatched,
   episodesViewSeasons,
   onToggleEpisodeWatched,
+  posterPath,
 }: TrackingSectionProps): JSX.Element {
   return (
     <div className="flex flex-col gap-3">
@@ -134,6 +136,7 @@ function TrackingSection({
           seasons={episodesViewSeasons}
           onToggleEpisodeWatched={onToggleEpisodeWatched}
           onMarkSeasonWatched={onMarkSeasonWatched}
+          posterPath={posterPath}
         />
       )}
     </div>
@@ -157,11 +160,9 @@ function ShowDetails({
         <PosterImage posterPath={show.posterPath} alt={show.title} />
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="min-w-0 break-words text-2xl font-semibold text-slate-100">{show.title}</h1>
-          <FavoriteButton tmdbId={tmdbId} mediaType="show" />
-        </div>
+        <h1 className="min-w-0 break-words text-2xl font-semibold text-slate-100">{show.title}</h1>
         {year !== null && <span className="text-sm text-slate-400">{year}</span>}
+        <MediaActionBar tmdbId={tmdbId} mediaType="show" />
         <p className="text-sm text-slate-300">{show.overview}</p>
         <RatingWidget targetType="show" tmdbId={tmdbId} />
         <AddToListButton tmdbId={tmdbId} mediaType="show" />
@@ -217,6 +218,7 @@ export function ShowFichePage(): JSX.Element {
               onToggleEpisodeWatched={(episodeId, nextWatched) =>
                 nextWatched ? markEpisode.mutate({ episodeId }) : unmarkEpisode.mutate(episodeId)
               }
+              posterPath={data.show.posterPath}
             />
           )}
           {!isTracked && <SeasonList seasons={data.seasons} />}
