@@ -640,6 +640,7 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
   - Saison entière : bouton « marquer la saison vue » (existant, restylé avec icône œil, état complet en vert)
   - Épisode : toggle vu/non-vu par épisode (existant)
 - [x] **Accordéon saisons/épisodes embelli** : clic sur une saison déplie la liste d'épisodes avec **fond léger de la série** (poster TMDB en filigrane), numéro `SxxExx`, titre, coche ronde verte de visionnage ; chevron d'ouverture.
+- [x] **Accordéon épisodes toujours affiché** (même série non suivie) : nouvel endpoint `GET /tracking/shows/:tmdbId/episodes` (`GetShowEpisodesViewByTmdbUseCase`, résout la série par tmdbId, fusionne le statut vu — sans exiger de TrackedItem) + hook `useShowEpisodesByTmdb`. Le marquage (épisode/saison) **auto-suit la série** au 1er clic (`useShowWatchActions`), comme TV Time.
 - [x] **Endpoint web + hook** `updateTrackedItemStatus` (change PLANNED/COMPLETED) réutilisant `PATCH /tracking/items/:id/status`.
 - [x] Tests : `MarkShowWatchedUseCase` (unit), endpoints web (markShowWatched, updateTrackedItemStatus), `MediaActionBar` (rendu + états + actions), i18n fr/en (`media.actions.*`), specs de fiches mises à jour (MediaActionBar).
 

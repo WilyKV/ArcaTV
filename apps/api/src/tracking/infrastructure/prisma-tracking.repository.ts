@@ -269,6 +269,11 @@ export class PrismaTrackingRepository {
     return new Set(rows.map((row) => row.episodeId));
   }
 
+  async findShowIdByTmdbId(tmdbId: number): Promise<string | null> {
+    const show = await this.prisma.show.findUnique({ where: { tmdbId }, select: { id: true } });
+    return show?.id ?? null;
+  }
+
   async findEpisodesByShowId(showId: string): Promise<EpisodeCandidate[]> {
     const rows = await this.prisma.episode.findMany({
       where: { season: { showId } },

@@ -106,6 +106,12 @@ export async function getShowEpisodesView(trackedItemId: string): Promise<ShowEp
   });
 }
 
+export async function getShowEpisodesByTmdb(tmdbId: number): Promise<ShowEpisodesViewResponse> {
+  return apiRequestParsed(showEpisodesViewResponseSchema, `/tracking/shows/${tmdbId}/episodes`, {
+    auth: true,
+  });
+}
+
 export async function unmarkEpisodeWatched(episodeId: string): Promise<void> {
   await apiRequest(`/tracking/episodes/${episodeId}/watched`, { auth: true, method: 'DELETE' });
 }

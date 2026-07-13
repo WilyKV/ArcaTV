@@ -52,6 +52,7 @@ import {
   getLibrary,
   getNextEpisode,
   getProgress,
+  getShowEpisodesByTmdb,
   getShowEpisodesView,
   getStats,
   getUpcoming,
@@ -849,6 +850,20 @@ describe('tracking.api', () => {
   // `@arcatv/shared` (packages/shared/src/contracts/tracking.contract.ts —
   // GET /api/v1/tracking/stats, E6 tranche 1 backend). Same `mockFetch`
   // strategy as the rest of this file.
+
+  describe('getShowEpisodesByTmdb', () => {
+    it('should GET /tracking/shows/:tmdbId/episodes and return the parsed view', async () => {
+      const { callLogFor } = mockFetch({
+        'GET /tracking/shows/1399/episodes': jsonResponse(200, sampleShowEpisodesView),
+      });
+
+      const result = await getShowEpisodesByTmdb(1399);
+
+      const [call] = callLogFor('GET /tracking/shows/1399/episodes');
+      expect(new URL(call!.url).pathname).toContain('/tracking/shows/1399/episodes');
+      expect(result).toEqual(sampleShowEpisodesView);
+    });
+  });
 
   describe('updateTrackedItemStatus', () => {
     const trackedItemId = '99999999-9999-4999-8999-999999999999';

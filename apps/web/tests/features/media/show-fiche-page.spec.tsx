@@ -212,6 +212,23 @@ interface UseWatchProvidersResult {
   readonly isError: boolean;
 }
 
+// Refactor: ShowFichePage now drives the seasons/episodes accordion (tracked
+// or not) from `useShowEpisodesByTmdb(tmdbId)`, and all watch mutations flow
+// through the single `useShowWatchActions(tmdbId, tracked)` bundle. These two
+// hooks replace the former useShowEpisodesView / useMark*/useUnmark* wiring.
+interface UseShowEpisodesByTmdbResult {
+  readonly data: ShowEpisodesViewResponse | undefined;
+  readonly isPending: boolean;
+  readonly isError: boolean;
+  readonly error: Error | null;
+}
+
+interface UseShowWatchActionsResult {
+  readonly toggleEpisode: (episodeId: string, nextWatched: boolean) => void;
+  readonly markSeason: (seasonNumber: number) => void;
+  readonly isBusy: boolean;
+}
+
 const useShowMock = vi.hoisted(() => vi.fn<(tmdbId: number) => UseShowResult>());
 const useAddTrackedItemMock = vi.hoisted(() => vi.fn<() => UseAddTrackedItemResult>());
 const useTrackedItemByTmdbMock = vi.hoisted(() => vi.fn<(tmdbId: number) => UseTrackedItemByTmdbResult>());
@@ -235,6 +252,12 @@ const useUnmarkEpisodeWatchedMock = vi.hoisted(() =>
 );
 const useWatchProvidersMock = vi.hoisted(() =>
   vi.fn<(mediaType: 'show' | 'movie', tmdbId: number | undefined, region?: string) => UseWatchProvidersResult>(),
+);
+const useShowEpisodesByTmdbMock = vi.hoisted(() =>
+  vi.fn<(tmdbId: number) => UseShowEpisodesByTmdbResult>(),
+);
+const useShowWatchActionsMock = vi.hoisted(() =>
+  vi.fn<(tmdbId: number, tracked: LibraryItem | null) => UseShowWatchActionsResult>(),
 );
 
 vi.mock('../../../src/features/media/hooks/use-show.js', () => ({ useShow: useShowMock }));
@@ -266,6 +289,16 @@ vi.mock('../../../src/features/tracking/hooks/use-unmark-episode-watched.js', ()
 // exist in src/ yet.
 vi.mock('../../../src/features/media/hooks/use-watch-providers.js', () => ({
   useWatchProviders: useWatchProvidersMock,
+}));
+// Refactor: the two hooks ShowFichePage now actually uses. The old
+// useShowEpisodesView / useUnmarkEpisodeWatched vi.mock declarations above are
+// left in place (harmless — the component no longer imports them) so the file
+// keeps setting their benign defaults; only the assertions changed.
+vi.mock('../../../src/features/tracking/hooks/use-show-episodes-by-tmdb.js', () => ({
+  useShowEpisodesByTmdb: useShowEpisodesByTmdbMock,
+}));
+vi.mock('../../../src/features/tracking/hooks/use-show-watch-actions.js', () => ({
+  useShowWatchActions: useShowWatchActionsMock,
 }));
 
 // T6a addition: ShowFichePage is expected to render the real FavoriteButton
@@ -490,6 +523,18 @@ function idleUnmarkEpisodeWatched(mutate: (episodeId: string) => void = vi.fn())
   return { mutate, isPending: false };
 }
 
+// --- Refactor defaults for useShowEpisodesByTmdb / useShowWatchActions ------
+//
+// useShowEpisodesByTmdb reuses the exact `{ data, isPending, isError, error }`
+// shape of the former useShowEpisodesView mock, so the idle/pending/state
+// helpers above are shared. useShowWatchActions returns the callback bundle;
+// tests that assert on a specific callback pass it in via `overrides` and keep
+// the captured `vi.fn()`.
+
+function idleWatchActions(overrides: Partial<UseShowWatchActionsResult> = {}): UseShowWatchActionsResult {
+  return { toggleEpisode: vi.fn(), markSeason: vi.fn(), isBusy: false, ...overrides };
+}
+
 // --- E5 tranche 2 default for useWatchProviders -----------------------------
 //
 // A benign "no provider available" default so the pre-existing tests below
@@ -518,6 +563,8 @@ describe('ShowFichePage', () => {
     useShowEpisodesViewMock.mockReturnValue(idleEpisodesView());
     useUnmarkEpisodeWatchedMock.mockReturnValue(idleUnmarkEpisodeWatched());
     useWatchProvidersMock.mockReturnValue(noWatchProviders());
+    useShowEpisodesByTmdbMock.mockReturnValue(idleEpisodesView());
+    useShowWatchActionsMock.mockReturnValue(idleWatchActions());
   });
 
   afterEach(() => {
@@ -574,17 +621,62 @@ describe('ShowFichePage', () => {
     expect(screen.getByText('2011')).toBeInTheDocument();
   });
 
-  it('should render each season with its season number and episode count', async () => {
+  it('should render the seasons/episodes accordion fed by useShowEpisodesByTmdb (even when not tracked)', async () => {
     useShowMock.mockReturnValue(successState(sampleShow));
     useAddTrackedItemMock.mockReturnValue(idleMutation());
+    useShowEpisodesByTmdbMock.mockReturnValue(
+      episodesViewState([
+        {
+          seasonNumber: 1,
+          watchedCount: 0,
+          totalCount: 2,
+          isComplete: false,
+          episodes: [
+            {
+              episodeId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+              episodeNumber: 1,
+              title: 'Winter Is Coming',
+              airDate: '2011-04-17',
+              watched: false,
+            },
+            {
+              episodeId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+              episodeNumber: 2,
+              title: 'The Kingsroad',
+              airDate: '2011-04-24',
+              watched: false,
+            },
+          ],
+        },
+        {
+          seasonNumber: 2,
+          watchedCount: 0,
+          totalCount: 1,
+          isComplete: false,
+          episodes: [
+            {
+              episodeId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+              episodeNumber: 1,
+              title: 'The North Remembers',
+              airDate: '2012-04-01',
+              watched: false,
+            },
+          ],
+        },
+      ]),
+    );
 
     renderShowFichePage();
 
     await screen.findByText('Game of Thrones');
-    expect(screen.getByText(i18n.t('media.season', { number: 1 }))).toBeInTheDocument();
-    expect(screen.getByText(i18n.t('media.episodesCount', { count: 2 }))).toBeInTheDocument();
-    expect(screen.getByText(i18n.t('media.season', { number: 2 }))).toBeInTheDocument();
-    expect(screen.getByText(i18n.t('media.episodesCount', { count: 1 }))).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: new RegExp(i18n.t('media.season', { number: 1 })) }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: new RegExp(i18n.t('media.season', { number: 2 })) }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('0/2')).toBeInTheDocument();
+    expect(screen.getByText('0/1')).toBeInTheDocument();
   });
 
   it('should render the TMDB attribution footer', async () => {
@@ -704,13 +796,13 @@ describe('ShowFichePage', () => {
     await waitFor(() => expect(useTrackedItemByTmdbMock).toHaveBeenCalledWith(1399));
   });
 
-  it('should call useShowEpisodesView with undefined when the show is not tracked', async () => {
+  it('should call useShowEpisodesByTmdb with the tmdbId route param even when the show is not tracked', async () => {
     useShowMock.mockReturnValue(successState(sampleShow));
     useAddTrackedItemMock.mockReturnValue(idleMutation());
 
     renderShowFichePage(1399);
 
-    await waitFor(() => expect(useShowEpisodesViewMock).toHaveBeenCalledWith(undefined));
+    await waitFor(() => expect(useShowEpisodesByTmdbMock).toHaveBeenCalledWith(1399));
   });
 
   it('should NOT render a SeasonsAccordion episode checkbox when the show is not tracked', async () => {
@@ -785,8 +877,7 @@ describe('ShowFichePage', () => {
       useTrackedItemByTmdbMock.mockReturnValue(trackedState(trackedItem));
       useProgressMock.mockReturnValue(showProgressState(40, 4, 10));
       useNextEpisodeMock.mockReturnValue(nextEpisodeState(upcomingEpisode));
-      useShowEpisodesViewMock.mockReturnValue(episodesViewState(episodesViewSeasons));
-      useUnmarkEpisodeWatchedMock.mockReturnValue(idleUnmarkEpisodeWatched());
+      useShowEpisodesByTmdbMock.mockReturnValue(episodesViewState(episodesViewSeasons));
     });
 
     it('should query progress and next-episode with the resolved trackedItemId, enabled', async () => {
@@ -804,7 +895,7 @@ describe('ShowFichePage', () => {
       // ambiguous (multiple matches). Only the page-level percent is under
       // test here, so empty seasons keep the accordion from rendering any
       // progressbar of its own — neutral for this test's intent.
-      useShowEpisodesViewMock.mockReturnValue(episodesViewState([]));
+      useShowEpisodesByTmdbMock.mockReturnValue(episodesViewState([]));
 
       renderShowFichePage(1399);
 
@@ -828,20 +919,20 @@ describe('ShowFichePage', () => {
       expect(await screen.findByRole('button', { name: i18n.t('tracking.markWatched') })).toBeInTheDocument();
     });
 
-    it('should call useMarkEpisodeWatched().mutate with { episodeId } when "J\'ai regardé" is clicked', async () => {
-      const mutate = vi.fn();
-      useMarkEpisodeWatchedMock.mockReturnValue(idleMarkEpisodeWatched(mutate));
+    it('should call watchActions.toggleEpisode with (episodeId, true) when the NextEpisodePanel "J\'ai regardé" button is clicked', async () => {
+      const toggleEpisode = vi.fn();
+      useShowWatchActionsMock.mockReturnValue(idleWatchActions({ toggleEpisode }));
       const user = userEvent.setup();
 
       renderShowFichePage(1399);
 
       await user.click(await screen.findByRole('button', { name: i18n.t('tracking.markWatched') }));
 
-      expect(mutate).toHaveBeenCalledWith({ episodeId: upcomingEpisode.episodeId });
+      expect(toggleEpisode).toHaveBeenCalledWith(upcomingEpisode.episodeId, true);
     });
 
-    it('should reflect useMarkEpisodeWatched().isPending as the panel\'s isMarking state', async () => {
-      useMarkEpisodeWatchedMock.mockReturnValue({ mutate: vi.fn(), isPending: true });
+    it("should reflect watchActions.isBusy as the NextEpisodePanel's isMarking state", async () => {
+      useShowWatchActionsMock.mockReturnValue(idleWatchActions({ isBusy: true }));
 
       renderShowFichePage(1399);
 
@@ -859,21 +950,21 @@ describe('ShowFichePage', () => {
     // two callback props dispatching to the right tracking mutation with the
     // right argument.
 
-    it('should call useShowEpisodesView with the resolved trackedItemId when tracked', async () => {
+    it('should call useShowEpisodesByTmdb with the tmdbId route param when tracked', async () => {
       renderShowFichePage(1399);
 
       await screen.findByText('Game of Thrones');
-      expect(useShowEpisodesViewMock).toHaveBeenCalledWith(trackedItemId);
+      expect(useShowEpisodesByTmdbMock).toHaveBeenCalledWith(1399);
     });
 
-    it('should call useUnmarkEpisodeWatched with the resolved trackedItemId', async () => {
+    it('should construct useShowWatchActions with the tmdbId and the resolved tracked item', async () => {
       renderShowFichePage(1399);
 
       await screen.findByText('Game of Thrones');
-      expect(useUnmarkEpisodeWatchedMock).toHaveBeenCalledWith(trackedItemId);
+      expect(useShowWatchActionsMock).toHaveBeenCalledWith(1399, trackedItem);
     });
 
-    it('should render the SeasonsAccordion fed by useShowEpisodesView\'s seasons', async () => {
+    it('should render the SeasonsAccordion fed by useShowEpisodesByTmdb\'s seasons', async () => {
       renderShowFichePage(1399);
 
       await screen.findByText('Game of Thrones');
@@ -882,8 +973,8 @@ describe('ShowFichePage', () => {
       expect(screen.getByRole('button', { name: i18n.t('media.episodes.markSeason') })).toBeInTheDocument();
     });
 
-    it('should NOT render the SeasonsAccordion while useShowEpisodesView is pending', async () => {
-      useShowEpisodesViewMock.mockReturnValue(pendingEpisodesView());
+    it('should NOT render the SeasonsAccordion while the episodes query is pending', async () => {
+      useShowEpisodesByTmdbMock.mockReturnValue(pendingEpisodesView());
 
       renderShowFichePage(1399);
 
@@ -892,21 +983,21 @@ describe('ShowFichePage', () => {
       expect(screen.queryByRole('button', { name: i18n.t('media.episodes.markSeason') })).not.toBeInTheDocument();
     });
 
-    it('should call useMarkSeasonWatched().mutate with the season number when the SeasonsAccordion "mark season" button is clicked', async () => {
-      const mutate = vi.fn();
-      useMarkSeasonWatchedMock.mockReturnValue(idleMarkSeasonWatched(mutate));
+    it('should call watchActions.markSeason with the season number when the "mark season" button is clicked', async () => {
+      const markSeason = vi.fn();
+      useShowWatchActionsMock.mockReturnValue(idleWatchActions({ markSeason }));
       const user = userEvent.setup();
 
       renderShowFichePage(1399);
 
       await user.click(await screen.findByRole('button', { name: i18n.t('media.episodes.markSeason') }));
 
-      expect(mutate).toHaveBeenCalledWith(1);
+      expect(markSeason).toHaveBeenCalledWith(1);
     });
 
-    it('should call useMarkEpisodeWatched().mutate with { episodeId } when an unwatched episode is checked via the accordion', async () => {
-      const mutate = vi.fn();
-      useMarkEpisodeWatchedMock.mockReturnValue(idleMarkEpisodeWatched(mutate));
+    it('should call watchActions.toggleEpisode with (episodeId, true) when an unwatched episode is checked via the accordion', async () => {
+      const toggleEpisode = vi.fn();
+      useShowWatchActionsMock.mockReturnValue(idleWatchActions({ toggleEpisode }));
       const user = userEvent.setup();
 
       renderShowFichePage(1399);
@@ -917,12 +1008,12 @@ describe('ShowFichePage', () => {
 
       await user.click(checkboxes[1]!);
 
-      expect(mutate).toHaveBeenCalledWith({ episodeId: unwatchedEpisodeId });
+      expect(toggleEpisode).toHaveBeenCalledWith(unwatchedEpisodeId, true);
     });
 
-    it('should call useUnmarkEpisodeWatched().mutate with the episodeId when a watched episode is unchecked via the accordion', async () => {
-      const mutate = vi.fn();
-      useUnmarkEpisodeWatchedMock.mockReturnValue(idleUnmarkEpisodeWatched(mutate));
+    it('should call watchActions.toggleEpisode with (episodeId, false) when a watched episode is unchecked via the accordion', async () => {
+      const toggleEpisode = vi.fn();
+      useShowWatchActionsMock.mockReturnValue(idleWatchActions({ toggleEpisode }));
       const user = userEvent.setup();
 
       renderShowFichePage(1399);
@@ -933,43 +1024,16 @@ describe('ShowFichePage', () => {
 
       await user.click(checkboxes[0]!);
 
-      expect(mutate).toHaveBeenCalledWith(watchedEpisodeId);
-    });
-
-    it('should NOT call useMarkEpisodeWatched when a watched episode is unchecked via the accordion', async () => {
-      const markEpisodeMutate = vi.fn();
-      useMarkEpisodeWatchedMock.mockReturnValue(idleMarkEpisodeWatched(markEpisodeMutate));
-      const user = userEvent.setup();
-
-      renderShowFichePage(1399);
-
-      const seasonToggle = (await screen.findByText(i18n.t('media.season', { number: 1 }))).closest('button')!;
-      await user.click(seasonToggle);
-      const checkboxes = screen.getAllByRole('checkbox');
-
-      await user.click(checkboxes[0]!);
-
-      expect(markEpisodeMutate).not.toHaveBeenCalled();
-    });
-
-    it('should call useMarkSeasonWatched with the resolved trackedItemId', async () => {
-      renderShowFichePage(1399);
-
-      await screen.findByText('Game of Thrones');
-      expect(useMarkSeasonWatchedMock).toHaveBeenCalledWith(trackedItemId);
-    });
-
-    it('should call useMarkEpisodeWatched with the resolved trackedItemId', async () => {
-      renderShowFichePage(1399);
-
-      await screen.findByText('Game of Thrones');
-      expect(useMarkEpisodeWatchedMock).toHaveBeenCalledWith(trackedItemId);
+      expect(toggleEpisode).toHaveBeenCalledWith(watchedEpisodeId, false);
     });
 
     it(
       'should NOT render a progressbar (defensive guard) when useProgress unexpectedly resolves to a ' +
         'movie-shaped payload for what the show fiche page treats as a show',
       async () => {
+        // Empty seasons so the accordion (which renders its own per-season
+        // progressbars) never contributes one — isolating the page-level guard.
+        useShowEpisodesByTmdbMock.mockReturnValue(episodesViewState([]));
         useProgressMock.mockReturnValue({
           data: { mediaType: 'movie', status: TrackStatus.WATCHING },
           isPending: false,

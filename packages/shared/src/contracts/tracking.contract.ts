@@ -361,6 +361,16 @@ export const showEpisodesViewResponseSchema = z
 
 export type ShowEpisodesViewResponse = z.infer<typeof showEpisodesViewResponseSchema>;
 
+/**
+ * Path param for `GET /api/v1/tracking/shows/:tmdbId/episodes` — the show's
+ * TMDB id, coerced from the string path segment.
+ */
+export const showTmdbIdParamSchema = z
+  .object({ tmdbId: z.coerce.number().int().positive() })
+  .strict();
+
+export type ShowTmdbIdParam = z.infer<typeof showTmdbIdParamSchema>;
+
 // ---------------------------------------------------------------------------
 // GET /api/v1/tracking/library — the user's tracked items, filtered/paginated.
 // ---------------------------------------------------------------------------

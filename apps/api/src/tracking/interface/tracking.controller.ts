@@ -31,6 +31,7 @@ import { DeleteTrackedItemUseCase } from '../application/use-cases/delete-tracke
 import { GetNextEpisodeUseCase } from '../application/use-cases/get-next-episode.use-case.js';
 import { GetProgressUseCase } from '../application/use-cases/get-progress.use-case.js';
 import { GetShowEpisodesViewUseCase } from '../application/use-cases/get-show-episodes-view.use-case.js';
+import { GetShowEpisodesViewByTmdbUseCase } from '../application/use-cases/get-show-episodes-view-by-tmdb.use-case.js';
 import { GetUpcomingEpisodesUseCase } from '../application/use-cases/get-upcoming-episodes.use-case.js';
 import { GetWatchedEpisodesUseCase } from '../application/use-cases/get-watched-episodes.use-case.js';
 import { ListLibraryUseCase } from '../application/use-cases/list-library.use-case.js';
@@ -55,6 +56,7 @@ import { NextEpisodeResponseDto } from './dto/next-episode-response.dto.js';
 import { MovieProgressResponseDto, ShowProgressResponseDto } from './dto/progress-response.dto.js';
 import { TrackedItemIdParamDto } from './dto/tracked-item-id-param.dto.js';
 import { ShowEpisodesViewResponseDto } from './dto/show-episodes-view-response.dto.js';
+import { ShowTmdbIdParamDto } from './dto/show-tmdb-id-param.dto.js';
 import { StatsResponseDto } from './dto/stats-response.dto.js';
 import { UpcomingEpisodesResponseDto } from './dto/upcoming-episodes-response.dto.js';
 import { UpcomingQueryDto } from './dto/upcoming-query.dto.js';
@@ -92,6 +94,7 @@ export class TrackingController {
     private readonly getNextEpisodeUseCase: GetNextEpisodeUseCase,
     private readonly getWatchedEpisodesUseCase: GetWatchedEpisodesUseCase,
     private readonly getShowEpisodesViewUseCase: GetShowEpisodesViewUseCase,
+    private readonly getShowEpisodesViewByTmdbUseCase: GetShowEpisodesViewByTmdbUseCase,
     private readonly markEpisodeWatchedUseCase: MarkEpisodeWatchedUseCase,
     private readonly unmarkEpisodeWatchedUseCase: UnmarkEpisodeWatchedUseCase,
     private readonly markSeasonWatchedUseCase: MarkSeasonWatchedUseCase,
@@ -311,6 +314,28 @@ export class TrackingController {
       userId,
       trackedItemId: params.trackedItemId,
     });
+    return showEpisodesViewResponseSchema.parse({
+      seasons: view.seasons.map((season) => ({
+        ...season,
+        episodes: season.episodes.map((episode) => ({
+          ...episode,
+          airDate: toDateOnlyString(episode.airDate),
+        })),
+      })),
+    });
+  }
+
+  @Get('shows/:tmdbId/episodes')
+  @ApiOkResponse({
+    type: ShowEpisodesViewResponseDto,
+    description:
+      "Every season and episode of a show (by TMDB id), pre-merged with the caller's watch status — available whether or not the show is tracked.",
+  })
+  async getShowEpisodesByTmdb(
+    @CurrentUser() userId: string,
+    @Param() params: ShowTmdbIdParamDto,
+  ): Promise<ShowEpisodesViewResponse> {
+    const view = await this.getShowEpisodesViewByTmdbUseCase.execute({ userId, tmdbId: params.tmdbId });
     return showEpisodesViewResponseSchema.parse({
       seasons: view.seasons.map((season) => ({
         ...season,

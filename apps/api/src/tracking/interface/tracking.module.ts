@@ -12,6 +12,7 @@ import { DeleteTrackedItemUseCase } from '../application/use-cases/delete-tracke
 import { GetNextEpisodeUseCase } from '../application/use-cases/get-next-episode.use-case.js';
 import { GetProgressUseCase } from '../application/use-cases/get-progress.use-case.js';
 import { GetShowEpisodesViewUseCase } from '../application/use-cases/get-show-episodes-view.use-case.js';
+import { GetShowEpisodesViewByTmdbUseCase } from '../application/use-cases/get-show-episodes-view-by-tmdb.use-case.js';
 import { GetStatsUseCase } from '../application/use-cases/get-stats.use-case.js';
 import { GetUpcomingEpisodesUseCase } from '../application/use-cases/get-upcoming-episodes.use-case.js';
 import { GetWatchedEpisodesUseCase } from '../application/use-cases/get-watched-episodes.use-case.js';
@@ -153,6 +154,21 @@ function trackedItemReader(
       useFactory: (repository: PrismaTrackingRepository): GetShowEpisodesViewUseCase =>
         new GetShowEpisodesViewUseCase({
           trackedItemReader: trackedItemReader(repository),
+          episodesReader: {
+            findEpisodesByShow: async (showId) =>
+              (await repository.findEpisodesByShowId(showId)).map((episode) => ({ ...episode, title: episode.title ?? null })),
+          },
+          watchReader: {
+            findWatchedEpisodeIds: (userId, showId) => repository.findWatchedEpisodeIds(userId, showId),
+          },
+        }),
+    },
+    {
+      provide: GetShowEpisodesViewByTmdbUseCase,
+      inject: [PrismaTrackingRepository],
+      useFactory: (repository: PrismaTrackingRepository): GetShowEpisodesViewByTmdbUseCase =>
+        new GetShowEpisodesViewByTmdbUseCase({
+          showReader: { findShowIdByTmdbId: (tmdbId) => repository.findShowIdByTmdbId(tmdbId) },
           episodesReader: {
             findEpisodesByShow: async (showId) =>
               (await repository.findEpisodesByShowId(showId)).map((episode) => ({ ...episode, title: episode.title ?? null })),

@@ -65,12 +65,12 @@ export interface ShowEpisodesView {
   seasons: ShowEpisodesViewSeason[];
 }
 
-function toSeasonOrderKey(seasonNumber: number): number {
+export function toSeasonOrderKey(seasonNumber: number): number {
   // Season 0 (specials) sorts LAST, everything else ascending by number.
   return seasonNumber === 0 ? Number.MAX_SAFE_INTEGER : seasonNumber;
 }
 
-function groupEpisodesBySeason(
+export function groupEpisodesBySeason(
   rows: ShowEpisodeRow[],
   watchedEpisodeIds: ReadonlySet<string>,
 ): Map<number, ShowEpisodesViewEpisode[]> {
@@ -89,7 +89,7 @@ function groupEpisodesBySeason(
   return bySeason;
 }
 
-function toSeason(seasonNumber: number, episodes: ShowEpisodesViewEpisode[]): ShowEpisodesViewSeason {
+export function toSeason(seasonNumber: number, episodes: ShowEpisodesViewEpisode[]): ShowEpisodesViewSeason {
   const sortedEpisodes = [...episodes].sort((a, b) => a.episodeNumber - b.episodeNumber);
   const watchedCount = sortedEpisodes.filter((episode) => episode.watched).length;
   const totalCount = sortedEpisodes.length;
@@ -100,6 +100,18 @@ function toSeason(seasonNumber: number, episodes: ShowEpisodesViewEpisode[]): Sh
     isComplete: watchedCount > 0 && watchedCount === totalCount,
     episodes: sortedEpisodes,
   };
+}
+
+/** Shared assembler: rows + watched ids → the sorted seasons view. */
+export function assembleShowEpisodesView(
+  rows: ShowEpisodeRow[],
+  watchedEpisodeIds: ReadonlySet<string>,
+): ShowEpisodesView {
+  const bySeason = groupEpisodesBySeason(rows, watchedEpisodeIds);
+  const seasons = [...bySeason.entries()]
+    .map(([seasonNumber, episodes]) => toSeason(seasonNumber, episodes))
+    .sort((a, b) => toSeasonOrderKey(a.seasonNumber) - toSeasonOrderKey(b.seasonNumber));
+  return { seasons };
 }
 
 export class GetShowEpisodesViewUseCase {
