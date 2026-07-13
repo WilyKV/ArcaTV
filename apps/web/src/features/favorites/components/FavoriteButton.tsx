@@ -37,8 +37,13 @@ export function FavoriteButton({ tmdbId, mediaType }: FavoriteButtonProps): JSX.
       aria-busy={isBusy}
       disabled={isBusy}
       onClick={handleClick}
-      className="inline-flex items-center justify-center rounded-full border border-slate-700 px-3 py-1.5 text-sm text-slate-200 transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+      className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+        isFavorite
+          ? 'border-rose-500 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'
+          : 'border-slate-700 text-slate-200 hover:bg-slate-800'
+      }`}
     >
+      <span aria-hidden="true">{isFavorite ? '♥' : '♡'}</span>
       {isFavorite ? t('favorites.remove') : t('favorites.add')}
     </button>
   );

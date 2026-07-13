@@ -69,13 +69,13 @@ function MovieDetails({
   const year = yearFromDate(movie.releaseDate);
 
   return (
-    <header className="flex gap-6">
-      <div className="w-48 shrink-0">
+    <header className="flex flex-col gap-6 sm:flex-row">
+      <div className="w-40 shrink-0 self-center sm:w-48 sm:self-start">
         <PosterImage posterPath={movie.posterPath} alt={movie.title} />
       </div>
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center gap-3">
-          <h1 className="text-2xl font-semibold text-slate-100">{movie.title}</h1>
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="min-w-0 break-words text-2xl font-semibold text-slate-100">{movie.title}</h1>
           <FavoriteButton tmdbId={tmdbId} mediaType="movie" />
         </div>
         {year !== null && <span className="text-sm text-slate-400">{year}</span>}

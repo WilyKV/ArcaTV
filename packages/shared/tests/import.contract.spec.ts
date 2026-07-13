@@ -473,10 +473,25 @@ describe('importRecordSchema', () => {
     rowNumber: 7,
     resolutionNote: 'No TMDB match for tvdbId 9999',
     fileTag: 'tracking-prod-records-v2.csv',
+    title: 'Fargo',
+    mediaType: 'show',
   };
 
   it('accepts a well-formed record', () => {
     expect(importRecordSchema.safeParse(VALID_RECORD).success).toBe(true);
+  });
+
+  it('accepts a null title and a null mediaType (no recognizable title column)', () => {
+    expect(importRecordSchema.safeParse({ ...VALID_RECORD, title: null, mediaType: null }).success).toBe(true);
+  });
+
+  it('rejects a record missing the title key (nullable ≠ optional)', () => {
+    const { title: _omit, ...withoutTitle } = VALID_RECORD;
+    expect(importRecordSchema.safeParse(withoutTitle).success).toBe(false);
+  });
+
+  it('rejects an unknown mediaType literal', () => {
+    expect(importRecordSchema.safeParse({ ...VALID_RECORD, mediaType: 'season' }).success).toBe(false);
   });
 
   it('accepts a null rowNumber (a record may have no source line number)', () => {
@@ -522,12 +537,16 @@ describe('importRecordListResponseSchema', () => {
     rowNumber: 7,
     resolutionNote: null,
     fileTag: 'tracking-prod-records-v2.csv',
+    title: 'Fargo',
+    mediaType: 'show',
   };
   const SECOND_RECORD: ImportRecord = {
     id: '018f5e3a-9c3e-7c3a-9c3e-0000000000f2',
     rowNumber: 8,
     resolutionNote: 'ambiguous title',
     fileTag: 'tracking-prod-records-v2.csv',
+    title: 'Ant-Man',
+    mediaType: 'movie',
   };
 
   it('accepts an empty page with a null cursor (no unresolved records)', () => {

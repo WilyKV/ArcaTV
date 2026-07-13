@@ -434,9 +434,9 @@ Optimisation mobile-first et installation PWA.
 
 | Élément | État | Notes |
 |---------|------|-------|
-| Tests partagés | ✅ ~581 | Zod contracts (import*, library*, upcoming* [E4], profile* [profil/social], et al.) |
-| Tests web | ✅ ~1151 | React + TanStack (import + Library v2 + E4 Calendrier + Profil : useProfile, ProfilePage, ProfileEditForm, avatar-initials) |
-| Tests API (unit) | ✅ ~1295 | Jest + Prisma (+ GetUpcomingEpisodes [E4] + profile use-cases : GetProfile/UpdateProfile/Follow/Unfollow) |
+| Tests partagés | ✅ ~584 | Zod contracts (import* [+title/mediaType], library*, upcoming* [E4], profile*, et al.) |
+| Tests web | ✅ ~1156 | React + TanStack (import [titres+recherche] + Library v2 + E4 Calendrier + Profil ; fiches responsive + favori) |
+| Tests API (unit) | ✅ ~1298 | Jest + Prisma (+ GetUpcomingEpisodes [E4] + profile use-cases + extraction titre records import) |
 | Tests API (intégration) | ✅ ~485+ | Testcontainers + TMDB mocké (import, tracking, +findUpcomingEpisodes [E4], +PrismaProfileRepository [profil/social]) |
 | Typecheck (monorepo) | ✅ Propre | `pnpm -w typecheck` (1 warning react-refresh connu/tracé) |
 | Lint (monorepo) | ✅ Propre | ESLint + Prettier |
@@ -631,6 +631,16 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 
 ---
 
+## ✅ Correctifs UX (fiches + import)
+
+- [x] **Fiche film/série responsive** : header passé en `flex-col` sur mobile (poster centré), `min-w-0` + `flex-wrap` + `break-words` sur le titre → plus de débordement horizontal à droite. Rangée d'étoiles du RatingWidget en `flex-wrap` (sécurité).
+- [x] **Bouton favori visible & explicite** : le débordement poussait le bouton hors écran (« je ne peux pas mettre en favoris »). Corrigé par le header responsive ; bouton doté d'une icône cœur (♥/♡) et d'un style actif rose pour être identifiable au premier coup d'œil (pas besoin de passer par une liste).
+- [x] **Import — liste d'échecs lisible** : les enregistrements non résolus affichent désormais le **vrai titre** (extrait des colonnes CSV `series_name`/`movie_name`/`tv_show_name`/…) au lieu d'un id, avec la raison de l'échec. Chaque item propose un lien **« Rechercher ce titre »** pré-remplissant la recherche (`/search?q=…&type=show|movie`) — la page de recherche accepte maintenant `q`/`type` en query (deep-link).
+  - Backend : `importRecordSchema` étendu (`title`, `mediaType`), extraction dans `ListImportRecordsUseCase` + tests
+  - Frontend : `UnresolvedRecordsList` refondu (titre + raison + lien recherche), `SearchPage` initialisable depuis l'URL, i18n fr/en
+
+---
+
 ## 🎯 Reste à faire
 
 ### Aide install iOS
@@ -656,4 +666,4 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 
 ---
 
-**Dernière mise à jour** : 13 juillet 2026 — Page Profil riche + backend social (suivis) livrée (route /profile par défaut, bannière/avatar/édition, 3 cartes sociales, carrousels stats/listes/séries/films) ; E4 Calendrier « À venir » (GET /tracking/upcoming + page /calendar) ; ArcaTV rebrand + déploiement Coolify | Branche : `main`
+**Dernière mise à jour** : 13 juillet 2026 — Correctifs UX (fiche film/série responsive, bouton favori visible, import : liste d'échecs avec vrais titres + recherche auto par titre) ; Page Profil riche + backend social (suivis) ; E4 Calendrier « À venir » ; ArcaTV rebrand + déploiement Coolify | Branche : `main`

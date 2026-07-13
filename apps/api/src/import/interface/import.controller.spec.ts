@@ -581,6 +581,8 @@ describe('ImportController', () => {
       rowNumber: 3,
       resolutionNote: 'No TMDB match',
       fileTag: 'tracking-prod-records-v2.csv',
+      title: 'Fargo',
+      mediaType: 'show' as const,
     };
 
     it('calls the use-case with { jobId, userId, status, afterId, take } threaded from param + query', async () => {

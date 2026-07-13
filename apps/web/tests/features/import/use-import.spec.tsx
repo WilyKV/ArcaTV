@@ -127,8 +127,8 @@ const withErrorsJob: ImportJobResponse = {
 
 const recordsPage: ImportRecordListResponse = {
   items: [
-    { id: '66666666-6666-4666-8666-666666666666', rowNumber: 12, resolutionNote: 'No match', fileTag: 'seen_episode' },
-    { id: '77777777-7777-4777-8777-777777777777', rowNumber: null, resolutionNote: null, fileTag: 'tracking' },
+    { id: '66666666-6666-4666-8666-666666666666', rowNumber: 12, resolutionNote: 'No match', fileTag: 'seen_episode', title: 'A Show', mediaType: 'show' },
+    { id: '77777777-7777-4777-8777-777777777777', rowNumber: null, resolutionNote: null, fileTag: 'tracking', title: null, mediaType: null },
   ],
   nextCursor: '77777777-7777-4777-8777-777777777777',
 };

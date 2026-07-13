@@ -15,6 +15,7 @@ import { ShowFichePage } from './features/media/ShowFichePage.js';
 import { MorePage } from './features/more/MorePage.js';
 import { ProfilePage } from './features/profile/ProfilePage.js';
 import { SearchPage } from './features/search/SearchPage.js';
+import type { CatalogSearchType } from '@arcatv/shared';
 import { StatsPage } from './features/stats/StatsPage.js';
 
 export interface RouterAuthContext {
@@ -69,10 +70,27 @@ const libraryRoute = createRoute({
   component: LibraryPage,
 });
 
+interface CatalogSearchParams {
+  readonly q?: string;
+  readonly type?: CatalogSearchType;
+}
+
+function parseCatalogSearch(search: Record<string, unknown>): CatalogSearchParams {
+  const rawQ = search['q'];
+  const q = typeof rawQ === 'string' && rawQ.length > 0 ? rawQ : undefined;
+  const rawType = search['type'];
+  const type = rawType === 'show' || rawType === 'movie' || rawType === 'all' ? rawType : undefined;
+  return { ...(q !== undefined ? { q } : {}), ...(type !== undefined ? { type } : {}) };
+}
+
 const searchRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: '/search',
-  component: SearchPage,
+  validateSearch: parseCatalogSearch,
+  component: () => {
+    const { q, type } = searchRoute.useSearch();
+    return <SearchPage initialQuery={q} initialType={type} />;
+  },
 });
 
 const favoritesRoute = createRoute({

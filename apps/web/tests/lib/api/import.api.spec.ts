@@ -102,6 +102,8 @@ const unresolvedRecordA: ImportRecord = {
   rowNumber: 12,
   resolutionNote: 'No TMDB match for "Unknown Show"',
   fileTag: 'seen_episode',
+  title: 'Unknown Show',
+  mediaType: 'show',
 };
 
 const unresolvedRecordB: ImportRecord = {
@@ -109,6 +111,8 @@ const unresolvedRecordB: ImportRecord = {
   rowNumber: null,
   resolutionNote: null,
   fileTag: 'tracking-prod-records',
+  title: null,
+  mediaType: null,
 };
 
 const recordsPage: ImportRecordListResponse = {

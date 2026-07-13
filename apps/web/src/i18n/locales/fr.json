@@ -156,6 +156,8 @@
         "file": "Fichier",
         "reason": "Raison"
       },
+      "search": "Rechercher ce titre",
+      "unknownTitle": "Titre inconnu",
       "empty": "Aucun enregistrement non résolu."
     }
   },

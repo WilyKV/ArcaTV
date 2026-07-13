@@ -112,6 +112,8 @@ const recordA: ImportRecord = {
   rowNumber: 12,
   resolutionNote: 'No TMDB match for "Unknown Show"',
   fileTag: 'seen_episode',
+  title: 'The Unknown Show',
+  mediaType: 'show',
 };
 
 const recordB: ImportRecord = {
@@ -119,6 +121,8 @@ const recordB: ImportRecord = {
   rowNumber: 34,
   resolutionNote: 'Ambiguous title',
   fileTag: 'follow',
+  title: 'Ambiguous Movie',
+  mediaType: 'movie',
 };
 
 const records: ImportRecord[] = [recordA, recordB];
@@ -176,7 +180,7 @@ describe('UnresolvedRecordsList', () => {
     expect(useImportRecordsMock).toHaveBeenCalledWith(JOB_ID);
   });
 
-  it('should render each record (rowNumber, fileTag, resolutionNote) inside an accessible list', () => {
+  it('should render each record with its real title and failure reason inside an accessible list', () => {
     useImportRecordsMock.mockReturnValue(loadedRecordsState(records));
     useRetryImportMock.mockReturnValue(idleRetry());
 
@@ -186,22 +190,41 @@ describe('UnresolvedRecordsList', () => {
     const items = within(list).getAllByRole('listitem');
     expect(items).toHaveLength(2);
 
-    expect(within(list).getByText('seen_episode')).toBeInTheDocument();
+    expect(within(list).getByText('The Unknown Show')).toBeInTheDocument();
     expect(within(list).getByText('No TMDB match for "Unknown Show"')).toBeInTheDocument();
-    expect(within(list).getByText('follow')).toBeInTheDocument();
+    expect(within(list).getByText('Ambiguous Movie')).toBeInTheDocument();
     expect(within(list).getByText('Ambiguous title')).toBeInTheDocument();
-    expect(within(list).getByText('12')).toBeInTheDocument();
-    expect(within(list).getByText('34')).toBeInTheDocument();
   });
 
-  it('should not crash when a record has a null rowNumber / resolutionNote', () => {
-    const sparse: ImportRecord = { id: recordA.id, rowNumber: null, resolutionNote: null, fileTag: 'tracking' };
+  it('should offer a search-by-title link per record, targeting the right media type', () => {
+    useImportRecordsMock.mockReturnValue(loadedRecordsState(records));
+    useRetryImportMock.mockReturnValue(idleRetry());
+
+    render(<UnresolvedRecordsList jobId={JOB_ID} unresolvedCount={2} />);
+
+    const links = screen.getAllByRole('link', { name: i18n.t('import.unresolved.search') });
+    expect(links).toHaveLength(2);
+    expect(links[0]).toHaveAttribute('href', expect.stringContaining('q=The+Unknown+Show'));
+    expect(links[0]).toHaveAttribute('href', expect.stringContaining('type=show'));
+    expect(links[1]).toHaveAttribute('href', expect.stringContaining('type=movie'));
+  });
+
+  it('should fall back to a placeholder title and omit the search link when no title is known', () => {
+    const sparse: ImportRecord = {
+      id: recordA.id,
+      rowNumber: null,
+      resolutionNote: null,
+      fileTag: 'tracking',
+      title: null,
+      mediaType: null,
+    };
     useImportRecordsMock.mockReturnValue(loadedRecordsState([sparse]));
     useRetryImportMock.mockReturnValue(idleRetry());
 
     render(<UnresolvedRecordsList jobId={JOB_ID} unresolvedCount={1} />);
 
-    expect(within(screen.getByRole('list')).getByText('tracking')).toBeInTheDocument();
+    expect(within(screen.getByRole('list')).getByText(i18n.t('import.unresolved.unknownTitle'))).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: i18n.t('import.unresolved.search') })).not.toBeInTheDocument();
   });
 
   it('should show a spinner while the records query is pending', () => {

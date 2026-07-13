@@ -175,11 +175,47 @@ describe('ListImportRecordsUseCase', () => {
         rowNumber: 42,
         resolutionNote: 'ambiguous title',
         fileTag: TRACKING_V2_TAG,
+        title: null,
+        mediaType: null,
       },
     ]);
     // rawPayload / createdAt must NOT leak into the projected item.
     expect(result.items[0]).not.toHaveProperty('rawPayload');
     expect(result.items[0]).not.toHaveProperty('createdAt');
+  });
+
+  it('surfaces the show title and a show media-type hint from a series_name column', async () => {
+    const row = buildRow({
+      rawPayload: { fileTag: TRACKING_V2_TAG, columns: { series_name: 'Fargo' } },
+    });
+    const deps = createDeps(buildJobRecord(), [row]);
+    const useCase = new ListImportRecordsUseCase(deps);
+
+    const result = await useCase.execute({ jobId: JOB_ID, userId: USER_ID, status: 'UNRESOLVED', take: 50 });
+
+    expect(result.items[0]).toMatchObject({ title: 'Fargo', mediaType: 'show' });
+  });
+
+  it('surfaces the movie title and a movie media-type hint from a movie_name column', async () => {
+    const row = buildRow({
+      rawPayload: { fileTag: 'tracking-prod-records', columns: { movie_name: 'Ant-Man' } },
+    });
+    const deps = createDeps(buildJobRecord(), [row]);
+    const useCase = new ListImportRecordsUseCase(deps);
+
+    const result = await useCase.execute({ jobId: JOB_ID, userId: USER_ID, status: 'UNRESOLVED', take: 50 });
+
+    expect(result.items[0]).toMatchObject({ title: 'Ant-Man', mediaType: 'movie' });
+  });
+
+  it('returns null title/mediaType when no known title column is present', async () => {
+    const row = buildRow({ rawPayload: { fileTag: TRACKING_V2_TAG, columns: { foo: 'bar' } } });
+    const deps = createDeps(buildJobRecord(), [row]);
+    const useCase = new ListImportRecordsUseCase(deps);
+
+    const result = await useCase.execute({ jobId: JOB_ID, userId: USER_ID, status: 'UNRESOLVED', take: 50 });
+
+    expect(result.items[0]).toMatchObject({ title: null, mediaType: null });
   });
 
   it('returns items:[] and nextCursor:null when the job has no records in the requested status', async () => {

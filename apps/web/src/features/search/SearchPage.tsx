@@ -30,10 +30,16 @@ function ResultsGrid({ results }: { readonly results: readonly MediaSearchResult
   );
 }
 
-export function SearchPage(): JSX.Element {
+export interface SearchPageProps {
+  /** Optional initial query, e.g. a deep-link from the import failures list. */
+  readonly initialQuery?: string | undefined;
+  readonly initialType?: CatalogSearchType | undefined;
+}
+
+export function SearchPage({ initialQuery = '', initialType = 'all' }: SearchPageProps = {}): JSX.Element {
   const { t } = useTranslation();
-  const [query, setQuery] = useState('');
-  const [type, setType] = useState<CatalogSearchType>('all');
+  const [query, setQuery] = useState(initialQuery);
+  const [type, setType] = useState<CatalogSearchType>(initialType);
   const debouncedQuery = useDebouncedValue(query, DEBOUNCE_MS);
 
   const { data, isPending, isError } = useSearch({ query: debouncedQuery, type });

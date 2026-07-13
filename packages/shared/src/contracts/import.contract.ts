@@ -92,6 +92,18 @@ export const importRecordSchema = z
     rowNumber: z.number().int().nullable(),
     resolutionNote: z.string().nullable(),
     fileTag: z.string(),
+    /**
+     * The human-readable title parsed out of the record's raw CSV columns
+     * (series/movie/show name), so the failures UI can show the real title
+     * instead of an opaque id. `null` when no title column is present.
+     */
+    title: z.string().nullable(),
+    /**
+     * A hint for the "search by title" retry proposal: whether this record is
+     * a show or a movie (derived from which title column matched). `null` when
+     * it can't be determined (e.g. list rows).
+     */
+    mediaType: z.enum(['show', 'movie']).nullable(),
   })
   .strict();
 

@@ -40,6 +40,8 @@ function record(overrides: Partial<ImportRecord> = {}): ImportRecord {
     rowNumber: 12,
     resolutionNote: 'No match',
     fileTag: 'seen_episode',
+    title: 'Some Title',
+    mediaType: 'show',
     ...overrides,
   };
 }

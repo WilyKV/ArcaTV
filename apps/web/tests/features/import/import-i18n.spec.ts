@@ -87,6 +87,8 @@ const REQUIRED_KEYS = [
   'import.unresolved.column.row',
   'import.unresolved.column.file',
   'import.unresolved.column.reason',
+  'import.unresolved.search',
+  'import.unresolved.unknownTitle',
   'import.unresolved.empty',
 ] as const;
 

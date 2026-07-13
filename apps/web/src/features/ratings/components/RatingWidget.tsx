@@ -52,12 +52,12 @@ export function RatingWidget({ targetType, tmdbId }: RatingWidgetProps): JSX.Ele
   const score = data === null ? 0 : data.score;
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <div
         role="radiogroup"
         aria-busy={isBusy}
         aria-label={t('ratings.title')}
-        className="flex gap-1"
+        className="flex flex-wrap gap-1"
       >
         {SCORES.map((n) => (
           <StarButton

@@ -24,6 +24,8 @@ export interface ListImportRecordItem {
   rowNumber: number | null;
   resolutionNote: string | null;
   fileTag: string;
+  title: string | null;
+  mediaType: 'show' | 'movie' | null;
 }
 
 export interface ListImportRecordsResult {
@@ -52,12 +54,17 @@ export class ListImportRecordsUseCase {
       input.afterId === undefined ? { take: input.take } : { afterId: input.afterId, take: input.take };
     const rows = await this.deps.recordRepository.findByJobAndStatus(input.jobId, input.status, options);
 
-    const items = rows.map((row) => ({
-      id: row.id,
-      rowNumber: row.rowNumber,
-      resolutionNote: row.resolutionNote,
-      fileTag: extractFileTag(row),
-    }));
+    const items = rows.map((row) => {
+      const { title, mediaType } = extractTitleAndType(row);
+      return {
+        id: row.id,
+        rowNumber: row.rowNumber,
+        resolutionNote: row.resolutionNote,
+        fileTag: extractFileTag(row),
+        title,
+        mediaType,
+      };
+    });
 
     const nextCursor =
       items.length === input.take ? (items[items.length - 1]?.id ?? null) : null;
@@ -80,4 +87,44 @@ function extractFileTag(row: ImportRecordRow): string {
     }
   }
   return '';
+}
+
+/**
+ * The raw CSV column that holds the title, in priority order, paired with the
+ * media type it implies. TV Time's export names differ per file (series vs
+ * movie vs favorite-show vs list), so we probe known columns rather than
+ * coupling to fileTag constants — the first non-empty match wins.
+ */
+const TITLE_COLUMNS: ReadonlyArray<{ key: string; mediaType: 'show' | 'movie' | null }> = [
+  { key: 'series_name', mediaType: 'show' },
+  { key: 'tv_show_name', mediaType: 'show' },
+  { key: 'show_name', mediaType: 'show' },
+  { key: 'movie_name', mediaType: 'movie' },
+  { key: 'movie_title', mediaType: 'movie' },
+  { key: 'name', mediaType: null },
+  { key: 'title', mediaType: null },
+];
+
+/**
+ * Reads a human-readable title (and a show/movie hint) out of the record's
+ * `rawPayload.columns`. Returns nulls when the payload is malformed or no
+ * known title column carries a value — a data-quality artefact, never a 500.
+ */
+function extractTitleAndType(row: ImportRecordRow): { title: string | null; mediaType: 'show' | 'movie' | null } {
+  const payload = row.rawPayload;
+  if (typeof payload !== 'object' || payload === null || !('columns' in payload)) {
+    return { title: null, mediaType: null };
+  }
+  const { columns } = payload;
+  if (typeof columns !== 'object' || columns === null) {
+    return { title: null, mediaType: null };
+  }
+  const record = columns as Record<string, unknown>;
+  for (const { key, mediaType } of TITLE_COLUMNS) {
+    const value = record[key];
+    if (typeof value === 'string' && value.trim() !== '') {
+      return { title: value.trim(), mediaType };
+    }
+  }
+  return { title: null, mediaType: null };
 }

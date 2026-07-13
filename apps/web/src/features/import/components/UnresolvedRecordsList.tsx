@@ -16,6 +16,22 @@ export interface UnresolvedRecordsListProps {
 }
 
 /**
+ * Deep-link to the search page pre-filled with this record's title (and its
+ * show/movie type when known), so the user can find and re-add a failed item
+ * in one click. Returns null when there is no title to search for.
+ */
+function buildSearchHref(item: ImportRecord): string | null {
+  if (item.title === null) {
+    return null;
+  }
+  const params = new URLSearchParams({ q: item.title });
+  if (item.mediaType !== null) {
+    params.set('type', item.mediaType);
+  }
+  return `/search?${params.toString()}`;
+}
+
+/**
  * Section listing the UNRESOLVED records of a finished import, with two
  * actions: download the loaded records as CSV, or re-queue the whole job.
  * Defensively renders nothing when there is nothing unresolved to show.
@@ -63,25 +79,32 @@ export function UnresolvedRecordsList({ jobId, unresolvedCount }: UnresolvedReco
         <p className="text-sm text-slate-400">{t('import.unresolved.empty')}</p>
       ) : (
         <ul className="flex flex-col gap-2">
-          {items.map((item) => (
-            <li
-              key={item.id}
-              className="grid grid-cols-3 gap-2 rounded-md border border-slate-800 bg-slate-900/40 px-3 py-2 text-sm"
-            >
-              <span>
-                <span className="text-slate-500">{t('import.unresolved.column.row')}</span>{' '}
-                {item.rowNumber !== null && <span className="text-slate-200">{item.rowNumber}</span>}
-              </span>
-              <span>
-                <span className="text-slate-500">{t('import.unresolved.column.file')}</span>{' '}
-                <span className="text-slate-200">{item.fileTag}</span>
-              </span>
-              <span>
-                <span className="text-slate-500">{t('import.unresolved.column.reason')}</span>{' '}
-                {item.resolutionNote !== null && <span className="text-slate-200">{item.resolutionNote}</span>}
-              </span>
-            </li>
-          ))}
+          {items.map((item) => {
+            const searchHref = buildSearchHref(item);
+            return (
+              <li
+                key={item.id}
+                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-md border border-slate-800 bg-slate-900/40 px-3 py-2 text-sm"
+              >
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="font-medium text-slate-100 break-words">
+                    {item.title ?? t('import.unresolved.unknownTitle')}
+                  </span>
+                  {item.resolutionNote !== null && (
+                    <span className="text-xs text-slate-400 break-words">{item.resolutionNote}</span>
+                  )}
+                </div>
+                {searchHref !== null && (
+                  <a
+                    href={searchHref}
+                    className="shrink-0 whitespace-nowrap rounded-md border border-sky-700 px-3 py-1 text-xs text-sky-300 transition-colors hover:bg-sky-900/40"
+                  >
+                    {t('import.unresolved.search')}
+                  </a>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

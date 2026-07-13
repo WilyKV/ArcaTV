@@ -156,6 +156,8 @@
         "file": "File",
         "reason": "Reason"
       },
+      "search": "Search this title",
+      "unknownTitle": "Unknown title",
       "empty": "No unresolved records left."
     }
   },
