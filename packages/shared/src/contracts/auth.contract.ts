@@ -112,6 +112,13 @@ export const meResponseSchema = z
     email: emailSchema,
     displayName: displayNameSchema,
     createdAt: z.string().datetime(),
+    /**
+     * Whether this account may persist its data to the cloud (the shared
+     * server DB) rather than local-first storage. Derived server-side —
+     * true for admins (env allowlist) and, later, paying subscribers. Drives
+     * the frontend's StorageService adapter selection (cloud vs local).
+     */
+    cloudEnabled: z.boolean(),
   })
   .strict();
 

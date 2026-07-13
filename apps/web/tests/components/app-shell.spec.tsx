@@ -55,6 +55,7 @@ const currentUser: MeResponse = {
   email: 'jane@example.com',
   displayName: 'Jane Doe',
   createdAt: new Date().toISOString(),
+  cloudEnabled: false,
 };
 
 vi.mock('../../src/context/AuthContext.js', () => ({

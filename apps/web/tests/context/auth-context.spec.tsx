@@ -49,6 +49,7 @@ const meResponse: MeResponse = {
   email: 'alice@example.com',
   displayName: 'Alice',
   createdAt: '2026-01-01T00:00:00.000Z',
+  cloudEnabled: false,
 };
 
 const registerInput: RegisterRequest = {

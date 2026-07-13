@@ -7,6 +7,7 @@ import { PrismaModule } from '../../common/prisma/prisma.module.js';
 import { THROTTLER_CONFIG } from '../../common/throttler/throttler.config.js';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
 import { EmailAllowlistPolicy } from '../domain/email-allowlist-policy.js';
+import { CloudAccessPolicy } from '../domain/cloud-access-policy.js';
 import { DeleteAccountUseCase } from '../application/use-cases/delete-account.use-case.js';
 import { ExportAccountDataUseCase } from '../application/use-cases/export-account-data.use-case.js';
 import { GetMeUseCase } from '../application/use-cases/get-me.use-case.js';
@@ -109,6 +110,12 @@ function parseAllowedEmails(raw: string | undefined): string[] {
         new EmailAllowlistPolicy(parseAllowedEmails(config.get<string>('AUTH_ALLOWED_EMAILS'))),
     },
     {
+      provide: CloudAccessPolicy,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService): CloudAccessPolicy =>
+        new CloudAccessPolicy(parseAllowedEmails(config.get<string>('AUTH_ADMIN_EMAILS'))),
+    },
+    {
       provide: RegisterUseCase,
       inject: [PrismaUserRepository, Argon2PasswordHasher, EmailAllowlistPolicy],
       useFactory: (
@@ -172,9 +179,9 @@ function parseAllowedEmails(raw: string | undefined): string[] {
     },
     {
       provide: GetMeUseCase,
-      inject: [PrismaUserRepository],
-      useFactory: (userRepository: PrismaUserRepository): GetMeUseCase =>
-        new GetMeUseCase({ userRepository }),
+      inject: [PrismaUserRepository, CloudAccessPolicy],
+      useFactory: (userRepository: PrismaUserRepository, cloudAccessPolicy: CloudAccessPolicy): GetMeUseCase =>
+        new GetMeUseCase({ userRepository, cloudAccessPolicy }),
     },
     {
       provide: DeleteAccountUseCase,

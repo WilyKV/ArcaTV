@@ -192,10 +192,20 @@ describe('meResponseSchema', () => {
     email: 'existing-user@arcatv.test',
     displayName: 'Jane Doe',
     createdAt: '2026-07-05T12:00:00.000Z',
+    cloudEnabled: false,
   };
 
   it('accepts the public shape of the currently authenticated user', () => {
     expect(meResponseSchema.safeParse(validResponse).success).toBe(true);
+  });
+
+  it('rejects a payload missing the cloudEnabled field', () => {
+    const { cloudEnabled: _cloudEnabled, ...rest } = validResponse;
+    expect(meResponseSchema.safeParse(rest).success).toBe(false);
+  });
+
+  it('rejects a non-boolean cloudEnabled', () => {
+    expect(meResponseSchema.safeParse({ ...validResponse, cloudEnabled: 'yes' }).success).toBe(false);
   });
 
   it('rejects a payload missing the id field', () => {

@@ -46,14 +46,17 @@ function buildUser(overrides: Partial<PublicUser> = {}): PublicUser {
   };
 }
 
-function createDeps(user: PublicUser | null) {
+function createDeps(user: PublicUser | null, cloudEnabled = false) {
   const userRepository = {
     findById: jest.fn<GetMeUserRepositoryPort['findById']>((_userId: string) =>
       Promise.resolve(user),
     ),
   };
+  const cloudAccessPolicy = {
+    isCloudEnabled: jest.fn<(email: string) => boolean>(() => cloudEnabled),
+  };
 
-  return { userRepository };
+  return { userRepository, cloudAccessPolicy };
 }
 
 function createUseCase(deps: ReturnType<typeof createDeps>): GetMeUseCase {
@@ -61,13 +64,23 @@ function createUseCase(deps: ReturnType<typeof createDeps>): GetMeUseCase {
 }
 
 describe('GetMeUseCase', () => {
-  it('returns the PublicUser the repository resolves for the given userId', async () => {
+  it('returns the PublicUser (with cloudEnabled) the repository resolves for the given userId', async () => {
     const deps = createDeps(buildUser());
     const useCase = createUseCase(deps);
 
     const result = await useCase.execute('user-1');
 
-    expect(result).toEqual(buildUser());
+    expect(result).toEqual({ ...buildUser(), cloudEnabled: false });
+  });
+
+  it('marks cloudEnabled true when the cloud-access policy grants it for the account email', async () => {
+    const deps = createDeps(buildUser(), true);
+    const useCase = createUseCase(deps);
+
+    const result = await useCase.execute('user-1');
+
+    expect(deps.cloudAccessPolicy.isCloudEnabled).toHaveBeenCalledWith('jane@arcatv.test');
+    expect(result.cloudEnabled).toBe(true);
   });
 
   it('passes the exact userId through to the repository, unchanged', async () => {

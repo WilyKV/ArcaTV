@@ -34,6 +34,7 @@ const meOutput: MeResponse = {
   email: 'jane@example.com',
   displayName: 'Jane Doe',
   createdAt: '2026-01-01T00:00:00.000Z',
+  cloudEnabled: false,
 };
 
 describe('auth.api', () => {

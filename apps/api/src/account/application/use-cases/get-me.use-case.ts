@@ -5,9 +5,17 @@ export interface GetMeUserRepositoryPort {
   findById(userId: string): Promise<PublicUser | null>;
 }
 
+export interface GetMeCloudAccessPolicyPort {
+  isCloudEnabled(email: string): boolean;
+}
+
 export interface GetMeUseCaseDeps {
   userRepository: GetMeUserRepositoryPort;
+  cloudAccessPolicy: GetMeCloudAccessPolicyPort;
 }
+
+/** Public profile plus the derived cloud-access entitlement (never persisted). */
+export type MeResult = PublicUser & { cloudEnabled: boolean };
 
 /**
  * Resolves the currently authenticated user's public profile for
@@ -19,12 +27,12 @@ export interface GetMeUseCaseDeps {
 export class GetMeUseCase {
   constructor(private readonly deps: GetMeUseCaseDeps) {}
 
-  async execute(userId: string): Promise<PublicUser> {
+  async execute(userId: string): Promise<MeResult> {
     const user = await this.deps.userRepository.findById(userId);
     if (user === null) {
       throw new UserNotFoundError();
     }
 
-    return user;
+    return { ...user, cloudEnabled: this.deps.cloudAccessPolicy.isCloudEnabled(user.email) };
   }
 }
