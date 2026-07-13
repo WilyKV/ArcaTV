@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient, type UseMutationResult, type Use
 
 import type { AddFavorite, FavoriteResponse, ListFavoritesResponse } from '@arcatv/shared';
 
-import { addFavorite, listFavorites, removeFavorite } from '../../../lib/api/endpoints/favorites.api.js';
+import { addFavorite, listFavorites, removeFavorite } from '../../../lib/api/endpoints/favorites.storage.js';
 
 export function useFavorites(): UseQueryResult<ListFavoritesResponse> {
   return useQuery({ queryKey: ['favorites'], queryFn: listFavorites });

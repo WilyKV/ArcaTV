@@ -6,6 +6,17 @@ import type { MeResponse, RegisterRequest } from '@arcatv/shared';
 import * as authApi from '../lib/api/endpoints/auth.api.js';
 import { registerUnauthorizedHandler } from '../lib/api/client.js';
 import { tokenStore } from '../lib/auth/token-store.js';
+import { storageModeStore } from '../lib/storage/storage-mode.js';
+
+/**
+ * Sync the Local-First storage strategy with the resolved session: a
+ * server-authorized (`cloudEnabled`) user persists to the cloud, everyone else
+ * stays local-first in their own browser. Kept next to every setUser(me) call
+ * so the two never drift.
+ */
+function syncStorageMode(me: MeResponse): void {
+  storageModeStore.set(me.cloudEnabled ? 'cloud' : 'local', me.id);
+}
 
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
 
@@ -51,11 +62,13 @@ export function AuthProvider({ children, queryClient }: AuthProviderProps): JSX.
       .then((me) => {
         if (!active) return;
         setUser(me);
+        if (me !== null) syncStorageMode(me);
         setStatus('authenticated');
       })
       .catch(() => {
         if (!active) return;
         tokenStore.clear();
+        storageModeStore.clear();
         setUser(null);
         setStatus('unauthenticated');
       });
@@ -68,6 +81,7 @@ export function AuthProvider({ children, queryClient }: AuthProviderProps): JSX.
   useEffect(() => {
     registerUnauthorizedHandler(() => {
       tokenStore.clear();
+      storageModeStore.clear();
       setUser(null);
       setStatus('unauthenticated');
       queryClient?.clear();
@@ -80,9 +94,11 @@ export function AuthProvider({ children, queryClient }: AuthProviderProps): JSX.
       tokenStore.set(accessToken);
       const me = await authApi.getMe();
       setUser(me);
+      syncStorageMode(me);
       setStatus('authenticated');
     } catch (error) {
       tokenStore.clear();
+      storageModeStore.clear();
       setUser(null);
       setStatus('unauthenticated');
       throw error;
@@ -100,6 +116,7 @@ export function AuthProvider({ children, queryClient }: AuthProviderProps): JSX.
       // Best-effort: the session is cleared locally regardless of network errors.
     } finally {
       tokenStore.clear();
+      storageModeStore.clear();
       setUser(null);
       setStatus('unauthenticated');
     }

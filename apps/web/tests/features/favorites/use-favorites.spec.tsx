@@ -33,7 +33,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { JSX, ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AddFavorite, FavoriteResponse, ListFavoritesResponse } from '@arcatv/shared';
 
@@ -52,6 +52,7 @@ import {
   useFavorites,
   useRemoveFavorite,
 } from '../../../src/features/favorites/hooks/use-favorites.js';
+import { storageModeStore } from '../../../src/lib/storage/storage-mode.js';
 
 const showFavorite: FavoriteResponse = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -82,8 +83,15 @@ function newQueryClient(): QueryClient {
 }
 
 describe('use-favorites', () => {
+  beforeEach(() => {
+    // The hooks route through the favorites.storage facade; pin the cloud
+    // strategy so these assertions exercise the mocked favorites.api client.
+    storageModeStore.set('cloud', '9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d');
+  });
+
   afterEach(() => {
     vi.clearAllMocks();
+    storageModeStore.clear();
   });
 
   describe('useFavorites', () => {
