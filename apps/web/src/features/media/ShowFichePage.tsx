@@ -144,7 +144,7 @@ export function ShowFichePage(): JSX.Element {
             <SeasonsAccordion
               seasons={seasons}
               onToggleEpisodeWatched={watchActions.toggleEpisode}
-              onMarkSeasonWatched={watchActions.markSeason}
+              onToggleSeasonWatched={watchActions.toggleSeason}
               posterPath={data.show.posterPath}
             />
           )}

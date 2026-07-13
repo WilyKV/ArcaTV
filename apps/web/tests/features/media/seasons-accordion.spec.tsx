@@ -102,15 +102,15 @@ const seasonEmpty: Seasons[number] = {
 
 function renderAccordion(seasons: Seasons) {
   const onToggleEpisodeWatched = vi.fn();
-  const onMarkSeasonWatched = vi.fn();
+  const onToggleSeasonWatched = vi.fn();
   render(
     <SeasonsAccordion
       seasons={seasons}
       onToggleEpisodeWatched={onToggleEpisodeWatched}
-      onMarkSeasonWatched={onMarkSeasonWatched}
+      onToggleSeasonWatched={onToggleSeasonWatched}
     />,
   );
-  return { onToggleEpisodeWatched, onMarkSeasonWatched };
+  return { onToggleEpisodeWatched, onToggleSeasonWatched };
 }
 
 describe('SeasonsAccordion', () => {
@@ -346,19 +346,19 @@ describe('SeasonsAccordion', () => {
       expect(onToggleEpisodeWatched).toHaveBeenCalledWith('22222222-2222-4222-8222-222222222222', true);
     });
 
-    it('should not call onMarkSeasonWatched when toggling a single episode', async () => {
+    it('should not call onToggleSeasonWatched when toggling a single episode', async () => {
       const user = userEvent.setup();
-      const { onMarkSeasonWatched } = renderAccordion([season1Partial]);
+      const { onToggleSeasonWatched } = renderAccordion([season1Partial]);
 
       await user.click(screen.getByRole('button', { name: new RegExp(i18n.t('media.season', { number: 1 })) }));
       const unwatchedToggle = screen.getByRole('checkbox', { name: i18n.t('media.episodes.toggleWatched'), checked: false });
       await user.click(unwatchedToggle);
 
-      expect(onMarkSeasonWatched).not.toHaveBeenCalled();
+      expect(onToggleSeasonWatched).not.toHaveBeenCalled();
     });
   });
 
-  describe('"mark season watched" button', () => {
+  describe('"mark season watched" toggle button', () => {
     it('should render a "mark season watched" button per season labelled with the markSeason i18n key', () => {
       renderAccordion([season1Partial]);
 
@@ -367,25 +367,43 @@ describe('SeasonsAccordion', () => {
       ).toBeInTheDocument();
     });
 
-    it('should call onMarkSeasonWatched(seasonNumber) with the exact season number when clicked, and never call onToggleEpisodeWatched', async () => {
+    it('should call onToggleSeasonWatched(seasonNumber, true) for an incomplete season, and never onToggleEpisodeWatched', async () => {
       const user = userEvent.setup();
-      const { onMarkSeasonWatched, onToggleEpisodeWatched } = renderAccordion([season1Partial]);
+      const { onToggleSeasonWatched, onToggleEpisodeWatched } = renderAccordion([season1Partial]);
 
       await user.click(screen.getByRole('button', { name: i18n.t('media.episodes.markSeason') }));
 
-      expect(onMarkSeasonWatched).toHaveBeenCalledTimes(1);
-      expect(onMarkSeasonWatched).toHaveBeenCalledWith(1);
+      expect(onToggleSeasonWatched).toHaveBeenCalledTimes(1);
+      expect(onToggleSeasonWatched).toHaveBeenCalledWith(1, true);
       expect(onToggleEpisodeWatched).not.toHaveBeenCalled();
     });
 
-    it('should call onMarkSeasonWatched(0) for the specials season', async () => {
+    it('should call onToggleSeasonWatched(seasonNumber, false) for a season that is already complete (unmark)', async () => {
       const user = userEvent.setup();
-      const { onMarkSeasonWatched } = renderAccordion([season0Specials]);
+      const { onToggleSeasonWatched } = renderAccordion([season2Complete]);
+
+      await user.click(screen.getByRole('button', { name: i18n.t('media.episodes.markSeason') }));
+
+      expect(onToggleSeasonWatched).toHaveBeenCalledWith(2, false);
+    });
+
+    it('should reflect the season completeness via aria-pressed on the toggle button', () => {
+      renderAccordion([season2Complete]);
+
+      expect(screen.getByRole('button', { name: i18n.t('media.episodes.markSeason') })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    });
+
+    it('should call onToggleSeasonWatched(0, true) for the incomplete specials season', async () => {
+      const user = userEvent.setup();
+      const { onToggleSeasonWatched } = renderAccordion([season0Specials]);
 
       const markSeasonButton = screen.getAllByRole('button', { name: i18n.t('media.episodes.markSeason') })[0]!;
       await user.click(markSeasonButton);
 
-      expect(onMarkSeasonWatched).toHaveBeenCalledWith(0);
+      expect(onToggleSeasonWatched).toHaveBeenCalledWith(0, true);
     });
 
     it('should still render a "mark season watched" button for an empty season without throwing', () => {

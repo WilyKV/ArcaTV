@@ -91,6 +91,10 @@ describe('TrackingController mutation routes — throttler isolation (SkipThrott
       handler: TrackingController.prototype.markSeasonWatched,
     },
     {
+      description: 'unmarkSeasonWatched (DELETE items/:trackedItemId/seasons/:seasonNumber/watched)',
+      handler: TrackingController.prototype.unmarkSeasonWatched,
+    },
+    {
       description: 'markShowWatched (POST items/:trackedItemId/watched)',
       handler: TrackingController.prototype.markShowWatched,
     },

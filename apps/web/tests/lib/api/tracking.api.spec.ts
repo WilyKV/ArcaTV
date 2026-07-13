@@ -59,6 +59,7 @@ import {
   markEpisodeWatched,
   markSeasonWatched,
   markShowWatched,
+  unmarkSeasonWatched,
   updateTrackedItemStatus,
 } from '../../../src/lib/api/endpoints/tracking.api.js';
 import { ApiError } from '../../../src/lib/api/errors.js';
@@ -643,6 +644,25 @@ describe('tracking.api', () => {
       await expect(
         markEpisodeWatched(EPISODE_ID, { watchedAt: '2999-01-01T00:00:00.000Z' }),
       ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    });
+  });
+
+  describe('unmarkSeasonWatched', () => {
+    const seasonNumber = 2;
+
+    it('should DELETE /tracking/items/:trackedItemId/seasons/:seasonNumber/watched and return the parsed count', async () => {
+      const { callLogFor } = mockFetch({
+        [`DELETE /tracking/items/${TRACKED_ITEM_ID}/seasons/${seasonNumber}/watched`]: jsonResponse(
+          200,
+          sampleBulkMarkWatchedResponse,
+        ),
+      });
+
+      const result = await unmarkSeasonWatched(TRACKED_ITEM_ID, seasonNumber);
+
+      const [call] = callLogFor(`DELETE /tracking/items/${TRACKED_ITEM_ID}/seasons/${seasonNumber}/watched`);
+      expect(call!.init?.method).toBe('DELETE');
+      expect(result).toEqual(sampleBulkMarkWatchedResponse);
     });
   });
 

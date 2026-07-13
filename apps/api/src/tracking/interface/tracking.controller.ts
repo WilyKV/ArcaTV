@@ -37,6 +37,7 @@ import { GetWatchedEpisodesUseCase } from '../application/use-cases/get-watched-
 import { ListLibraryUseCase } from '../application/use-cases/list-library.use-case.js';
 import { MarkEpisodeWatchedUseCase } from '../application/use-cases/mark-episode-watched.use-case.js';
 import { MarkSeasonWatchedUseCase } from '../application/use-cases/mark-season-watched.use-case.js';
+import { UnmarkSeasonWatchedUseCase } from '../application/use-cases/unmark-season-watched.use-case.js';
 import { MarkShowWatchedUseCase } from '../application/use-cases/mark-show-watched.use-case.js';
 import { MarkUpToEpisodeUseCase } from '../application/use-cases/mark-up-to-episode.use-case.js';
 import { GetStatsUseCase } from '../application/use-cases/get-stats.use-case.js';
@@ -98,6 +99,7 @@ export class TrackingController {
     private readonly markEpisodeWatchedUseCase: MarkEpisodeWatchedUseCase,
     private readonly unmarkEpisodeWatchedUseCase: UnmarkEpisodeWatchedUseCase,
     private readonly markSeasonWatchedUseCase: MarkSeasonWatchedUseCase,
+    private readonly unmarkSeasonWatchedUseCase: UnmarkSeasonWatchedUseCase,
     private readonly markShowWatchedUseCase: MarkShowWatchedUseCase,
     private readonly markUpToEpisodeUseCase: MarkUpToEpisodeUseCase,
     private readonly listLibraryUseCase: ListLibraryUseCase,
@@ -448,6 +450,40 @@ export class TrackingController {
     @Param() params: MarkSeasonWatchedParamDto,
   ): Promise<BulkMarkWatchedResponse> {
     const result = await this.markSeasonWatchedUseCase.execute({
+      userId,
+      trackedItemId: params.trackedItemId,
+      seasonNumber: params.seasonNumber,
+    });
+    return bulkMarkWatchedResponseSchema.parse(result);
+  }
+
+  @Delete('items/:trackedItemId/seasons/:seasonNumber/watched')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
+  @SkipThrottle({
+    default: true,
+    'catalog-search': true,
+    'catalog-detail': true,
+    'favorites-mutation': true,
+    'lists-mutation': true,
+    'ratings-mutation': true,
+    'import-mutation': true,
+  })
+  @ApiOkResponse({
+    type: BulkMarkWatchedResponseDto,
+    description: 'Count of previously-watched episodes of the season whose watch mark was removed (0 for a movie).',
+  })
+  @ApiResponse({
+    status: 404,
+    type: TrackingProblemDetailsDto,
+    description: "No such tracked item, or it doesn't belong to the caller (code TRACKED_ITEM_NOT_FOUND).",
+  })
+  async unmarkSeasonWatched(
+    @CurrentUser() userId: string,
+    @Param() params: MarkSeasonWatchedParamDto,
+  ): Promise<BulkMarkWatchedResponse> {
+    const result = await this.unmarkSeasonWatchedUseCase.execute({
       userId,
       trackedItemId: params.trackedItemId,
       seasonNumber: params.seasonNumber,

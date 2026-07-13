@@ -232,6 +232,13 @@ export class PrismaTrackingRepository {
     await this.prisma.episodeWatch.deleteMany({ where: { userId, episodeId } });
   }
 
+  /** Bulk-remove the caller's watch marks for several episodes (inverse of markManyWatched). */
+  async deleteManyWatched(input: { userId: string; episodeIds: string[] }): Promise<void> {
+    await this.prisma.episodeWatch.deleteMany({
+      where: { userId: input.userId, episodeId: { in: input.episodeIds } },
+    });
+  }
+
   /**
    * review point 3 (perf): a single `createMany` statement instead of N
    * sequential `upsert`s wrapped in `$transaction`. Both callers

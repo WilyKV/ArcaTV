@@ -435,8 +435,8 @@ Optimisation mobile-first et installation PWA.
 | Élément | État | Notes |
 |---------|------|-------|
 | Tests partagés | ✅ ~584 | Zod contracts (import* [+title/mediaType], library*, upcoming* [E4], profile*, et al.) |
-| Tests web | ✅ ~1165 | React + TanStack (import + Library v2 + E4 + Profil + fiches : MediaActionBar, seasons accordion) |
-| Tests API (unit) | ✅ ~1303 | Jest + Prisma (+ GetUpcomingEpisodes + profile use-cases + extraction titre import + MarkShowWatched) |
+| Tests web | ✅ ~1166 | React + TanStack (import + Library v2 + E4 + Profil + fiches : MediaActionBar, seasons accordion toggle) |
+| Tests API (unit) | ✅ ~1310 | Jest + Prisma (+ profile + MarkShowWatched + épisodes par tmdbId + UnmarkSeasonWatched) |
 | Tests API (intégration) | ✅ ~485+ | Testcontainers + TMDB mocké (import, tracking, +findUpcomingEpisodes [E4], +PrismaProfileRepository [profil/social]) |
 | Typecheck (monorepo) | ✅ Propre | `pnpm -w typecheck` (1 warning react-refresh connu/tracé) |
 | Lint (monorepo) | ✅ Propre | ESLint + Prettier |
@@ -643,6 +643,15 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 - [x] **Accordéon épisodes toujours affiché** (même série non suivie) : nouvel endpoint `GET /tracking/shows/:tmdbId/episodes` (`GetShowEpisodesViewByTmdbUseCase`, résout la série par tmdbId, fusionne le statut vu — sans exiger de TrackedItem) + hook `useShowEpisodesByTmdb`. Le marquage (épisode/saison) **auto-suit la série** au 1er clic (`useShowWatchActions`), comme TV Time.
 - [x] **Endpoint web + hook** `updateTrackedItemStatus` (change PLANNED/COMPLETED) réutilisant `PATCH /tracking/items/:id/status`.
 - [x] Tests : `MarkShowWatchedUseCase` (unit), endpoints web (markShowWatched, updateTrackedItemStatus), `MediaActionBar` (rendu + états + actions), i18n fr/en (`media.actions.*`), specs de fiches mises à jour (MediaActionBar).
+
+---
+
+## ✅ Fiches séries — correctifs suivi (mobile + toggle saison)
+
+- [x] **Accordéon saisons responsive** : l'en-tête de saison débordait à droite sur mobile (bouton « marquer la saison » long + barre de progression + libellé). Corrigé : en-tête `flex-wrap`, libellé tronqué (`min-w-0 truncate`), bouton saison **icône seule sur mobile** (texte `hidden sm:inline`). Supprime le scroll horizontal de la page — qui rendait aussi les boutons ronds « À voir »/« Déjà regardé » difficiles à toucher.
+- [x] **« Marquer la saison vue » redevient décochable** : le bouton saison est désormais un **toggle** (`aria-pressed`, vert quand complète). Nouvel endpoint `DELETE /tracking/items/:id/seasons/:seasonNumber/watched` (`UnmarkSeasonWatchedUseCase` + repo `deleteManyWatched`) ; `useShowWatchActions.toggleSeason(seasonNumber, nextWatched)` marque ou dé-marque toute la saison.
+- [x] **« À voir » / « Déjà regardé » série entière** : confirmés fonctionnels (barre d'actions → PLANNED / markShowWatched) ; l'inaccessibilité venait du débordement mobile ci-dessus.
+- [x] Tests : `UnmarkSeasonWatchedUseCase` (unit) + skip-throttle, endpoint web `unmarkSeasonWatched`, accordéon (toggle saison mark/unmark, aria-pressed), show-fiche (toggleSeason).
 
 ---
 

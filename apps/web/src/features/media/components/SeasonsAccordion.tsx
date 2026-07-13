@@ -11,7 +11,8 @@ type Episode = Season['episodes'][number];
 export interface SeasonsAccordionProps {
   readonly seasons: Seasons;
   readonly onToggleEpisodeWatched: (episodeId: string, nextWatched: boolean) => void;
-  readonly onMarkSeasonWatched: (seasonNumber: number) => void;
+  /** Toggle a whole season: `nextWatched` true marks it watched, false unmarks it. */
+  readonly onToggleSeasonWatched: (seasonNumber: number, nextWatched: boolean) => void;
   /** Optional show poster, rendered as a faint backdrop behind each open season's episodes. */
   readonly posterPath?: string | null;
 }
@@ -92,27 +93,27 @@ interface SeasonPanelProps {
   readonly posterPath?: string | null | undefined;
   readonly onToggleOpen: () => void;
   readonly onToggleEpisodeWatched: (episodeId: string, nextWatched: boolean) => void;
-  readonly onMarkSeasonWatched: (seasonNumber: number) => void;
+  readonly onToggleSeasonWatched: (seasonNumber: number, nextWatched: boolean) => void;
 }
 
 function SeasonHeader({
   season,
   isOpen,
   onToggleOpen,
-  onMarkSeasonWatched,
+  onToggleSeasonWatched,
 }: Omit<SeasonPanelProps, 'onToggleEpisodeWatched' | 'posterPath'>): JSX.Element {
   const { t } = useTranslation();
   const isComplete = season.totalCount > 0 && season.watchedCount >= season.totalCount;
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <button
         type="button"
         aria-expanded={isOpen}
         onClick={onToggleOpen}
-        className="flex flex-1 items-center justify-between gap-2 text-left text-sm font-medium text-slate-100"
+        className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left text-sm font-medium text-slate-100"
       >
-        <span className="flex items-center gap-1.5">
+        <span className="flex min-w-0 items-center gap-1.5">
           <svg
             viewBox="0 0 24 24"
             width="14"
@@ -125,19 +126,21 @@ function SeasonHeader({
           >
             <path d="m9 6 6 6-6 6" />
           </svg>
-          {seasonLabel(t, season.seasonNumber)}
+          <span className="truncate">{seasonLabel(t, season.seasonNumber)}</span>
         </span>
-        <span className="text-xs text-slate-400">
+        <span className="shrink-0 text-xs text-slate-400">
           {season.watchedCount}/{season.totalCount}
         </span>
       </button>
       <SeasonProgress watchedCount={season.watchedCount} totalCount={season.totalCount} />
       <button
         type="button"
-        onClick={() => onMarkSeasonWatched(season.seasonNumber)}
+        aria-label={t('media.episodes.markSeason')}
+        aria-pressed={isComplete}
+        onClick={() => onToggleSeasonWatched(season.seasonNumber, !isComplete)}
         className={`flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-xs transition-colors ${
           isComplete
-            ? 'border-emerald-600 text-emerald-400'
+            ? 'border-emerald-600 bg-emerald-600/10 text-emerald-400'
             : 'border-slate-700 text-slate-200 hover:border-slate-500'
         }`}
       >
@@ -145,7 +148,7 @@ function SeasonHeader({
           <path d="M1.5 12S5 5 12 5s10.5 7 10.5 7S19 19 12 19 1.5 12 1.5 12z" />
           <circle cx="12" cy="12" r="3" />
         </svg>
-        {t('media.episodes.markSeason')}
+        <span className="hidden sm:inline">{t('media.episodes.markSeason')}</span>
       </button>
     </div>
   );
@@ -157,7 +160,7 @@ function SeasonPanel({
   posterPath,
   onToggleOpen,
   onToggleEpisodeWatched,
-  onMarkSeasonWatched,
+  onToggleSeasonWatched,
 }: SeasonPanelProps): JSX.Element {
   const backdrop = posterPath != null ? `${TMDB_IMAGE_BASE}${posterPath}` : null;
 
@@ -167,7 +170,7 @@ function SeasonPanel({
         season={season}
         isOpen={isOpen}
         onToggleOpen={onToggleOpen}
-        onMarkSeasonWatched={onMarkSeasonWatched}
+        onToggleSeasonWatched={onToggleSeasonWatched}
       />
       {isOpen && (
         <div className="relative overflow-hidden rounded-md">
@@ -204,7 +207,7 @@ function SeasonPanel({
 export function SeasonsAccordion({
   seasons,
   onToggleEpisodeWatched,
-  onMarkSeasonWatched,
+  onToggleSeasonWatched,
   posterPath,
 }: SeasonsAccordionProps): JSX.Element {
   const [openSeasons, setOpenSeasons] = useState<ReadonlySet<number>>(new Set());
@@ -231,7 +234,7 @@ export function SeasonsAccordion({
           posterPath={posterPath}
           onToggleOpen={() => toggleOpen(season.seasonNumber)}
           onToggleEpisodeWatched={onToggleEpisodeWatched}
-          onMarkSeasonWatched={onMarkSeasonWatched}
+          onToggleSeasonWatched={onToggleSeasonWatched}
         />
       ))}
     </div>

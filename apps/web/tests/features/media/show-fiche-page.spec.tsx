@@ -225,7 +225,7 @@ interface UseShowEpisodesByTmdbResult {
 
 interface UseShowWatchActionsResult {
   readonly toggleEpisode: (episodeId: string, nextWatched: boolean) => void;
-  readonly markSeason: (seasonNumber: number) => void;
+  readonly toggleSeason: (seasonNumber: number, nextWatched: boolean) => void;
   readonly isBusy: boolean;
 }
 
@@ -532,7 +532,7 @@ function idleUnmarkEpisodeWatched(mutate: (episodeId: string) => void = vi.fn())
 // the captured `vi.fn()`.
 
 function idleWatchActions(overrides: Partial<UseShowWatchActionsResult> = {}): UseShowWatchActionsResult {
-  return { toggleEpisode: vi.fn(), markSeason: vi.fn(), isBusy: false, ...overrides };
+  return { toggleEpisode: vi.fn(), toggleSeason: vi.fn(), isBusy: false, ...overrides };
 }
 
 // --- E5 tranche 2 default for useWatchProviders -----------------------------
@@ -983,16 +983,16 @@ describe('ShowFichePage', () => {
       expect(screen.queryByRole('button', { name: i18n.t('media.episodes.markSeason') })).not.toBeInTheDocument();
     });
 
-    it('should call watchActions.markSeason with the season number when the "mark season" button is clicked', async () => {
-      const markSeason = vi.fn();
-      useShowWatchActionsMock.mockReturnValue(idleWatchActions({ markSeason }));
+    it('should call watchActions.toggleSeason with (seasonNumber, true) for an incomplete season', async () => {
+      const toggleSeason = vi.fn();
+      useShowWatchActionsMock.mockReturnValue(idleWatchActions({ toggleSeason }));
       const user = userEvent.setup();
 
       renderShowFichePage(1399);
 
       await user.click(await screen.findByRole('button', { name: i18n.t('media.episodes.markSeason') }));
 
-      expect(markSeason).toHaveBeenCalledWith(1);
+      expect(toggleSeason).toHaveBeenCalledWith(1, true);
     });
 
     it('should call watchActions.toggleEpisode with (episodeId, true) when an unwatched episode is checked via the accordion', async () => {

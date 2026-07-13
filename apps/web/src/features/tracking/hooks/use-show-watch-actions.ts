@@ -7,11 +7,12 @@ import {
   markEpisodeWatched,
   markSeasonWatched,
   unmarkEpisodeWatched,
+  unmarkSeasonWatched,
 } from '../../../lib/api/endpoints/tracking.api.js';
 
 export interface ShowWatchActions {
   readonly toggleEpisode: (episodeId: string, nextWatched: boolean) => void;
-  readonly markSeason: (seasonNumber: number) => void;
+  readonly toggleSeason: (seasonNumber: number, nextWatched: boolean) => void;
   readonly isBusy: boolean;
 }
 
@@ -52,16 +53,21 @@ export function useShowWatchActions(tmdbId: number, tracked: LibraryItem | null)
   });
 
   const seasonMutation = useMutation({
-    mutationFn: async (seasonNumber: number) => {
-      const trackedItemId = await ensureTracked();
-      await markSeasonWatched(trackedItemId, seasonNumber);
+    mutationFn: async ({ seasonNumber, nextWatched }: { seasonNumber: number; nextWatched: boolean }) => {
+      if (nextWatched) {
+        const trackedItemId = await ensureTracked();
+        await markSeasonWatched(trackedItemId, seasonNumber);
+      } else if (tracked !== null) {
+        // Nothing to unmark on a show that isn't tracked yet.
+        await unmarkSeasonWatched(tracked.trackedItemId, seasonNumber);
+      }
     },
     onSuccess: invalidate,
   });
 
   return {
     toggleEpisode: (episodeId, nextWatched) => toggleMutation.mutate({ episodeId, nextWatched }),
-    markSeason: (seasonNumber) => seasonMutation.mutate(seasonNumber),
+    toggleSeason: (seasonNumber, nextWatched) => seasonMutation.mutate({ seasonNumber, nextWatched }),
     isBusy: toggleMutation.isPending || seasonMutation.isPending,
   };
 }
