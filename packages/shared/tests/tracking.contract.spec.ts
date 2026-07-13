@@ -6,7 +6,9 @@ import {
   DEFAULT_LIBRARY_SORT,
   DEFAULT_LIBRARY_SORT_ORDER,
   DEFAULT_TRACKED_ITEM_STATUS,
+  DEFAULT_UPCOMING_LIMIT,
   MAX_LIBRARY_PAGE_SIZE,
+  MAX_UPCOMING_LIMIT,
   addTrackedItemSchema,
   bulkMarkWatchedResponseSchema,
   episodeIdParamSchema,
@@ -30,6 +32,9 @@ import {
   trackedItemMediaTypeSchema,
   trackedItemResponseSchema,
   updateTrackedItemStatusSchema,
+  upcomingEpisodeSchema,
+  upcomingEpisodesResponseSchema,
+  upcomingQuerySchema,
   WATCHED_AT_FUTURE_TOLERANCE_MS,
   WATCHED_AT_MIN,
   watchedEpisodesResponseSchema,
@@ -1178,5 +1183,109 @@ describe('statsResponseSchema', () => {
 
   it('rejects an unknown extra top-level field (.strict(), no per-genre breakdown leaking through)', () => {
     expect(statsResponseSchema.safeParse({ ...VALID_STATS, genreBreakdown: [] }).success).toBe(false);
+  });
+});
+
+describe('upcomingQuerySchema', () => {
+  it('defaults limit to DEFAULT_UPCOMING_LIMIT when omitted', () => {
+    const parsed = upcomingQuerySchema.parse({});
+    expect(parsed.limit).toBe(DEFAULT_UPCOMING_LIMIT);
+  });
+
+  it('coerces a numeric string limit (query params arrive as strings)', () => {
+    const parsed = upcomingQuerySchema.parse({ limit: '25' });
+    expect(parsed.limit).toBe(25);
+  });
+
+  it('accepts the maximum limit', () => {
+    expect(upcomingQuerySchema.safeParse({ limit: MAX_UPCOMING_LIMIT }).success).toBe(true);
+  });
+
+  it('rejects a limit above the maximum', () => {
+    expect(upcomingQuerySchema.safeParse({ limit: MAX_UPCOMING_LIMIT + 1 }).success).toBe(false);
+  });
+
+  it('rejects a zero or negative limit', () => {
+    expect(upcomingQuerySchema.safeParse({ limit: 0 }).success).toBe(false);
+    expect(upcomingQuerySchema.safeParse({ limit: -3 }).success).toBe(false);
+  });
+
+  it('rejects a non-integer limit', () => {
+    expect(upcomingQuerySchema.safeParse({ limit: 2.5 }).success).toBe(false);
+  });
+
+  it('rejects an unknown extra field (.strict())', () => {
+    expect(upcomingQuerySchema.safeParse({ limit: 10, offset: 5 }).success).toBe(false);
+  });
+});
+
+describe('upcomingEpisodeSchema', () => {
+  const VALID_UPCOMING = {
+    showTmdbId: 1399,
+    showTitle: 'Game of Thrones',
+    posterPath: '/poster.jpg',
+    episodeId: VALID_UUID,
+    seasonNumber: 8,
+    episodeNumber: 3,
+    title: 'The Long Night',
+    airDate: '2026-08-01',
+  };
+
+  it('accepts a well-formed upcoming episode', () => {
+    expect(upcomingEpisodeSchema.safeParse(VALID_UPCOMING).success).toBe(true);
+  });
+
+  it('accepts a null posterPath and a null title', () => {
+    expect(
+      upcomingEpisodeSchema.safeParse({ ...VALID_UPCOMING, posterPath: null, title: null }).success,
+    ).toBe(true);
+  });
+
+  it('rejects a null airDate (upcoming episodes always have a known air date)', () => {
+    expect(upcomingEpisodeSchema.safeParse({ ...VALID_UPCOMING, airDate: null }).success).toBe(false);
+  });
+
+  it('rejects an ISO datetime airDate (date-only expected)', () => {
+    expect(upcomingEpisodeSchema.safeParse({ ...VALID_UPCOMING, airDate: '2026-08-01T00:00:00Z' }).success).toBe(
+      false,
+    );
+  });
+
+  it('rejects a missing airDate', () => {
+    const { airDate: _omit, ...withoutAirDate } = VALID_UPCOMING;
+    expect(upcomingEpisodeSchema.safeParse(withoutAirDate).success).toBe(false);
+  });
+
+  it('rejects an empty showTitle', () => {
+    expect(upcomingEpisodeSchema.safeParse({ ...VALID_UPCOMING, showTitle: '' }).success).toBe(false);
+  });
+
+  it('rejects an unknown extra field (.strict())', () => {
+    expect(upcomingEpisodeSchema.safeParse({ ...VALID_UPCOMING, watched: false }).success).toBe(false);
+  });
+});
+
+describe('upcomingEpisodesResponseSchema', () => {
+  const VALID_UPCOMING = {
+    showTmdbId: 1399,
+    showTitle: 'Game of Thrones',
+    posterPath: null,
+    episodeId: VALID_UUID,
+    seasonNumber: 1,
+    episodeNumber: 1,
+    title: null,
+    airDate: '2026-08-01',
+  };
+
+  it('accepts an empty episode list (nothing upcoming)', () => {
+    expect(upcomingEpisodesResponseSchema.safeParse({ episodes: [] }).success).toBe(true);
+  });
+
+  it('accepts a populated episode list', () => {
+    expect(upcomingEpisodesResponseSchema.safeParse({ episodes: [VALID_UPCOMING] }).success).toBe(true);
+  });
+
+  it('rejects an unknown extra top-level field (.strict())', () => {
+    expect(upcomingEpisodesResponseSchema.safeParse({ episodes: [], total: 0 }).success).toBe(false);
   });
 });

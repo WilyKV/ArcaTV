@@ -13,6 +13,7 @@ import { GetNextEpisodeUseCase } from '../application/use-cases/get-next-episode
 import { GetProgressUseCase } from '../application/use-cases/get-progress.use-case.js';
 import { GetShowEpisodesViewUseCase } from '../application/use-cases/get-show-episodes-view.use-case.js';
 import { GetStatsUseCase } from '../application/use-cases/get-stats.use-case.js';
+import { GetUpcomingEpisodesUseCase } from '../application/use-cases/get-upcoming-episodes.use-case.js';
 import { GetWatchedEpisodesUseCase } from '../application/use-cases/get-watched-episodes.use-case.js';
 import { ListLibraryUseCase } from '../application/use-cases/list-library.use-case.js';
 import { MarkEpisodeWatchedUseCase } from '../application/use-cases/mark-episode-watched.use-case.js';
@@ -213,6 +214,15 @@ function trackedItemReader(
       inject: [PrismaTrackingRepository],
       useFactory: (repository: PrismaTrackingRepository): GetStatsUseCase =>
         new GetStatsUseCase({ statsReader: { readStats: (userId) => repository.readStats(userId) } }),
+    },
+    {
+      provide: GetUpcomingEpisodesUseCase,
+      inject: [PrismaTrackingRepository, SystemClock],
+      useFactory: (repository: PrismaTrackingRepository, clock: SystemClock): GetUpcomingEpisodesUseCase =>
+        new GetUpcomingEpisodesUseCase({
+          upcomingReader: { findUpcoming: (input) => repository.findUpcomingEpisodes(input) },
+          clock,
+        }),
     },
   ],
 })

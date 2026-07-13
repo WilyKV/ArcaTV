@@ -90,10 +90,17 @@ describe('MorePage', () => {
     expect(link).toHaveAttribute('href', '/stats');
   });
 
-  it('should render exactly 5 links', () => {
+  it('should render a link to /calendar labelled nav.calendar', () => {
     render(<MorePage />);
 
-    expect(screen.getAllByRole('link')).toHaveLength(5);
+    const link = screen.getByRole('link', { name: i18n.t('nav.calendar') });
+    expect(link).toHaveAttribute('href', '/calendar');
+  });
+
+  it('should render exactly 6 links', () => {
+    render(<MorePage />);
+
+    expect(screen.getAllByRole('link')).toHaveLength(6);
   });
 
   // RED — PWA install visibility. Green wires <InstallButton /> into

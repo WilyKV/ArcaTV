@@ -44,6 +44,7 @@ import {
   type ShowEpisodesViewResponse,
   type StatsResponse,
   type TrackedItemResponse,
+  type UpcomingEpisodesResponse,
 } from '@arcatv/shared';
 
 import {
@@ -53,6 +54,7 @@ import {
   getProgress,
   getShowEpisodesView,
   getStats,
+  getUpcoming,
   markEpisodeWatched,
   markSeasonWatched,
 } from '../../../src/lib/api/endpoints/tracking.api.js';
@@ -918,6 +920,86 @@ describe('tracking.api', () => {
       mockFetch({ 'GET /tracking/stats': jsonResponse(200, malformedBody) });
 
       await expect(getStats()).rejects.toBeInstanceOf(ZodError);
+    });
+  });
+
+  // --- E4 addition below: getUpcoming (Calendrier « À venir ») -------------
+
+  describe('getUpcoming', () => {
+    const sampleUpcoming: UpcomingEpisodesResponse = {
+      episodes: [
+        {
+          showTmdbId: 1399,
+          showTitle: 'Game of Thrones',
+          posterPath: '/poster.jpg',
+          episodeId: '11111111-1111-4111-8111-111111111111',
+          seasonNumber: 8,
+          episodeNumber: 3,
+          title: 'The Long Night',
+          airDate: '2026-08-01',
+        },
+      ],
+    };
+
+    it('should call GET /tracking/upcoming', async () => {
+      const { callLogFor } = mockFetch({ 'GET /tracking/upcoming': jsonResponse(200, sampleUpcoming) });
+
+      await getUpcoming();
+
+      const [call] = callLogFor('GET /tracking/upcoming');
+      expect(call).toBeDefined();
+      const url = new URL(call!.url);
+      expect(url.pathname).toContain('/tracking/upcoming');
+    });
+
+    it('should include the Authorization Bearer header using the stored access token', async () => {
+      tokenStore.set('test-token-456');
+      const { callLogFor } = mockFetch({ 'GET /tracking/upcoming': jsonResponse(200, sampleUpcoming) });
+
+      await getUpcoming();
+
+      const [call] = callLogFor('GET /tracking/upcoming');
+      expect(getRequestHeader(call!.init, 'Authorization')).toBe('Bearer test-token-456');
+    });
+
+    it('should forward a limit as a query parameter when provided', async () => {
+      const { callLogFor } = mockFetch({ 'GET /tracking/upcoming': jsonResponse(200, sampleUpcoming) });
+
+      await getUpcoming(10);
+
+      const [call] = callLogFor('GET /tracking/upcoming');
+      const url = new URL(call!.url);
+      expect(url.searchParams.get('limit')).toBe('10');
+    });
+
+    it('should return the parsed upcoming response when the request succeeds', async () => {
+      mockFetch({ 'GET /tracking/upcoming': jsonResponse(200, sampleUpcoming) });
+
+      const result = await getUpcoming();
+
+      expect(result).toEqual(sampleUpcoming);
+    });
+
+    it('should throw an ApiError when the request fails', async () => {
+      mockFetch({ 'GET /tracking/upcoming': problemResponse(500, { title: 'Internal Server Error' }) });
+
+      await expect(getUpcoming()).rejects.toBeInstanceOf(ApiError);
+    });
+
+    it('should reject with a ZodError when an episode carries a null airDate (contract violation)', async () => {
+      const malformedBody = {
+        episodes: [{ ...sampleUpcoming.episodes[0], airDate: null }],
+      };
+      mockFetch({ 'GET /tracking/upcoming': jsonResponse(200, malformedBody) });
+
+      await expect(getUpcoming()).rejects.toBeInstanceOf(ZodError);
+    });
+
+    it('should reject with a ZodError when the response carries an unexpected extra field (.strict())', async () => {
+      const malformedBody = { ...sampleUpcoming, total: 1 };
+      mockFetch({ 'GET /tracking/upcoming': jsonResponse(200, malformedBody) });
+
+      await expect(getUpcoming()).rejects.toBeInstanceOf(ZodError);
     });
   });
 });

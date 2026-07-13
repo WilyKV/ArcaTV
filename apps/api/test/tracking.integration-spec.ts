@@ -605,4 +605,117 @@ describe('PrismaTrackingRepository (integration)', () => {
       });
     });
   });
+
+  describe('findUpcomingEpisodes (E4 — "À venir" release calendar)', () => {
+    const FROM = new Date('2026-07-13T10:00:00.000Z');
+
+    it('returns only today-or-later episodes of the caller\'s tracked shows, soonest first', async () => {
+      const user = await createUser('upcoming-main@arcatv.test');
+
+      const show = await prisma.show.create({ data: { tmdbId: 9500, title: 'Upcoming Show', posterPath: '/p.jpg' } });
+      const season = await prisma.season.create({ data: { showId: show.id, seasonNumber: 2 } });
+      // Past episode — excluded.
+      await prisma.episode.create({
+        data: { seasonId: season.id, episodeNumber: 1, airDate: new Date('2026-07-01'), title: 'Past' },
+      });
+      // Airing exactly on FROM's date — included (boundary is inclusive).
+      const today = await prisma.episode.create({
+        data: { seasonId: season.id, episodeNumber: 2, airDate: new Date('2026-07-13'), title: 'Today' },
+      });
+      const later = await prisma.episode.create({
+        data: { seasonId: season.id, episodeNumber: 3, airDate: new Date('2026-09-01'), title: 'Later' },
+      });
+      const soon = await prisma.episode.create({
+        data: { seasonId: season.id, episodeNumber: 4, airDate: new Date('2026-08-01'), title: 'Soon' },
+      });
+      // No air date — excluded (unknown schedule).
+      await prisma.episode.create({ data: { seasonId: season.id, episodeNumber: 5, airDate: null, title: 'TBA' } });
+
+      await repository.createTrackedItem({ userId: user.id, showId: show.id, status: TrackStatus.WATCHING });
+
+      const upcoming = await repository.findUpcomingEpisodes({ userId: user.id, from: FROM, limit: 50 });
+
+      expect(upcoming.map((e) => e.episodeId)).toEqual([today.id, soon.id, later.id]);
+      expect(upcoming[0]).toMatchObject({
+        showTmdbId: 9500,
+        showTitle: 'Upcoming Show',
+        posterPath: '/p.jpg',
+        seasonNumber: 2,
+        episodeNumber: 2,
+        title: 'Today',
+      });
+    });
+
+    it('excludes episodes of DROPPED shows', async () => {
+      const user = await createUser('upcoming-dropped@arcatv.test');
+      const show = await prisma.show.create({ data: { tmdbId: 9501, title: 'Dropped Show' } });
+      const season = await prisma.season.create({ data: { showId: show.id, seasonNumber: 1 } });
+      await prisma.episode.create({
+        data: { seasonId: season.id, episodeNumber: 1, airDate: new Date('2026-08-01') },
+      });
+      await repository.createTrackedItem({ userId: user.id, showId: show.id, status: TrackStatus.DROPPED });
+
+      const upcoming = await repository.findUpcomingEpisodes({ userId: user.id, from: FROM, limit: 50 });
+
+      expect(upcoming).toEqual([]);
+    });
+
+    it('never returns another user\'s upcoming episodes, even for a show both users track', async () => {
+      const userA = await createUser('upcoming-scope-a@arcatv.test');
+      const userB = await createUser('upcoming-scope-b@arcatv.test');
+
+      const sharedShow = await prisma.show.create({ data: { tmdbId: 9502, title: 'Shared Upcoming' } });
+      const sharedSeason = await prisma.season.create({ data: { showId: sharedShow.id, seasonNumber: 1 } });
+      await prisma.episode.create({
+        data: { seasonId: sharedSeason.id, episodeNumber: 1, airDate: new Date('2026-08-15') },
+      });
+      const bOnlyShow = await prisma.show.create({ data: { tmdbId: 9503, title: 'B-only Upcoming' } });
+      const bOnlySeason = await prisma.season.create({ data: { showId: bOnlyShow.id, seasonNumber: 1 } });
+      await prisma.episode.create({
+        data: { seasonId: bOnlySeason.id, episodeNumber: 1, airDate: new Date('2026-08-20') },
+      });
+
+      await repository.createTrackedItem({ userId: userA.id, showId: sharedShow.id, status: TrackStatus.WATCHING });
+      await repository.createTrackedItem({ userId: userB.id, showId: sharedShow.id, status: TrackStatus.WATCHING });
+      await repository.createTrackedItem({ userId: userB.id, showId: bOnlyShow.id, status: TrackStatus.WATCHING });
+
+      const upcomingA = await repository.findUpcomingEpisodes({ userId: userA.id, from: FROM, limit: 50 });
+
+      expect(upcomingA.map((e) => e.showTmdbId)).toEqual([9502]);
+    });
+
+    it('never returns movies (they carry no episodes) and honours the limit', async () => {
+      const user = await createUser('upcoming-limit@arcatv.test');
+
+      const movie = await prisma.movie.create({ data: { tmdbId: 9504, title: 'Upcoming Movie' } });
+      await repository.createTrackedItem({ userId: user.id, movieId: movie.id, status: TrackStatus.PLANNED });
+
+      const show = await prisma.show.create({ data: { tmdbId: 9505, title: 'Limit Show' } });
+      const season = await prisma.season.create({ data: { showId: show.id, seasonNumber: 1 } });
+      for (let episodeNumber = 1; episodeNumber <= 5; episodeNumber += 1) {
+        await prisma.episode.create({
+          data: {
+            seasonId: season.id,
+            episodeNumber,
+            airDate: new Date(`2026-08-0${episodeNumber}`),
+          },
+        });
+      }
+      await repository.createTrackedItem({ userId: user.id, showId: show.id, status: TrackStatus.WATCHING });
+
+      const upcoming = await repository.findUpcomingEpisodes({ userId: user.id, from: FROM, limit: 3 });
+
+      expect(upcoming).toHaveLength(3);
+      expect(upcoming.every((e) => e.showTmdbId === 9505)).toBe(true);
+      expect(upcoming.map((e) => e.episodeNumber)).toEqual([1, 2, 3]);
+    });
+
+    it('returns an empty array for a user tracking nothing upcoming', async () => {
+      const user = await createUser('upcoming-empty@arcatv.test');
+
+      const upcoming = await repository.findUpcomingEpisodes({ userId: user.id, from: FROM, limit: 50 });
+
+      expect(upcoming).toEqual([]);
+    });
+  });
 });

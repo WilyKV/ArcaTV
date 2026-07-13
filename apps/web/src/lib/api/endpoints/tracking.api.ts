@@ -7,6 +7,7 @@ import {
   bulkMarkWatchedResponseSchema,
   showEpisodesViewResponseSchema,
   statsResponseSchema,
+  upcomingEpisodesResponseSchema,
   type LibraryQuery,
   type LibraryResponse,
   type TrackedItemResponse,
@@ -18,6 +19,7 @@ import {
   type BulkMarkWatchedResponse,
   type ShowEpisodesViewResponse,
   type StatsResponse,
+  type UpcomingEpisodesResponse,
 } from '@arcatv/shared';
 
 import { apiRequest, apiRequestParsed } from '../client.js';
@@ -121,4 +123,11 @@ export async function markSeasonWatched(
 
 export async function getStats(): Promise<StatsResponse> {
   return apiRequestParsed(statsResponseSchema, '/tracking/stats', { auth: true });
+}
+
+export async function getUpcoming(limit?: number): Promise<UpcomingEpisodesResponse> {
+  return apiRequestParsed(upcomingEpisodesResponseSchema, '/tracking/upcoming', {
+    auth: true,
+    ...(limit !== undefined ? { query: { limit } } : {}),
+  });
 }

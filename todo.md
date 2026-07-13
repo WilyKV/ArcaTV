@@ -434,10 +434,10 @@ Optimisation mobile-first et installation PWA.
 
 | Élément | État | Notes |
 |---------|------|-------|
-| Tests partagés | ✅ ~472 | Zod contracts (importJobResponseSchema, importJobListResponseSchema, importJobIdParamSchema, importRecord*, librarySortSchema, libraryQuerySchema, libraryItemSchema, et al.) |
-| Tests web | ✅ ~854 | React + TanStack (T-g UI import + hooks A/B : useImportRecords, useRetryImport, Pagination, UnresolvedRecordsList + Library v2 : search debouncée, filtres type/note, tri/ordre, affichage note) |
-| Tests API (unit) | ✅ ~1186 | Jest + Prisma (+ unit A/B : deriveEffectiveStatus, retry logic, pagination query + list-library 26 tests) |
-| Tests API (intégration) | ✅ ~485 | Testcontainers + TMDB mocké (import-repositories 54, import-http 23, tracking-http 33, +4 parité statut effectif, +4 escape LIKE) |
+| Tests partagés | ✅ ~560 | Zod contracts (importJobResponseSchema, importJobListResponseSchema, importJobIdParamSchema, importRecord*, librarySortSchema, libraryQuerySchema, libraryItemSchema, upcoming* [E4], et al.) |
+| Tests web | ✅ ~1125 | React + TanStack (T-g UI import + hooks A/B + Library v2 + E4 Calendrier : useUpcoming, CalendarPage, groupByAirDate, formatEpisodeCode) |
+| Tests API (unit) | ✅ ~1280 | Jest + Prisma (+ unit A/B : deriveEffectiveStatus, retry logic, pagination query + list-library + GetUpcomingEpisodes [E4]) |
+| Tests API (intégration) | ✅ ~485 | Testcontainers + TMDB mocké (import-repositories 54, import-http 23, tracking-http 33, +4 parité statut effectif, +4 escape LIKE, findUpcomingEpisodes [E4]) |
 | Typecheck (monorepo) | ✅ Propre | `pnpm -w typecheck` (1 warning react-refresh connu/tracé) |
 | Lint (monorepo) | ✅ Propre | ESLint + Prettier |
 | Build web (dont PWA) | ✅ Propre | Vite + vite-plugin-pwa |
@@ -590,14 +590,29 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 - [x] **Application fonctionnelle** : inscription/connexion OK, accès verrouillé email autorisé
 
 ---
+## ✅ TERMINÉE — E4 : Calendrier « À venir »
+
+> **Épic UX livré de bout en bout (backend + frontend)** — les prochains épisodes des séries suivies, groupés par date de diffusion. `Episode.airDate` (déjà en DB) exploité ; notifications push toujours hors périmètre.
+
+### Backend
+
+- [x] Contrats shared `@arcatv/shared` : `upcomingQuerySchema` (limit borné, défaut 50, max 100), `upcomingEpisodeSchema` (airDate non-nullable), `upcomingEpisodesResponseSchema` (`.strict()`) + tests
+- [x] `GetUpcomingEpisodesUseCase` — thin, `now` via `ClockPort` injecté, délègue à un reader unique (isolation ADR-0009, aucun assertOwned) + spec unitaire (4 tests)
+- [x] `PrismaTrackingRepository.findUpcomingEpisodes` — SQL brut paramétré (JOIN tracked_items→shows→seasons→episodes), `air_date >= from::date` inclusif, exclut DROPPED / films / air_date nul, tri airDate asc + tiebreak show/season/episode, LIMIT borné, scopé userId
+- [x] Endpoint `GET /tracking/upcoming` (controller + DTO query/response, câblage DI module avec SystemClock)
+- [x] Tests d'intégration Postgres (findUpcomingEpisodes : boundary today, exclusion DROPPED, isolation multi-user, exclusion films, LIMIT, vide)
+
+### Frontend
+
+- [x] Endpoint client `getUpcoming(limit?)` + hook TanStack Query `useUpcoming` (`['tracking','upcoming']`)
+- [x] `CalendarPage` : états pending/erreur/vide (miroir StatsPage), groupement par date (`groupByAirDate`), en-têtes date localisées + `<time>` machine-lisible, code épisode `SxxExx` (`formatEpisodeCode`), titre de série cliquable vers la fiche
+- [x] Route protégée `/calendar` + liens nav (header desktop AppShell + page `/more`)
+- [x] i18n fr/en (`nav.calendar`, `calendar.title`, `calendar.empty`)
+- [x] Tests frontend : api client (getUpcoming), hook, page, route, helpers purs (group-by-air-date, format-episode-code)
+
+---
+
 ## 🎯 Reste à faire
-
-### E4 — Calendrier « À venir »
-
-- **SEUL ÉPIC UX NON FAIT** — prochains épisodes, compte à rebours, plateforme
-- Faisable : `Episode.airDate` déjà stocké en DB (~25 épisodes futurs testés)
-- Cycle RED interrompu par limite session, reverté sur `main`
-- Notifications push = hors périmètre
 
 ### Page « Profil »
 
@@ -627,4 +642,4 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 
 ---
 
-**Dernière mise à jour** : 13 juillet 2026 — ArcaTV (rebrand + logo), déploiement Coolify en ligne (domaine unique via Caddy), nav mobile 5 onglets & bouton install PWA | Branche : `main`
+**Dernière mise à jour** : 13 juillet 2026 — E4 Calendrier « À venir » livré de bout en bout (GET /tracking/upcoming + page /calendar) ; ArcaTV (rebrand + logo), déploiement Coolify en ligne (domaine unique via Caddy), nav mobile 5 onglets & bouton install PWA | Branche : `main`

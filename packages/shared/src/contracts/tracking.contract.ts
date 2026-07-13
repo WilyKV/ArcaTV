@@ -477,3 +477,58 @@ export const statsResponseSchema = z
   .strict();
 
 export type StatsResponse = z.infer<typeof statsResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/tracking/upcoming — the "À venir" release calendar (E4).
+//
+// Upcoming (today-or-later `airDate`) episodes of the caller's tracked shows,
+// so the frontend can render a release calendar without one round-trip per
+// show. DROPPED shows are excluded (a dropped show's future episodes are not
+// "coming up" for that user); movies never appear (they carry no episodes).
+// Ordered by `airDate` ascending, then show title / season / episode number
+// for a stable calendar. Every episode returned HAS a non-null `airDate` by
+// construction (the query filters on it) — unlike the nullable `airDate` in
+// `nextEpisodeSummarySchema` / `showEpisodesViewEpisodeSchema`.
+// ---------------------------------------------------------------------------
+
+export const DEFAULT_UPCOMING_LIMIT = 50;
+
+/**
+ * Upper bound on how many upcoming episodes a single call may return (same
+ * rationale as `MAX_LIBRARY_PAGE_SIZE`): an unbounded limit lets a client
+ * force an arbitrarily large single-query read. 100 is generous for any real
+ * calendar view.
+ */
+export const MAX_UPCOMING_LIMIT = 100;
+
+export const upcomingQuerySchema = z
+  .object({
+    limit: z.coerce.number().int().positive().max(MAX_UPCOMING_LIMIT).default(DEFAULT_UPCOMING_LIMIT),
+  })
+  .strict();
+
+export type UpcomingQuery = z.infer<typeof upcomingQuerySchema>;
+
+export const upcomingEpisodeSchema = z
+  .object({
+    showTmdbId: tmdbIdSchema,
+    showTitle: z.string().min(1),
+    posterPath: z.string().min(1).nullable(),
+    episodeId: z.string().uuid(),
+    seasonNumber: z.number().int().min(0),
+    episodeNumber: z.number().int().min(0),
+    title: z.string().min(1).nullable(),
+    /** Always present here (the endpoint only returns episodes with a known, today-or-later air date). */
+    airDate: z.string().date(),
+  })
+  .strict();
+
+export type UpcomingEpisode = z.infer<typeof upcomingEpisodeSchema>;
+
+export const upcomingEpisodesResponseSchema = z
+  .object({
+    episodes: z.array(upcomingEpisodeSchema),
+  })
+  .strict();
+
+export type UpcomingEpisodesResponse = z.infer<typeof upcomingEpisodesResponseSchema>;

@@ -19,6 +19,7 @@
     "lists": "Listes",
     "import": "Import",
     "stats": "Statistiques",
+    "calendar": "Calendrier",
     "logout": "Déconnexion",
     "shows": "Séries",
     "movies": "Films",
@@ -247,6 +248,10 @@
     "episodesWatched": "Épisodes vus",
     "showsWatched": "Séries",
     "moviesWatched": "Films"
+  },
+  "calendar": {
+    "title": "À venir",
+    "empty": "Aucun épisode à venir pour vos séries suivies."
   },
   "errors": {
     "generic": "Une erreur est survenue. Réessayez.",

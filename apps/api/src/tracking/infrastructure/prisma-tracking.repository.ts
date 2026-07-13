@@ -8,6 +8,7 @@ import type { TrackedItemRecord } from '../application/tracked-item.js';
 import type { EpisodeWatchRecord } from '../application/use-cases/mark-episode-watched.use-case.js';
 import type { LibraryRow } from '../application/use-cases/list-library.use-case.js';
 import type { RawStats } from '../application/use-cases/get-stats.use-case.js';
+import type { UpcomingEpisode } from '../application/use-cases/get-upcoming-episodes.use-case.js';
 
 /**
  * Single Prisma-backed repository for the whole `tracking` module — mirrors
@@ -458,6 +459,43 @@ export class PrismaTrackingRepository {
         moviesRuntimeMinutes: 0,
       }
     );
+  }
+
+  /**
+   * Backs `GetUpcomingEpisodesUseCase` (E4 — "À venir" calendar). Every
+   * today-or-later episode of every show this user tracks with a status OTHER
+   * than DROPPED, in one bounded SQL read (no N+1). `from` is compared as a
+   * DATE (`e.air_date >= ${from}::date`) so an episode airing today is
+   * included regardless of the caller's wall-clock time; `air_date` is a
+   * `@db.Date`, so `airDate` comes back as a `Date`. Ordering matches the
+   * contract's documented calendar order: soonest first, then a stable
+   * show-title / season / episode tiebreak. `LIMIT` is a bound integer from
+   * the validated query (never caller-controlled SQL). Scoped by `user_id`
+   * (ADR-0009) — a movie TrackedItem has no episodes and can never appear.
+   */
+  async findUpcomingEpisodes(input: { userId: string; from: Date; limit: number }): Promise<UpcomingEpisode[]> {
+    return this.prisma.$queryRaw<UpcomingEpisode[]>(Prisma.sql`
+      SELECT
+        sh.tmdb_id AS "showTmdbId",
+        sh.title AS "showTitle",
+        sh.poster_path AS "posterPath",
+        e.id AS "episodeId",
+        se.season_number AS "seasonNumber",
+        e.episode_number AS "episodeNumber",
+        e.title AS "title",
+        e.air_date AS "airDate"
+      FROM tracked_items ti
+      JOIN shows sh ON sh.id = ti.show_id
+      JOIN seasons se ON se.show_id = sh.id
+      JOIN episodes e ON e.season_id = se.id
+      WHERE ti.user_id = ${input.userId}::uuid
+        AND ti.show_id IS NOT NULL
+        AND ti.status <> 'DROPPED'
+        AND e.air_date IS NOT NULL
+        AND e.air_date >= ${input.from}::date
+      ORDER BY e.air_date ASC, sh.title ASC, se.season_number ASC, e.episode_number ASC
+      LIMIT ${input.limit}
+    `);
   }
 }
 

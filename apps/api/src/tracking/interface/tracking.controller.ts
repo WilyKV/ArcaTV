@@ -10,6 +10,7 @@ import {
   showEpisodesViewResponseSchema,
   statsResponseSchema,
   trackedItemResponseSchema,
+  upcomingEpisodesResponseSchema,
   watchedEpisodesResponseSchema,
   type BulkMarkWatchedResponse,
   type EpisodeWatchResponse,
@@ -19,6 +20,7 @@ import {
   type ShowEpisodesViewResponse,
   type StatsResponse,
   type TrackedItemResponse,
+  type UpcomingEpisodesResponse,
   type WatchedEpisodesResponse,
 } from '@arcatv/shared';
 import type { Response } from 'express';
@@ -29,6 +31,7 @@ import { DeleteTrackedItemUseCase } from '../application/use-cases/delete-tracke
 import { GetNextEpisodeUseCase } from '../application/use-cases/get-next-episode.use-case.js';
 import { GetProgressUseCase } from '../application/use-cases/get-progress.use-case.js';
 import { GetShowEpisodesViewUseCase } from '../application/use-cases/get-show-episodes-view.use-case.js';
+import { GetUpcomingEpisodesUseCase } from '../application/use-cases/get-upcoming-episodes.use-case.js';
 import { GetWatchedEpisodesUseCase } from '../application/use-cases/get-watched-episodes.use-case.js';
 import { ListLibraryUseCase } from '../application/use-cases/list-library.use-case.js';
 import { MarkEpisodeWatchedUseCase } from '../application/use-cases/mark-episode-watched.use-case.js';
@@ -52,6 +55,8 @@ import { MovieProgressResponseDto, ShowProgressResponseDto } from './dto/progres
 import { TrackedItemIdParamDto } from './dto/tracked-item-id-param.dto.js';
 import { ShowEpisodesViewResponseDto } from './dto/show-episodes-view-response.dto.js';
 import { StatsResponseDto } from './dto/stats-response.dto.js';
+import { UpcomingEpisodesResponseDto } from './dto/upcoming-episodes-response.dto.js';
+import { UpcomingQueryDto } from './dto/upcoming-query.dto.js';
 import { TrackedItemResponseDto } from './dto/tracked-item-response.dto.js';
 import { TrackingProblemDetailsDto } from './dto/tracking-problem-details.dto.js';
 import { UpdateTrackedItemStatusDto } from './dto/update-tracked-item-status.dto.js';
@@ -92,6 +97,7 @@ export class TrackingController {
     private readonly markUpToEpisodeUseCase: MarkUpToEpisodeUseCase,
     private readonly listLibraryUseCase: ListLibraryUseCase,
     private readonly getStatsUseCase: GetStatsUseCase,
+    private readonly getUpcomingEpisodesUseCase: GetUpcomingEpisodesUseCase,
   ) {}
 
   @Post('items')
@@ -504,5 +510,35 @@ export class TrackingController {
   async getStats(@CurrentUser() userId: string): Promise<StatsResponse> {
     const stats = await this.getStatsUseCase.execute({ userId });
     return statsResponseSchema.parse(stats);
+  }
+
+  @Get('upcoming')
+  @ApiOkResponse({
+    type: UpcomingEpisodesResponseDto,
+    description:
+      "The caller's upcoming (today-or-later) episodes across every tracked, non-dropped show, soonest first.",
+  })
+  @ApiResponse({
+    status: 400,
+    type: TrackingProblemDetailsDto,
+    description: 'Invalid limit (non-integer, non-positive, or above the maximum).',
+  })
+  async getUpcoming(
+    @CurrentUser() userId: string,
+    @Query() query: UpcomingQueryDto,
+  ): Promise<UpcomingEpisodesResponse> {
+    const episodes = await this.getUpcomingEpisodesUseCase.execute({ userId, limit: query.limit });
+    return upcomingEpisodesResponseSchema.parse({
+      episodes: episodes.map((episode) => ({
+        showTmdbId: episode.showTmdbId,
+        showTitle: episode.showTitle,
+        posterPath: episode.posterPath,
+        episodeId: episode.episodeId,
+        seasonNumber: episode.seasonNumber,
+        episodeNumber: episode.episodeNumber,
+        title: episode.title,
+        airDate: toDateOnlyString(episode.airDate),
+      })),
+    });
   }
 }

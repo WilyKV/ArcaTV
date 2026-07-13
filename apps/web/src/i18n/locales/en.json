@@ -19,6 +19,7 @@
     "lists": "Lists",
     "import": "Import",
     "stats": "Stats",
+    "calendar": "Calendar",
     "logout": "Log out",
     "shows": "Shows",
     "movies": "Movies",
@@ -247,6 +248,10 @@
     "episodesWatched": "Episodes watched",
     "showsWatched": "Shows",
     "moviesWatched": "Movies"
+  },
+  "calendar": {
+    "title": "Upcoming",
+    "empty": "No upcoming episodes for the shows you follow."
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",

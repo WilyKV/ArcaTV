@@ -1,6 +1,7 @@
 import { Outlet, createRootRouteWithContext, createRoute, createRouter, redirect } from '@tanstack/react-router';
 
 import { AppShell } from './components/AppShell.js';
+import { CalendarPage } from './features/calendar/CalendarPage.js';
 import { LoginPage } from './features/auth/LoginPage.js';
 import { RegisterPage } from './features/auth/RegisterPage.js';
 import { FavoritesPage } from './features/favorites/FavoritesPage.js';
@@ -97,6 +98,12 @@ const statsRoute = createRoute({
   component: StatsPage,
 });
 
+const calendarRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: '/calendar',
+  component: CalendarPage,
+});
+
 const listDetailRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: '/lists/$listId',
@@ -166,6 +173,7 @@ export const routeTree = rootRoute.addChildren([
     listsRoute,
     importRoute,
     statsRoute,
+    calendarRoute,
     listDetailRoute,
     showFicheRoute,
     movieFicheRoute,
