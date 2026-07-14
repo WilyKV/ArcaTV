@@ -15,7 +15,7 @@ import {
   upsertRating,
   type RatingTargetInput,
   type UpsertRatingInput,
-} from '../../../lib/api/endpoints/ratings.api.js';
+} from '../../../lib/api/endpoints/ratings.storage.js';
 
 function isNotRatedError(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 404 || error.code === 'RATING_NOT_FOUND');

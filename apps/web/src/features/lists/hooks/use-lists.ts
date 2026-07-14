@@ -19,7 +19,7 @@ import {
   removeListItem,
   renameList,
   reorderListItems,
-} from '../../../lib/api/endpoints/lists.api.js';
+} from '../../../lib/api/endpoints/lists.storage.js';
 
 export function useLists(): UseQueryResult<ListListsResponse> {
   return useQuery({ queryKey: ['lists'], queryFn: listLists });

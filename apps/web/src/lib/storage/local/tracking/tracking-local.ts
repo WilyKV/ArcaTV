@@ -39,6 +39,7 @@ import {
 } from '@arcatv/shared';
 
 import { getMovie, getShow } from '../../../api/endpoints/catalog.api.js';
+import { findLocalRating } from '../ratings-local-store.js';
 import { makeLocalEpisodeId, parseLocalEpisodeId } from './episode-id.js';
 import {
   assembleShowEpisodesView,
@@ -288,6 +289,8 @@ interface EnrichedLibraryItem {
 }
 
 async function enrichLibraryItem(userId: string, item: store.LocalTrackedItem): Promise<EnrichedLibraryItem> {
+  const rating = findLocalRating(userId, item.mediaType, item.tmdbId)?.score ?? null;
+
   if (item.mediaType === 'movie') {
     const { movie } = await getMovie(item.tmdbId);
     const wire: LibraryItem = {
@@ -299,7 +302,7 @@ async function enrichLibraryItem(userId: string, item: store.LocalTrackedItem): 
       status: item.status,
       effectiveStatus: deriveEffectiveStatus({ status: item.status, mediaType: 'movie', watchedEpisodes: 0, totalEpisodes: 0 }),
       progress: { mediaType: 'movie', status: item.status },
-      rating: null,
+      rating,
       updatedAt: item.updatedAt,
     };
     return { wire, createdAt: item.createdAt, progressPercent: null };
@@ -319,7 +322,7 @@ async function enrichLibraryItem(userId: string, item: store.LocalTrackedItem): 
     status: item.status,
     effectiveStatus: deriveEffectiveStatus({ status: item.status, mediaType: 'show', watchedEpisodes, totalEpisodes }),
     progress: { mediaType: 'show', watchedEpisodes: progress.watchedEpisodes, totalEpisodes: progress.totalEpisodes, percent: progress.percent },
-    rating: null,
+    rating,
     updatedAt: item.updatedAt,
   };
   return { wire, createdAt: item.createdAt, progressPercent: progress.percent };
