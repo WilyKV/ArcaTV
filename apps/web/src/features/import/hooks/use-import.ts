@@ -13,7 +13,7 @@ import {
   listImportRecords,
   retryImport,
   uploadImport,
-} from '../../../lib/api/endpoints/import.api.js';
+} from '../../../lib/api/endpoints/import.storage.js';
 import { IMPORT_POLL_INTERVAL_MS, isImportTerminal } from '../import.constants.js';
 
 export function useImportJobs(): UseQueryResult<ImportJobListResponse> {
