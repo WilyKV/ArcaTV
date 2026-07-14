@@ -1,10 +1,12 @@
-import type {
-  FavoriteResponse,
-  LibraryItem,
-  ListResponse,
-  ProfileBanner,
-  ProfileResponse,
-  StatsResponse,
+import {
+  levelForActivity,
+  type FavoriteResponse,
+  type LevelProgress,
+  type LibraryItem,
+  type ListResponse,
+  type ProfileBanner,
+  type ProfileResponse,
+  type StatsResponse,
 } from '@arcatv/shared';
 import { useState, type JSX } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -18,6 +20,7 @@ import { useLists } from '../lists/hooks/use-lists.js';
 import { formatWatchDuration } from '../stats/format-watch-duration.js';
 import { useStats } from '../stats/hooks/use-stats.js';
 import { avatarColorClass, initialsFromName } from './avatar-initials.js';
+import { LevelRing } from './LevelRing.js';
 import { ProfileEditForm } from './ProfileEditForm.js';
 import { useProfile, useUpdateProfile } from './hooks/use-profile.js';
 
@@ -71,10 +74,12 @@ const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p/w780';
 function ProfileHeader({
   profile,
   bannerPoster,
+  level,
   onEdit,
 }: {
   readonly profile: ProfileResponse;
   readonly bannerPoster: string | null;
+  readonly level: LevelProgress | null;
   readonly onEdit: () => void;
 }): JSX.Element {
   const { t } = useTranslation();
@@ -108,6 +113,7 @@ function ProfileHeader({
           </button>
         </div>
       </div>
+      {level !== null && <LevelRing progress={level} />}
     </div>
   );
 }
@@ -224,10 +230,11 @@ export function ProfilePage(): JSX.Element {
   const favoriteShows = favorites.filter((f) => f.mediaType === 'show');
   const favoriteMovies = favorites.filter((f) => f.mediaType === 'movie');
   const bannerPoster = resolveBannerPoster(profile.banner, favorites, shows, movies);
+  const level = statsQuery.data !== undefined ? levelForActivity(statsQuery.data) : null;
 
   return (
     <div className="flex flex-col gap-8">
-      <ProfileHeader profile={profile} bannerPoster={bannerPoster} onEdit={() => setIsEditing(true)} />
+      <ProfileHeader profile={profile} bannerPoster={bannerPoster} level={level} onEdit={() => setIsEditing(true)} />
 
       {isEditing && (
         <ProfileEditForm

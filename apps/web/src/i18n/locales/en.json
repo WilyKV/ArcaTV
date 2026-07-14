@@ -393,6 +393,10 @@
   },
   "profile": {
     "editButton": "Edit",
+    "level": {
+      "title": "Level {{level}}",
+      "progress": "{{percent}}% to level {{next}}"
+    },
     "listItemCount": "{{n}} items",
     "emptyLists": "You don't have any list yet.",
     "stats": {
