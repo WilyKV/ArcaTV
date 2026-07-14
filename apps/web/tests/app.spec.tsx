@@ -51,6 +51,7 @@ const meResponse: MeResponse = {
   displayName: 'Carol',
   createdAt: '2026-01-01T00:00:00.000Z',
   cloudEnabled: false,
+  isAdmin: false,
 };
 
 describe('App', () => {

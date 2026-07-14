@@ -119,6 +119,13 @@ export const meResponseSchema = z
      * the frontend's StorageService adapter selection (cloud vs local).
      */
     cloudEnabled: z.boolean(),
+    /**
+     * Whether this account is an administrator (persisted `isAdmin`, set from
+     * the console). Gates the admin panel in the UI. Distinct from
+     * `cloudEnabled`, which will also be true for future paying subscribers who
+     * are NOT admins.
+     */
+    isAdmin: z.boolean(),
   })
   .strict();
 

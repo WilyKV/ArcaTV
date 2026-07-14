@@ -193,6 +193,7 @@ describe('meResponseSchema', () => {
     displayName: 'Jane Doe',
     createdAt: '2026-07-05T12:00:00.000Z',
     cloudEnabled: false,
+    isAdmin: false,
   };
 
   it('accepts the public shape of the currently authenticated user', () => {
@@ -206,6 +207,15 @@ describe('meResponseSchema', () => {
 
   it('rejects a non-boolean cloudEnabled', () => {
     expect(meResponseSchema.safeParse({ ...validResponse, cloudEnabled: 'yes' }).success).toBe(false);
+  });
+
+  it('rejects a payload missing the isAdmin field', () => {
+    const { isAdmin: _isAdmin, ...rest } = validResponse;
+    expect(meResponseSchema.safeParse(rest).success).toBe(false);
+  });
+
+  it('rejects a non-boolean isAdmin', () => {
+    expect(meResponseSchema.safeParse({ ...validResponse, isAdmin: 'yes' }).success).toBe(false);
   });
 
   it('rejects a payload missing the id field', () => {

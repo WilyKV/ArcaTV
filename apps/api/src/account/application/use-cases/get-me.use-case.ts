@@ -2,11 +2,11 @@ import { UserNotFoundError } from '../../domain/errors.js';
 import type { PublicUser } from '../../domain/public-user.js';
 
 export interface GetMeUserRepositoryPort {
-  findById(userId: string): Promise<PublicUser | null>;
+  findById(userId: string): Promise<(PublicUser & { isAdmin: boolean }) | null>;
 }
 
 export interface GetMeCloudAccessPolicyPort {
-  isCloudEnabled(email: string): boolean;
+  isCloudEnabled(email: string, isAdmin?: boolean): boolean;
 }
 
 export interface GetMeUseCaseDeps {
@@ -14,8 +14,8 @@ export interface GetMeUseCaseDeps {
   cloudAccessPolicy: GetMeCloudAccessPolicyPort;
 }
 
-/** Public profile plus the derived cloud-access entitlement (never persisted). */
-export type MeResult = PublicUser & { cloudEnabled: boolean };
+/** Public profile plus the admin flag and derived cloud-access entitlement (never persisted). */
+export type MeResult = PublicUser & { isAdmin: boolean; cloudEnabled: boolean };
 
 /**
  * Resolves the currently authenticated user's public profile for
@@ -33,6 +33,6 @@ export class GetMeUseCase {
       throw new UserNotFoundError();
     }
 
-    return { ...user, cloudEnabled: this.deps.cloudAccessPolicy.isCloudEnabled(user.email) };
+    return { ...user, cloudEnabled: this.deps.cloudAccessPolicy.isCloudEnabled(user.email, user.isAdmin) };
   }
 }

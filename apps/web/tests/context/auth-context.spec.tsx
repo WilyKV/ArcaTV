@@ -50,6 +50,7 @@ const meResponse: MeResponse = {
   displayName: 'Alice',
   createdAt: '2026-01-01T00:00:00.000Z',
   cloudEnabled: false,
+  isAdmin: false,
 };
 
 const registerInput: RegisterRequest = {

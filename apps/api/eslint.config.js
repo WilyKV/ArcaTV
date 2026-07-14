@@ -12,8 +12,8 @@ export default [
     },
   },
   {
-    // CLI script: plain stdout logging is the point, not an oversight.
-    files: ['prisma/seed.ts'],
+    // CLI scripts: plain stdout logging is the point, not an oversight.
+    files: ['prisma/seed.ts', 'scripts/**/*.ts'],
     rules: {
       'no-console': 'off',
     },

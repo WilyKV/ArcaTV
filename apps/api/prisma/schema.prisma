@@ -70,6 +70,18 @@ model User {
   failedLoginCount Int       @default(0) @map("failed_login_count")
   lockedUntil      DateTime? @map("locked_until") @db.Timestamptz(3)
 
+  /// Admin flag: grants access to the admin panel AND cloud (DB) storage
+  /// regardless of the AUTH_ADMIN_EMAILS allowlist. Set from the console via
+  /// the `admin:set` script (apps/api/scripts/set-admin.ts), never from an API
+  /// route — there is no self-service promotion endpoint.
+  isAdmin      Boolean   @default(false) @map("is_admin")
+
+  /// Optional TOTP two-factor auth. `twoFactorSecret` holds the base32 shared
+  /// secret; `twoFactorEnabled` flips true only after the user confirms a first
+  /// valid code. Both null/false = 2FA off (the default).
+  twoFactorSecret  String?  @map("two_factor_secret")
+  twoFactorEnabled Boolean  @default(false) @map("two_factor_enabled")
+
   refreshTokens  RefreshToken[]
   trackedItems   TrackedItem[]
   episodeWatches EpisodeWatch[]

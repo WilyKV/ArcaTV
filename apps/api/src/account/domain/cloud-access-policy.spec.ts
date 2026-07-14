@@ -18,8 +18,13 @@ describe('CloudAccessPolicy', () => {
     expect(policy.isCloudEnabled('anyone@arcatv.test')).toBe(false);
   });
 
-  it('grants cloud access to a premium subscriber regardless of the admin list', () => {
+  it('grants cloud access to a persisted admin (isAdmin) regardless of the allowlist', () => {
     const policy = new CloudAccessPolicy([]);
-    expect(policy.isCloudEnabled('subscriber@arcatv.test', true)).toBe(true);
+    expect(policy.isCloudEnabled('admin@arcatv.test', true)).toBe(true);
+  });
+
+  it('grants cloud access to a premium subscriber regardless of the admin list or flag', () => {
+    const policy = new CloudAccessPolicy([]);
+    expect(policy.isCloudEnabled('subscriber@arcatv.test', false, true)).toBe(true);
   });
 });

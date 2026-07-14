@@ -36,24 +36,25 @@ import { GetMeUseCase, type GetMeUserRepositoryPort } from './get-me.use-case.js
  * domain/errors.ts) is for.
  */
 
-function buildUser(overrides: Partial<PublicUser> = {}): PublicUser {
+function buildUser(overrides: Partial<PublicUser & { isAdmin: boolean }> = {}): PublicUser & { isAdmin: boolean } {
   return {
     id: 'user-1',
     email: 'jane@arcatv.test',
     displayName: 'Jane Doe',
     createdAt: '2026-07-05T12:00:00.000Z',
+    isAdmin: false,
     ...overrides,
   };
 }
 
-function createDeps(user: PublicUser | null, cloudEnabled = false) {
+function createDeps(user: (PublicUser & { isAdmin: boolean }) | null, cloudEnabled = false) {
   const userRepository = {
     findById: jest.fn<GetMeUserRepositoryPort['findById']>((_userId: string) =>
       Promise.resolve(user),
     ),
   };
   const cloudAccessPolicy = {
-    isCloudEnabled: jest.fn<(email: string) => boolean>(() => cloudEnabled),
+    isCloudEnabled: jest.fn<(email: string, isAdmin?: boolean) => boolean>(() => cloudEnabled),
   };
 
   return { userRepository, cloudAccessPolicy };
@@ -71,6 +72,7 @@ describe('GetMeUseCase', () => {
     const result = await useCase.execute('user-1');
 
     expect(result).toEqual({ ...buildUser(), cloudEnabled: false });
+    expect(result.isAdmin).toBe(false);
   });
 
   it('marks cloudEnabled true when the cloud-access policy grants it for the account email', async () => {
@@ -79,8 +81,18 @@ describe('GetMeUseCase', () => {
 
     const result = await useCase.execute('user-1');
 
-    expect(deps.cloudAccessPolicy.isCloudEnabled).toHaveBeenCalledWith('jane@arcatv.test');
+    expect(deps.cloudAccessPolicy.isCloudEnabled).toHaveBeenCalledWith('jane@arcatv.test', false);
     expect(result.cloudEnabled).toBe(true);
+  });
+
+  it('exposes isAdmin and threads it into the cloud-access policy', async () => {
+    const deps = createDeps(buildUser({ isAdmin: true }), true);
+    const useCase = createUseCase(deps);
+
+    const result = await useCase.execute('user-1');
+
+    expect(result.isAdmin).toBe(true);
+    expect(deps.cloudAccessPolicy.isCloudEnabled).toHaveBeenCalledWith('jane@arcatv.test', true);
   });
 
   it('passes the exact userId through to the repository, unchanged', async () => {

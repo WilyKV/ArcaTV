@@ -56,6 +56,7 @@ const currentUser: MeResponse = {
   displayName: 'Jane Doe',
   createdAt: new Date().toISOString(),
   cloudEnabled: false,
+  isAdmin: false,
 };
 
 vi.mock('../../src/context/AuthContext.js', () => ({

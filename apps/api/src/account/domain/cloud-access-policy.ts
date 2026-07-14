@@ -8,9 +8,10 @@
  * an empty admin list means "nobody is an admin" (cloud stays off by
  * default), never "everybody". Cloud access is opt-in and privileged.
  *
- * `isPremium` is threaded through for the future subscription tier: a paying
- * subscriber gets cloud access regardless of the admin list. Today no caller
- * passes `true`, so cloud access == admin.
+ * Cloud access is granted when ANY of these hold:
+ *   - the account's persisted `isAdmin` flag (set from the console), OR
+ *   - the account's email is in the AUTH_ADMIN_EMAILS allowlist, OR
+ *   - `isPremium` (the future subscription tier — no caller passes `true` yet).
  */
 export class CloudAccessPolicy {
   private readonly normalizedAdminEmails: string[];
@@ -19,8 +20,8 @@ export class CloudAccessPolicy {
     this.normalizedAdminEmails = adminEmails.map((email) => this.normalize(email));
   }
 
-  isCloudEnabled(email: string, isPremium = false): boolean {
-    return isPremium || this.normalizedAdminEmails.includes(this.normalize(email));
+  isCloudEnabled(email: string, isAdmin = false, isPremium = false): boolean {
+    return isAdmin || isPremium || this.normalizedAdminEmails.includes(this.normalize(email));
   }
 
   private normalize(email: string): string {
