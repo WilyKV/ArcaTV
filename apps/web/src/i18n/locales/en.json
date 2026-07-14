@@ -85,6 +85,15 @@
       "localTitle": "Local storage (100% on this device)",
       "localBody": "ArcaTV is free and local-first: your library, tracking, ratings and lists are saved only in this browser. Remember to export your data regularly — clearing the browser cache or switching devices would erase it."
     },
+    "backup": {
+      "title": "Backup & restore",
+      "localBody": "Your library lives only in this browser. Export it regularly as a backup — you can restore it here or on another device.",
+      "exportButton": "Export my data (.json)",
+      "importButton": "Restore a backup",
+      "importSuccess": "Restore complete — {{count}} new item(s) added.",
+      "importError": "This file is not a valid ArcaTV backup.",
+      "cloudNote": "Your data is saved and synced on our servers, so no manual backup is needed."
+    },
     "password": {
       "title": "Change password",
       "currentLabel": "Current password",

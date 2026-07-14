@@ -10,6 +10,7 @@ import { Field } from '../../components/ui/Field.js';
 import { useAuth } from '../../context/AuthContext.js';
 import { confirmTwoFactor, disableTwoFactor, enrollTwoFactor } from '../../lib/api/endpoints/auth.api.js';
 import { authErrorMessageKey } from '../../lib/errors/error-messages.js';
+import { BackupSection } from './BackupSection.js';
 import { useChangePassword } from './hooks/use-change-password.js';
 
 /**
@@ -27,6 +28,7 @@ export function SettingsPage(): JSX.Element {
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
       <h1 className="text-xl font-semibold text-slate-100">{t('settings.title')}</h1>
       <StorageNotice cloud={cloud} />
+      <BackupSection />
       <ChangePasswordSection />
       <TwoFactorSection enabled={user?.twoFactorEnabled === true} />
     </div>

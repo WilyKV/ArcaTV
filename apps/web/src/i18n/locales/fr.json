@@ -85,6 +85,15 @@
       "localTitle": "Stockage local (100 % sur cet appareil)",
       "localBody": "ArcaTV est gratuit et « local-first » : votre bibliothèque, votre suivi, vos notes et vos listes sont enregistrés uniquement dans ce navigateur. Pensez à exporter vos données régulièrement — vider le cache du navigateur ou changer d'appareil effacerait ces informations."
     },
+    "backup": {
+      "title": "Sauvegarde & restauration",
+      "localBody": "Votre bibliothèque vit uniquement dans ce navigateur. Exportez-la régulièrement comme sauvegarde — vous pourrez la restaurer ici ou sur un autre appareil.",
+      "exportButton": "Exporter mes données (.json)",
+      "importButton": "Restaurer une sauvegarde",
+      "importSuccess": "Restauration terminée — {{count}} élément(s) ajouté(s).",
+      "importError": "Ce fichier n'est pas une sauvegarde ArcaTV valide.",
+      "cloudNote": "Vos données sont sauvegardées et synchronisées sur nos serveurs : aucune sauvegarde manuelle n'est nécessaire."
+    },
     "password": {
       "title": "Modifier le mot de passe",
       "currentLabel": "Mot de passe actuel",
