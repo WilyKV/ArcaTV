@@ -89,6 +89,7 @@ model User {
   lists          List[]
   favorites      Favorite[]
   importJobs     ImportJob[]
+  comments       Comment[]
   following      Follow[]       @relation("follower")
   followers      Follow[]       @relation("following")
 
@@ -289,6 +290,28 @@ model Rating {
   @@unique([userId, movieId])
   @@index([userId])
   @@map("ratings")
+}
+
+/// A cloud (subscription) user's single free-text note on one show/movie.
+/// Distinct from Rating (a 1-10 score): a comment is a longer personal note,
+/// keyed directly by TMDB id + media type (no FK to the catalog cache — the
+/// note survives even if the cached Show/Movie row is evicted). One per
+/// (user, mediaType, tmdbId) so POST is an idempotent upsert (ADR-0010);
+/// owned/scoped by userId (ADR-0009) and cascade-deleted with the user.
+model Comment {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  mediaType String   @map("media_type")
+  tmdbId    Int      @map("tmdb_id")
+  body      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, mediaType, tmdbId])
+  @@index([userId])
+  @@map("comments")
 }
 
 model List {

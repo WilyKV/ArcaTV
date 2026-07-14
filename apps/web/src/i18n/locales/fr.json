@@ -286,6 +286,14 @@
     "rateLabel": "Noter {{n}}/10",
     "remove": "Retirer ma note"
   },
+  "comments": {
+    "title": "Votre commentaire",
+    "placeholder": "Écrivez ce que vous avez pensé de ce titre…",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "edit": "Modifier",
+    "remove": "Supprimer"
+  },
   "lists": {
     "title": "Listes",
     "emptyTitle": "Vous n'avez aucune liste",

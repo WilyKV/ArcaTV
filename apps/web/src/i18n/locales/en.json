@@ -286,6 +286,14 @@
     "rateLabel": "Rate {{n}}/10",
     "remove": "Remove my rating"
   },
+  "comments": {
+    "title": "Your comment",
+    "placeholder": "Write what you thought of this title…",
+    "save": "Save",
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "remove": "Delete"
+  },
   "lists": {
     "title": "Lists",
     "emptyTitle": "You have no lists yet",

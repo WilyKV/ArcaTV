@@ -9,6 +9,7 @@ export * from './ratings.contract.js';
 export * from './profile.contract.js';
 export * from './account-export.contract.js';
 export * from './waitlist.contract.js';
+export * from './comments.contract.js';
 // `importStatusSchema`/`ImportStatus` are deliberately NOT re-exported here:
 // they're the same schema/type already re-exported by `../enums/index.js`
 // (import.contract.ts only re-exports them locally so the contract module
