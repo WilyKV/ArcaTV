@@ -400,6 +400,20 @@ export class TmdbHttpClient {
     return this.mapMovie(body);
   }
 
+  /**
+   * Fetches ONLY the localized `overview` of a show/movie (the fiche synopsis in
+   * the user's language). Uses the detail endpoint with `language=`; for shows
+   * it deliberately does NOT fetch seasons (unlike getShowDetails) — the base
+   * catalog tree already has them, this is a light overlay. Returns null when
+   * TMDB has no translation for that language.
+   */
+  async getMediaOverview(mediaType: CatalogMediaType, tmdbId: number, language: string): Promise<string | null> {
+    tmdbIdSchema.parse(tmdbId);
+    const path = mediaType === 'SHOW' ? `/tv/${tmdbId}` : `/movie/${tmdbId}`;
+    const body = (await this.requestJson(this.buildUrl(path, { language }))) as { overview?: string | null };
+    return emptyToNull(body.overview);
+  }
+
   async getShowDetails(tmdbId: number): Promise<ShowDetails> {
     tmdbIdSchema.parse(tmdbId);
     const url = this.buildUrl(`/tv/${tmdbId}`, { append_to_response: 'external_ids' });

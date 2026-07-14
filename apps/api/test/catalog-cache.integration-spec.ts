@@ -364,4 +364,37 @@ describe('catalog cache repository (integration)', () => {
       await expect(repository.findMovieSummariesByTmdbIds([])).resolves.toEqual([]);
     });
   });
+
+  /**
+   * Per-language synopsis overlay (localized descriptions). Cache-only side
+   * table keyed by (mediaType, tmdbId, language); upsert is idempotent.
+   */
+  describe('per-language overview overlay', () => {
+    it('returns null for an uncached (mediaType, tmdbId, language)', async () => {
+      await expect(repository.findOverview('SHOW', 12345, 'fr')).resolves.toBeNull();
+    });
+
+    it('upserts then reads back the localized overview, scoped by language', async () => {
+      const at = new Date('2026-07-14T00:00:00.000Z');
+      await repository.upsertOverview('SHOW', 9300, 'fr', 'Synopsis FR', at);
+      await repository.upsertOverview('SHOW', 9300, 'en', 'Synopsis EN', at);
+
+      const fr = await repository.findOverview('SHOW', 9300, 'fr');
+      expect(fr?.overview).toBe('Synopsis FR');
+      const en = await repository.findOverview('SHOW', 9300, 'en');
+      expect(en?.overview).toBe('Synopsis EN');
+      // Different media type with the same id is a distinct row.
+      await expect(repository.findOverview('MOVIE', 9300, 'fr')).resolves.toBeNull();
+    });
+
+    it('is idempotent on (mediaType, tmdbId, language) — a second upsert updates in place', async () => {
+      const at = new Date('2026-07-14T00:00:00.000Z');
+      await repository.upsertOverview('MOVIE', 9301, 'fr', 'Ancien', at);
+      await repository.upsertOverview('MOVIE', 9301, 'fr', 'Nouveau', new Date(at.getTime() + 1000));
+
+      const row = await repository.findOverview('MOVIE', 9301, 'fr');
+      expect(row?.overview).toBe('Nouveau');
+      await expect(prisma.mediaOverview.count({ where: { mediaType: 'MOVIE', tmdbId: 9301, language: 'fr' } })).resolves.toBe(1);
+    });
+  });
 });

@@ -14,7 +14,13 @@ import {
   type WatchProvidersResponse,
 } from '@arcatv/shared';
 
+import i18n from '../../../i18n/index.js';
 import { apiRequestParsed } from '../client.js';
+
+/** Current UI language, sent to the detail routes so the fiche synopsis is localized. */
+function currentLanguage(): string {
+  return i18n.language;
+}
 
 export interface SearchCatalogQuery {
   readonly query: string;
@@ -37,11 +43,17 @@ export async function searchCatalog(query: SearchCatalogQuery): Promise<SearchCa
 }
 
 export async function getShow(tmdbId: number): Promise<ShowAggregate> {
-  return apiRequestParsed(showAggregateSchema, `/catalog/shows/${tmdbId}`, { auth: true });
+  return apiRequestParsed(showAggregateSchema, `/catalog/shows/${tmdbId}`, {
+    auth: true,
+    query: { language: currentLanguage() },
+  });
 }
 
 export async function getMovie(tmdbId: number): Promise<MovieAggregate> {
-  return apiRequestParsed(movieAggregateSchema, `/catalog/movies/${tmdbId}`, { auth: true });
+  return apiRequestParsed(movieAggregateSchema, `/catalog/movies/${tmdbId}`, {
+    auth: true,
+    query: { language: currentLanguage() },
+  });
 }
 
 /**

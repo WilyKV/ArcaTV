@@ -18,6 +18,11 @@ import type {
   CatalogAggregateReaderPort,
   ShowAggregateRecord,
 } from '../application/ports/catalog-aggregate-reader.port.js';
+import type { CatalogMediaType } from '../application/ports/catalog-media-type.js';
+import type {
+  CachedOverviewRecord,
+  CatalogOverviewCachePort,
+} from '../application/ports/catalog-overview-cache.port.js';
 import type { CatalogSummaryReaderPort } from '../application/ports/catalog-summary-reader.port.js';
 import type { CatalogTargetLocatorPort } from '../application/ports/catalog-target-locator.port.js';
 
@@ -143,7 +148,7 @@ function toDateOnlyString(value: Date | null): string | null {
 
 @Injectable()
 export class PrismaCatalogCacheRepository
-  implements CatalogAggregateReaderPort, CatalogSummaryReaderPort, CatalogTargetLocatorPort
+  implements CatalogAggregateReaderPort, CatalogSummaryReaderPort, CatalogOverviewCachePort, CatalogTargetLocatorPort
 {
   constructor(private readonly prisma: PrismaService) {}
 
@@ -349,6 +354,34 @@ export class PrismaCatalogCacheRepository
         runtimeMinutes: row.runtimeMinutes,
       }),
     );
+  }
+
+  // --- Per-language overview overlay (CatalogOverviewCachePort) ------------
+
+  async findOverview(
+    mediaType: CatalogMediaType,
+    tmdbId: number,
+    language: string,
+  ): Promise<CachedOverviewRecord | null> {
+    const row = await this.prisma.mediaOverview.findUnique({
+      where: { mediaType_tmdbId_language: { mediaType, tmdbId, language } },
+      select: { overview: true, syncedAt: true },
+    });
+    return row === null ? null : { overview: row.overview, syncedAt: row.syncedAt };
+  }
+
+  async upsertOverview(
+    mediaType: CatalogMediaType,
+    tmdbId: number,
+    language: string,
+    overview: string | null,
+    syncedAt: Date,
+  ): Promise<void> {
+    await this.prisma.mediaOverview.upsert({
+      where: { mediaType_tmdbId_language: { mediaType, tmdbId, language } },
+      create: { mediaType, tmdbId, language, overview, syncedAt },
+      update: { overview, syncedAt },
+    });
   }
 
   private toShowSeasonAggregate(season: {

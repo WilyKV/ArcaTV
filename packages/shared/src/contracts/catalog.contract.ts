@@ -311,6 +311,19 @@ export const catalogTmdbIdParamSchema = z
 
 export type CatalogTmdbIdParam = z.infer<typeof catalogTmdbIdParamSchema>;
 
+/**
+ * Optional query for the show/movie detail routes: the UI language, so the fiche
+ * synopsis can be returned localized (overlay over the base-language catalog).
+ * A BCP-47-ish tag ('fr', 'fr-FR', 'en'); omitted → base (en) overview.
+ */
+export const catalogDetailQuerySchema = z
+  .object({
+    language: z.string().min(2).max(10).optional(),
+  })
+  .strict();
+
+export type CatalogDetailQuery = z.infer<typeof catalogDetailQuerySchema>;
+
 export const showSeasonAggregateSchema = z
   .object({
     season: seasonFicheSchema,

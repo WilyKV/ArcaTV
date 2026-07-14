@@ -17,6 +17,7 @@ import {
 } from '@arcatv/shared';
 
 import { GetCatalogSummariesUseCase } from '../application/use-cases/get-catalog-summaries.use-case.js';
+import { GetLocalizedOverviewUseCase } from '../application/use-cases/get-localized-overview.use-case.js';
 import { GetMovieAggregateUseCase } from '../application/use-cases/get-movie-aggregate.use-case.js';
 import { GetRecommendationsUseCase } from '../application/use-cases/get-recommendations.use-case.js';
 import { GetShowAggregateUseCase } from '../application/use-cases/get-show-aggregate.use-case.js';
@@ -26,6 +27,7 @@ import { SearchCatalogUseCase } from '../application/use-cases/search-catalog.us
 import { MediaNotFoundError, TmdbUnavailableError } from '../domain/errors.js';
 import { Public } from '../../common/auth/public.decorator.js';
 import { CatalogErrorFilter } from './catalog-error.filter.js';
+import { CatalogDetailQueryDto } from './dto/catalog-detail-query.dto.js';
 import { CatalogDiscoverResponseDto } from './dto/catalog-discover-response.dto.js';
 import { CatalogProblemDetailsDto } from './dto/catalog-problem-details.dto.js';
 import { CatalogSummaryRequestDto } from './dto/catalog-summary-request.dto.js';
@@ -75,7 +77,17 @@ export class CatalogController {
     private readonly getCatalogSummariesUseCase: GetCatalogSummariesUseCase,
     private readonly getTrendingUseCase: GetTrendingUseCase,
     private readonly getRecommendationsUseCase: GetRecommendationsUseCase,
+    private readonly getLocalizedOverviewUseCase: GetLocalizedOverviewUseCase,
   ) {}
+
+  /**
+   * Whether a requested UI language needs the localized-synopsis overlay. The
+   * base catalog stores TMDB's default (en) overview, so an English request is
+   * already served by the base — only non-English languages trigger an overlay.
+   */
+  private needsOverviewOverlay(language: string | undefined): language is string {
+    return language !== undefined && !language.toLowerCase().startsWith('en');
+  }
 
   // Explore page discovery rows. Both call TMDB directly (no cache row — the
   // trending feed and "more like this" change too often to be worth caching),
@@ -241,10 +253,23 @@ export class CatalogController {
     type: CatalogProblemDetailsDto,
     description: 'TMDB is unreachable (code TMDB_UNAVAILABLE).',
   })
-  async getShow(@Param() params: CatalogTmdbIdParamDto): Promise<ShowAggregate> {
+  async getShow(@Param() params: CatalogTmdbIdParamDto, @Query() query: CatalogDetailQueryDto): Promise<ShowAggregate> {
     const result = await this.getShowAggregateUseCase.execute(params.tmdbId);
     if (result.status !== 'found') {
       this.throwOnFailure(result);
+    }
+    let aggregate = result.aggregate;
+    // Localized-synopsis overlay: swap the base (en) overview for the user's
+    // language when requested (non-en). Soft — falls back to the base text.
+    if (this.needsOverviewOverlay(query.language)) {
+      const localized = await this.getLocalizedOverviewUseCase.execute({
+        mediaType: 'SHOW',
+        tmdbId: params.tmdbId,
+        language: query.language,
+      });
+      if (localized !== null) {
+        aggregate = { ...aggregate, show: { ...aggregate.show, overview: localized } };
+      }
     }
     // review m5 (double Zod parsing — assumed defense-in-depth, not
     // accidental duplication): `PrismaCatalogCacheRepository` already
@@ -258,7 +283,7 @@ export class CatalogController {
     // validation. Both checks are cheap (no I/O) and each guards a different
     // boundary; collapsing them risks silently dropping one on some future
     // refactor of the other.
-    return showAggregateSchema.parse(result.aggregate);
+    return showAggregateSchema.parse(aggregate);
   }
 
   @Get('movies/:tmdbId')
@@ -289,15 +314,26 @@ export class CatalogController {
     type: CatalogProblemDetailsDto,
     description: 'TMDB is unreachable (code TMDB_UNAVAILABLE).',
   })
-  async getMovie(@Param() params: CatalogTmdbIdParamDto): Promise<MovieAggregate> {
+  async getMovie(@Param() params: CatalogTmdbIdParamDto, @Query() query: CatalogDetailQueryDto): Promise<MovieAggregate> {
     const result = await this.getMovieAggregateUseCase.execute(params.tmdbId);
     if (result.status !== 'found') {
       this.throwOnFailure(result);
     }
+    let movie = result.movie;
+    if (this.needsOverviewOverlay(query.language)) {
+      const localized = await this.getLocalizedOverviewUseCase.execute({
+        mediaType: 'MOVIE',
+        tmdbId: params.tmdbId,
+        language: query.language,
+      });
+      if (localized !== null) {
+        movie = { ...movie, overview: localized };
+      }
+    }
     // review m5: see getShow's identical comment above — assumed
     // defense-in-depth (repository-level Fiche validation vs. this
     // response-envelope validation), not accidental duplication.
-    return movieAggregateSchema.parse({ movie: result.movie });
+    return movieAggregateSchema.parse({ movie });
   }
 
   // E5 tranche 1 ("Où regarder"): no DB caching/sync step — availability

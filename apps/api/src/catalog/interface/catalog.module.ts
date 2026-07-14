@@ -5,6 +5,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { PrismaModule } from '../../common/prisma/prisma.module.js';
 import { THROTTLER_CONFIG } from '../../common/throttler/throttler.config.js';
 import { GetCatalogSummariesUseCase } from '../application/use-cases/get-catalog-summaries.use-case.js';
+import { GetLocalizedOverviewUseCase } from '../application/use-cases/get-localized-overview.use-case.js';
 import { GetMovieAggregateUseCase } from '../application/use-cases/get-movie-aggregate.use-case.js';
 import { GetRecommendationsUseCase } from '../application/use-cases/get-recommendations.use-case.js';
 import { GetTrendingUseCase } from '../application/use-cases/get-trending.use-case.js';
@@ -48,6 +49,9 @@ import { CatalogController } from './catalog.controller.js';
  */
 const SHOW_CACHE_FRESHNESS_TTL_MS = 12 * 60 * 60 * 1000;
 const MOVIE_CACHE_FRESHNESS_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+// Localized synopses change even less often than movie metadata; a long TTL
+// keeps the per-language overlay essentially a one-time TMDB fetch per title.
+const OVERVIEW_CACHE_FRESHNESS_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const DEFAULT_TMDB_API_BASE_URL = 'https://api.themoviedb.org/3';
 
 @Module({
@@ -199,6 +203,24 @@ const DEFAULT_TMDB_API_BASE_URL = 'https://api.themoviedb.org/3';
       inject: [TmdbHttpClient],
       useFactory: (tmdbProvider: TmdbHttpClient): GetRecommendationsUseCase =>
         new GetRecommendationsUseCase({ tmdbProvider }),
+    },
+    // Per-language synopsis overlay: read-through cache over MediaOverview
+    // (PrismaCatalogCacheRepository as CatalogOverviewCachePort) + a light TMDB
+    // overview fetch (TmdbHttpClient.getMediaOverview).
+    {
+      provide: GetLocalizedOverviewUseCase,
+      inject: [PrismaCatalogCacheRepository, TmdbHttpClient, SystemClock],
+      useFactory: (
+        cache: PrismaCatalogCacheRepository,
+        provider: TmdbHttpClient,
+        clock: SystemClock,
+      ): GetLocalizedOverviewUseCase =>
+        new GetLocalizedOverviewUseCase({
+          cache,
+          provider,
+          clock,
+          freshnessTtlMs: OVERVIEW_CACHE_FRESHNESS_TTL_MS,
+        }),
     },
     // review Major #2: exposes the SAME `PrismaCatalogCacheRepository`
     // singleton above as `CatalogTargetLocatorPort`, via its DI token, for

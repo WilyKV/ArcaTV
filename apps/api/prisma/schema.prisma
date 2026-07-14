@@ -402,3 +402,21 @@ model WaitlistSignup {
 
   @@map("waitlist_signups")
 }
+
+/// Per-language synopsis overlay for a show/movie. The base catalog cache
+/// (Show/Movie.overview) stores TMDB's default-language (en) text; this small
+/// side cache holds the localized `overview` for other UI languages so a fiche
+/// can show the description in the user's language without duplicating the whole
+/// catalog tree per locale. Keyed by (mediaType, tmdbId, language); refreshed on
+/// its own long TTL (overviews rarely change).
+model MediaOverview {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  mediaType String   @map("media_type")
+  tmdbId    Int      @map("tmdb_id")
+  language  String
+  overview  String?
+  syncedAt  DateTime @default(now()) @map("synced_at") @db.Timestamptz(3)
+
+  @@unique([mediaType, tmdbId, language])
+  @@map("media_overviews")
+}
