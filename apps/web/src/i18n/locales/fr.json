@@ -280,7 +280,10 @@
   "search": {
     "inputLabel": "Rechercher une série ou un film",
     "emptyPrompt": "Commencez à taper pour rechercher une série ou un film.",
-    "noResults": "Aucun résultat pour cette recherche."
+    "noResults": "Aucun résultat pour cette recherche.",
+    "trending": "Tendances de la semaine",
+    "recommendations": "Recommandé pour vous",
+    "recommendationsHint": "D'après vos favoris."
   },
   "media": {
     "type": {

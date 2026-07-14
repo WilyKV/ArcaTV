@@ -98,6 +98,10 @@ interface TmdbSearchResult {
   poster_path?: string | null;
   release_date?: string | null;
   first_air_date?: string | null;
+  // Present on /trending/all responses (mixed media types); 'tv' | 'movie' |
+  // 'person'. Absent on the type-scoped /search/* and /recommendations
+  // endpoints, where the media type is fixed by the path.
+  media_type?: string | null;
 }
 
 interface TmdbSearchResponse {
@@ -244,6 +248,13 @@ function emptyToNull(value: string | null | undefined): string | null {
   return value !== null && value !== undefined && value.length > 0 ? value : null;
 }
 
+/** Maps a `/trending/all` item's `media_type` to our media type, or null for 'person'. */
+function tmdbTrendingMediaType(mediaType: string | null | undefined): CatalogMediaType | null {
+  if (mediaType === 'tv') return 'SHOW';
+  if (mediaType === 'movie') return 'MOVIE';
+  return null;
+}
+
 /** Runs `fn` over `items`, never letting more than `limit` invocations run concurrently. */
 async function mapWithConcurrencyLimit<T, R>(
   items: T[],
@@ -347,6 +358,40 @@ export class TmdbHttpClient {
       params[yearParamName] = String(query.year);
     }
     return params;
+  }
+
+  /**
+   * TMDB's cross-media "trending this week" feed, backing the Explore page's
+   * "du moment" row. `/trending/all/week` returns mixed movie/tv/person hits;
+   * each is mapped by its own `media_type` and `person` entries are dropped.
+   * Like `searchByTitle`, an empty feed is a normal success; only a provider
+   * failure throws TmdbUnavailableError.
+   */
+  async getTrending(): Promise<MediaSearchHit[]> {
+    const body = (await this.requestJson(this.buildUrl('/trending/all/week'))) as TmdbSearchResponse;
+    return (body.results ?? [])
+      .map((hit) => {
+        const mediaType = tmdbTrendingMediaType(hit.media_type);
+        return mediaType === null ? null : this.mapSearchHit(hit, mediaType);
+      })
+      .filter((hit): hit is MediaSearchHit => hit !== null);
+  }
+
+  /**
+   * TMDB "more like this" for a seed show/movie, backing the Explore page's
+   * preference-based recommendations. The media type is fixed by the path, so
+   * every hit is mapped as that type.
+   */
+  async getRecommendations(query: { mediaType: CatalogMediaType; tmdbId: number }): Promise<MediaSearchHit[]> {
+    tmdbIdSchema.parse(query.tmdbId);
+    const path =
+      query.mediaType === 'SHOW'
+        ? `/tv/${query.tmdbId}/recommendations`
+        : `/movie/${query.tmdbId}/recommendations`;
+    const body = (await this.requestJson(this.buildUrl(path))) as TmdbSearchResponse;
+    return (body.results ?? [])
+      .map((hit) => this.mapSearchHit(hit, query.mediaType))
+      .filter((hit): hit is MediaSearchHit => hit !== null);
   }
 
   async getMovieDetails(tmdbId: number): Promise<MovieFiche> {

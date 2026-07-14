@@ -72,6 +72,9 @@ describe('CatalogController throttled routes — throttler isolation (SkipThrott
     { description: 'getShow (GET /catalog/shows/:tmdbId)', handler: CatalogController.prototype.getShow, ownThrottlerName: 'catalog-detail' },
     { description: 'getMovie (GET /catalog/movies/:tmdbId)', handler: CatalogController.prototype.getMovie, ownThrottlerName: 'catalog-detail' },
     { description: 'getSummary (POST /catalog/summary)', handler: CatalogController.prototype.getSummary, ownThrottlerName: 'catalog-detail' },
+    { description: 'getTrending (GET /catalog/trending)', handler: CatalogController.prototype.getTrending, ownThrottlerName: 'catalog-detail' },
+    { description: 'getShowRecommendations (GET /catalog/shows/:tmdbId/recommendations)', handler: CatalogController.prototype.getShowRecommendations, ownThrottlerName: 'catalog-detail' },
+    { description: 'getMovieRecommendations (GET /catalog/movies/:tmdbId/recommendations)', handler: CatalogController.prototype.getMovieRecommendations, ownThrottlerName: 'catalog-detail' },
   ];
 
   it.each(routes)(

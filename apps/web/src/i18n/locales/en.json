@@ -280,7 +280,10 @@
   "search": {
     "inputLabel": "Search for a show or movie",
     "emptyPrompt": "Start typing to search for a show or movie.",
-    "noResults": "No results for this search."
+    "noResults": "No results for this search.",
+    "trending": "Trending this week",
+    "recommendations": "Recommended for you",
+    "recommendationsHint": "Based on your favorites."
   },
   "media": {
     "type": {

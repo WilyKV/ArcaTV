@@ -42,7 +42,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MediaType, type SearchCatalogResult } from '@arcatv/shared';
+import { MediaType, type CatalogDiscoverResponse, type SearchCatalogResult } from '@arcatv/shared';
 
 interface UseSearchParams {
   readonly query: string;
@@ -56,11 +56,27 @@ interface UseSearchResult {
   readonly isError: boolean;
 }
 
+interface UseDiscoverResult {
+  readonly data: CatalogDiscoverResponse | undefined;
+  readonly isPending: boolean;
+}
+
 const useSearchMock = vi.hoisted(() => vi.fn<(params: UseSearchParams) => UseSearchResult>());
+const useTrendingMock = vi.hoisted(() => vi.fn<() => UseDiscoverResult>());
+const useRecommendationsMock = vi.hoisted(() => vi.fn<() => UseDiscoverResult>());
 
 vi.mock('../../../src/features/search/hooks/use-search.js', () => ({
   useSearch: useSearchMock,
 }));
+
+vi.mock('../../../src/features/search/hooks/use-discover.js', () => ({
+  useTrending: useTrendingMock,
+  useRecommendations: useRecommendationsMock,
+}));
+
+function discoverState(results: CatalogDiscoverResponse['results'] = []): UseDiscoverResult {
+  return { data: { results }, isPending: false };
+}
 
 // Imported after the mock above so SearchPage resolves the mocked useSearch.
 import { SearchPage } from '../../../src/features/search/SearchPage.js';
@@ -116,6 +132,8 @@ function setupUser(): ReturnType<typeof userEvent.setup> {
 describe('SearchPage', () => {
   beforeEach(() => {
     useSearchMock.mockReturnValue(idleState());
+    useTrendingMock.mockReturnValue(discoverState());
+    useRecommendationsMock.mockReturnValue(discoverState());
     vi.useFakeTimers();
   });
 
@@ -206,5 +224,38 @@ describe('SearchPage', () => {
     await waitFor(() =>
       expect(useSearchMock).toHaveBeenCalledWith(expect.objectContaining({ query: 'thrones', type: 'show' })),
     );
+  });
+
+  describe('discovery sections (empty query)', () => {
+    const trendingHit = {
+      tmdbId: 94997,
+      title: 'House of the Dragon',
+      originalTitle: 'House of the Dragon',
+      year: 2022,
+      posterPath: '/hotd.jpg',
+      mediaType: MediaType.SHOW,
+    } as const;
+
+    it('renders the trending section with its titles', () => {
+      useTrendingMock.mockReturnValue(discoverState([trendingHit]));
+      renderSearchPage();
+
+      expect(screen.getByText(i18n.t('search.trending'))).toBeInTheDocument();
+      expect(screen.getByText('House of the Dragon')).toBeInTheDocument();
+    });
+
+    it('hides the recommendations section when there are no recommendations', () => {
+      useRecommendationsMock.mockReturnValue(discoverState([]));
+      renderSearchPage();
+
+      expect(screen.queryByText(i18n.t('search.recommendations'))).not.toBeInTheDocument();
+    });
+
+    it('shows the recommendations section when seeded from favorites', () => {
+      useRecommendationsMock.mockReturnValue(discoverState([trendingHit]));
+      renderSearchPage();
+
+      expect(screen.getByText(i18n.t('search.recommendations'))).toBeInTheDocument();
+    });
   });
 });

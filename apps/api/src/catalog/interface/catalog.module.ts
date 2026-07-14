@@ -6,6 +6,8 @@ import { PrismaModule } from '../../common/prisma/prisma.module.js';
 import { THROTTLER_CONFIG } from '../../common/throttler/throttler.config.js';
 import { GetCatalogSummariesUseCase } from '../application/use-cases/get-catalog-summaries.use-case.js';
 import { GetMovieAggregateUseCase } from '../application/use-cases/get-movie-aggregate.use-case.js';
+import { GetRecommendationsUseCase } from '../application/use-cases/get-recommendations.use-case.js';
+import { GetTrendingUseCase } from '../application/use-cases/get-trending.use-case.js';
 import { GetMovieDetailsUseCase } from '../application/use-cases/get-movie-details.use-case.js';
 import { GetOrSyncShowUseCase } from '../application/use-cases/get-or-sync-show.use-case.js';
 import { GetShowAggregateUseCase } from '../application/use-cases/get-show-aggregate.use-case.js';
@@ -183,6 +185,20 @@ const DEFAULT_TMDB_API_BASE_URL = 'https://api.themoviedb.org/3';
       inject: [PrismaCatalogCacheRepository],
       useFactory: (summaryReader: PrismaCatalogCacheRepository): GetCatalogSummariesUseCase =>
         new GetCatalogSummariesUseCase({ summaryReader }),
+    },
+    // Explore discovery rows. Like SearchCatalogUseCase, TmdbHttpClient
+    // structurally satisfies each provider port (getTrending/getRecommendations)
+    // directly, so no adapter is needed.
+    {
+      provide: GetTrendingUseCase,
+      inject: [TmdbHttpClient],
+      useFactory: (tmdbProvider: TmdbHttpClient): GetTrendingUseCase => new GetTrendingUseCase({ tmdbProvider }),
+    },
+    {
+      provide: GetRecommendationsUseCase,
+      inject: [TmdbHttpClient],
+      useFactory: (tmdbProvider: TmdbHttpClient): GetRecommendationsUseCase =>
+        new GetRecommendationsUseCase({ tmdbProvider }),
     },
     // review Major #2: exposes the SAME `PrismaCatalogCacheRepository`
     // singleton above as `CatalogTargetLocatorPort`, via its DI token, for

@@ -450,6 +450,25 @@ export const catalogSummaryResponseSchema = z
 
 export type CatalogSummaryResponse = z.infer<typeof catalogSummaryResponseSchema>;
 
+// ---------------------------------------------------------------------------
+// Discover (trending / recommendations) — Explore page
+// ---------------------------------------------------------------------------
+
+/**
+ * Response envelope for the Explore page's discovery rows: `GET
+ * /catalog/trending` and `GET /catalog/{shows,movies}/:tmdbId/recommendations`.
+ * A flat list of the same normalized search hits `GET /catalog/search` returns
+ * (so the front-end reuses MediaCard verbatim), with no pagination — these rows
+ * surface a curated first screen, not a browsable paginated set.
+ */
+export const catalogDiscoverResponseSchema = z
+  .object({
+    results: z.array(mediaSearchResultSchema),
+  })
+  .strict();
+
+export type CatalogDiscoverResponse = z.infer<typeof catalogDiscoverResponseSchema>;
+
 /**
  * E5 tranche 1 ("Où regarder" — TMDB watch providers). `region` is a 2-letter
  * UPPER-CASE ISO 3166-1 alpha-2 code (TMDB's own convention, e.g. 'FR', 'US');

@@ -1,9 +1,11 @@
 import {
+  catalogDiscoverResponseSchema,
   catalogSummaryResponseSchema,
   movieAggregateSchema,
   searchCatalogResultSchema,
   showAggregateSchema,
   watchProvidersResponseSchema,
+  type CatalogDiscoverResponse,
   type CatalogSearchType,
   type CatalogSummaryResponse,
   type MovieAggregate,
@@ -58,6 +60,20 @@ export async function getCatalogSummary(
     method: 'POST',
     body: { showTmdbIds: [...showTmdbIds], movieTmdbIds: [...movieTmdbIds] },
   });
+}
+
+/** Explore page's "du moment" row: TMDB cross-media trending this week. */
+export async function getTrending(): Promise<CatalogDiscoverResponse> {
+  return apiRequestParsed(catalogDiscoverResponseSchema, '/catalog/trending', { auth: true });
+}
+
+/** Explore page's preference-based row: TMDB "more like this" for a seed title. */
+export async function getRecommendations(
+  mediaType: 'show' | 'movie',
+  tmdbId: number,
+): Promise<CatalogDiscoverResponse> {
+  const kind = mediaType === 'show' ? 'shows' : 'movies';
+  return apiRequestParsed(catalogDiscoverResponseSchema, `/catalog/${kind}/${tmdbId}/recommendations`, { auth: true });
 }
 
 export async function getWatchProviders(

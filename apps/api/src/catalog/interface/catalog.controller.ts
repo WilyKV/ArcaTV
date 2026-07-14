@@ -2,11 +2,13 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, UseFil
 import { ApiOkResponse, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import {
+  catalogDiscoverResponseSchema,
   catalogSummaryResponseSchema,
   movieAggregateSchema,
   searchCatalogResultSchema,
   showAggregateSchema,
   watchProvidersResponseSchema,
+  type CatalogDiscoverResponse,
   type CatalogSummaryResponse,
   type MovieAggregate,
   type SearchCatalogResult,
@@ -16,12 +18,15 @@ import {
 
 import { GetCatalogSummariesUseCase } from '../application/use-cases/get-catalog-summaries.use-case.js';
 import { GetMovieAggregateUseCase } from '../application/use-cases/get-movie-aggregate.use-case.js';
+import { GetRecommendationsUseCase } from '../application/use-cases/get-recommendations.use-case.js';
 import { GetShowAggregateUseCase } from '../application/use-cases/get-show-aggregate.use-case.js';
+import { GetTrendingUseCase } from '../application/use-cases/get-trending.use-case.js';
 import { GetWatchProvidersUseCase } from '../application/use-cases/get-watch-providers.use-case.js';
 import { SearchCatalogUseCase } from '../application/use-cases/search-catalog.use-case.js';
 import { MediaNotFoundError, TmdbUnavailableError } from '../domain/errors.js';
 import { Public } from '../../common/auth/public.decorator.js';
 import { CatalogErrorFilter } from './catalog-error.filter.js';
+import { CatalogDiscoverResponseDto } from './dto/catalog-discover-response.dto.js';
 import { CatalogProblemDetailsDto } from './dto/catalog-problem-details.dto.js';
 import { CatalogSummaryRequestDto } from './dto/catalog-summary-request.dto.js';
 import { CatalogSummaryResponseDto } from './dto/catalog-summary-response.dto.js';
@@ -68,7 +73,73 @@ export class CatalogController {
     private readonly getMovieAggregateUseCase: GetMovieAggregateUseCase,
     private readonly getWatchProvidersUseCase: GetWatchProvidersUseCase,
     private readonly getCatalogSummariesUseCase: GetCatalogSummariesUseCase,
+    private readonly getTrendingUseCase: GetTrendingUseCase,
+    private readonly getRecommendationsUseCase: GetRecommendationsUseCase,
   ) {}
+
+  // Explore page discovery rows. Both call TMDB directly (no cache row — the
+  // trending feed and "more like this" change too often to be worth caching),
+  // so they share the same finite 'catalog-detail' per-IP budget as getShow/
+  // getMovie, and no new throttler bucket is introduced.
+  @Get('trending')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'catalog-detail': { limit: 60, ttl: 60_000 } })
+  @SkipThrottle({
+    default: true,
+    'catalog-search': true,
+    'tracking-mutation': true,
+    'favorites-mutation': true,
+    'lists-mutation': true,
+    'ratings-mutation': true,
+    'import-mutation': true,
+  })
+  @ApiOkResponse({ type: CatalogDiscoverResponseDto, description: 'Cross-media trending titles for this week.' })
+  @ApiResponse({ status: 503, type: CatalogProblemDetailsDto, description: 'TMDB is unreachable (code TMDB_UNAVAILABLE).' })
+  async getTrending(): Promise<CatalogDiscoverResponse> {
+    return catalogDiscoverResponseSchema.parse(await this.getTrendingUseCase.execute());
+  }
+
+  @Get('shows/:tmdbId/recommendations')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'catalog-detail': { limit: 60, ttl: 60_000 } })
+  @SkipThrottle({
+    default: true,
+    'catalog-search': true,
+    'tracking-mutation': true,
+    'favorites-mutation': true,
+    'lists-mutation': true,
+    'ratings-mutation': true,
+    'import-mutation': true,
+  })
+  @ApiOkResponse({ type: CatalogDiscoverResponseDto, description: 'Shows recommended from the given show.' })
+  @ApiResponse({ status: 400, type: CatalogProblemDetailsDto, description: 'Non-integer/non-positive :tmdbId.' })
+  @ApiResponse({ status: 503, type: CatalogProblemDetailsDto, description: 'TMDB is unreachable (code TMDB_UNAVAILABLE).' })
+  async getShowRecommendations(@Param() params: CatalogTmdbIdParamDto): Promise<CatalogDiscoverResponse> {
+    return catalogDiscoverResponseSchema.parse(
+      await this.getRecommendationsUseCase.execute({ mediaType: 'SHOW', tmdbId: params.tmdbId }),
+    );
+  }
+
+  @Get('movies/:tmdbId/recommendations')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'catalog-detail': { limit: 60, ttl: 60_000 } })
+  @SkipThrottle({
+    default: true,
+    'catalog-search': true,
+    'tracking-mutation': true,
+    'favorites-mutation': true,
+    'lists-mutation': true,
+    'ratings-mutation': true,
+    'import-mutation': true,
+  })
+  @ApiOkResponse({ type: CatalogDiscoverResponseDto, description: 'Movies recommended from the given movie.' })
+  @ApiResponse({ status: 400, type: CatalogProblemDetailsDto, description: 'Non-integer/non-positive :tmdbId.' })
+  @ApiResponse({ status: 503, type: CatalogProblemDetailsDto, description: 'TMDB is unreachable (code TMDB_UNAVAILABLE).' })
+  async getMovieRecommendations(@Param() params: CatalogTmdbIdParamDto): Promise<CatalogDiscoverResponse> {
+    return catalogDiscoverResponseSchema.parse(
+      await this.getRecommendationsUseCase.execute({ mediaType: 'MOVIE', tmdbId: params.tmdbId }),
+    );
+  }
 
   // Local-first read-model batching (audit infra-cost #1): the local-first
   // client computes its library/stats/upcoming from catalog aggregates for
