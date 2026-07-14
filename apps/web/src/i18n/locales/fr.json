@@ -33,6 +33,50 @@
   "more": {
     "title": "Autre"
   },
+  "admin": {
+    "title": "Espace administrateur",
+    "forbidden": "Accès réservé aux administrateurs.",
+    "loading": "Chargement…",
+    "error": "Impossible de charger les données.",
+    "overview": {
+      "users": "Utilisateurs",
+      "usersTotal": "Total",
+      "usersActive": "Actifs",
+      "usersAdmins": "Admins",
+      "users2fa": "Avec 2FA",
+      "usersNew": "Nouveaux (30 j)",
+      "usersDeleted": "Supprimés",
+      "content": "Contenu",
+      "trackedItems": "Éléments suivis",
+      "episodeWatches": "Épisodes vus",
+      "ratings": "Notes",
+      "lists": "Listes",
+      "favorites": "Favoris",
+      "imports": "Imports",
+      "importsTotal": "Total",
+      "importsCompleted": "Terminés",
+      "importsErrors": "Avec erreurs",
+      "importsPending": "En attente",
+      "importsProcessing": "En cours",
+      "importsFailed": "Échoués"
+    },
+    "users": {
+      "title": "Gestion des utilisateurs",
+      "search": "Rechercher (email ou nom)",
+      "colUser": "Utilisateur",
+      "colContent": "Contenu",
+      "colRole": "Rôle",
+      "colActions": "Actions",
+      "roleAdmin": "Admin",
+      "roleUser": "Utilisateur",
+      "promote": "Promouvoir admin",
+      "demote": "Retirer admin",
+      "deleted": "Compte supprimé",
+      "total": "{{count}} utilisateur(s)",
+      "prev": "Précédent",
+      "next": "Suivant"
+    }
+  },
   "settings": {
     "title": "Réglages du compte",
     "storage": {

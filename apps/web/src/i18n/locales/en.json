@@ -33,6 +33,50 @@
   "more": {
     "title": "More"
   },
+  "admin": {
+    "title": "Admin panel",
+    "forbidden": "Administrators only.",
+    "loading": "Loading…",
+    "error": "Could not load data.",
+    "overview": {
+      "users": "Users",
+      "usersTotal": "Total",
+      "usersActive": "Active",
+      "usersAdmins": "Admins",
+      "users2fa": "With 2FA",
+      "usersNew": "New (30d)",
+      "usersDeleted": "Deleted",
+      "content": "Content",
+      "trackedItems": "Tracked items",
+      "episodeWatches": "Episode watches",
+      "ratings": "Ratings",
+      "lists": "Lists",
+      "favorites": "Favorites",
+      "imports": "Imports",
+      "importsTotal": "Total",
+      "importsCompleted": "Completed",
+      "importsErrors": "With errors",
+      "importsPending": "Pending",
+      "importsProcessing": "Processing",
+      "importsFailed": "Failed"
+    },
+    "users": {
+      "title": "User management",
+      "search": "Search (email or name)",
+      "colUser": "User",
+      "colContent": "Content",
+      "colRole": "Role",
+      "colActions": "Actions",
+      "roleAdmin": "Admin",
+      "roleUser": "User",
+      "promote": "Make admin",
+      "demote": "Remove admin",
+      "deleted": "Deleted account",
+      "total": "{{count}} user(s)",
+      "prev": "Previous",
+      "next": "Next"
+    }
+  },
   "settings": {
     "title": "Account settings",
     "storage": {

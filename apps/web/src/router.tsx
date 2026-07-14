@@ -14,6 +14,7 @@ import { MovieFichePage } from './features/media/MovieFichePage.js';
 import { ShowFichePage } from './features/media/ShowFichePage.js';
 import { MorePage } from './features/more/MorePage.js';
 import { SettingsPage } from './features/settings/SettingsPage.js';
+import { AdminPage } from './features/admin/AdminPage.js';
 import { ProfilePage } from './features/profile/ProfilePage.js';
 import { SearchPage } from './features/search/SearchPage.js';
 import type { CatalogSearchType } from '@arcatv/shared';
@@ -172,6 +173,12 @@ const settingsRoute = createRoute({
   component: SettingsPage,
 });
 
+const adminRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: '/admin',
+  component: AdminPage,
+});
+
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
@@ -214,6 +221,7 @@ export const routeTree = rootRoute.addChildren([
     moviesRoute,
     moreRoute,
     settingsRoute,
+    adminRoute,
   ]),
   loginRoute,
   registerRoute,

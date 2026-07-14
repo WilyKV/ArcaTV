@@ -11,6 +11,7 @@ import { validateEnv } from './common/config/env.schema.js';
 import { DefaultEmptyBodyMiddleware } from './common/http/default-empty-body.middleware.js';
 import { FavoritesModule } from './favorites/interface/favorites.module.js';
 import { HealthModule } from './health/health.module.js';
+import { AdminModule } from './admin/interface/admin.module.js';
 import { ImportModule } from './import/interface/import.module.js';
 import { ListsModule } from './lists/interface/lists.module.js';
 import { ProfileModule } from './profile/interface/profile.module.js';
@@ -58,6 +59,7 @@ import { TrackingModule } from './tracking/interface/tracking.module.js';
     ListsModule,
     RatingsModule,
     ImportModule,
+    AdminModule,
     ProfileModule,
   ],
   providers: [

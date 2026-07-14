@@ -39,6 +39,12 @@ vi.mock('../../../src/features/pwa/use-install-prompt.js', () => ({
   useInstallPrompt: installPromptMocks.useInstallPrompt,
 }));
 
+// MorePage reads useAuth to conditionally show the admin link. Mock it to a
+// non-admin user so the base link set (no /admin) is what's asserted below.
+vi.mock('../../../src/context/AuthContext.js', () => ({
+  useAuth: () => ({ status: 'authenticated', user: { isAdmin: false }, login: vi.fn(), register: vi.fn(), logout: vi.fn() }),
+}));
+
 import { MorePage } from '../../../src/features/more/MorePage.js';
 
 describe('MorePage', () => {

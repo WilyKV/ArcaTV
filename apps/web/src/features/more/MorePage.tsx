@@ -1,6 +1,7 @@
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useAuth } from '../../context/AuthContext.js';
 import { InstallButton } from '../pwa/InstallButton.js';
 
 interface MoreLink {
@@ -25,12 +26,14 @@ const MORE_LINKS: readonly MoreLink[] = [
  */
 export function MorePage(): JSX.Element {
   const { t } = useTranslation();
+  const { user } = useAuth();
+  const links = user?.isAdmin === true ? [...MORE_LINKS, { href: '/admin', labelKey: 'nav.admin' }] : MORE_LINKS;
 
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-xl font-semibold text-slate-100">{t('more.title')}</h1>
       <nav className="flex flex-col gap-2">
-        {MORE_LINKS.map((link) => (
+        {links.map((link) => (
           <a key={link.href} href={link.href} className="rounded-md border border-slate-800 px-4 py-3 text-slate-200 hover:bg-slate-900">
             {t(link.labelKey)}
           </a>
