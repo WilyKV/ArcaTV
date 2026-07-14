@@ -94,12 +94,12 @@ describe('useTrackedItemByTmdb', () => {
     vi.clearAllMocks();
   });
 
-  it('should call getLibrary with pageSize 100', async () => {
+  it('should call getLibrary for page 1 with pageSize 100', async () => {
     trackingApiMocks.getLibrary.mockResolvedValue(libraryResponse([matchingItem, otherItem]));
 
     renderHook(() => useTrackedItemByTmdb(1399), { wrapper: createWrapper(newQueryClient()) });
 
-    await waitFor(() => expect(trackingApiMocks.getLibrary).toHaveBeenCalledWith({ pageSize: 100 }));
+    await waitFor(() => expect(trackingApiMocks.getLibrary).toHaveBeenCalledWith({ page: 1, pageSize: 100 }));
   });
 
   it('should use a query key of ["library", "by-tmdb", tmdbId]', async () => {
@@ -148,16 +148,27 @@ describe('useTrackedItemByTmdb', () => {
     await waitFor(() => expect(result.current.isError).toBe(true));
   });
 
-  it('documents the known limitation: it never fetches beyond the first page even when totalPages > 1', async () => {
-    trackingApiMocks.getLibrary.mockResolvedValue(libraryResponse([otherItem], 5));
+  it('paginates through every page to find an item that is not on page 1', async () => {
+    // Page 1 has only otherItem (+ totalPages 3); the target is on a later page.
+    trackingApiMocks.getLibrary
+      .mockResolvedValueOnce(libraryResponse([otherItem], 3))
+      .mockResolvedValueOnce(libraryResponse([], 3))
+      .mockResolvedValueOnce(libraryResponse([matchingItem], 3));
+
+    const { result } = renderHook(() => useTrackedItemByTmdb(1399), { wrapper: createWrapper(newQueryClient()) });
+
+    await waitFor(() => expect(result.current.data).toEqual(matchingItem));
+    expect(trackingApiMocks.getLibrary).toHaveBeenCalledWith({ page: 1, pageSize: 100 });
+    expect(trackingApiMocks.getLibrary).toHaveBeenCalledWith({ page: 2, pageSize: 100 });
+    expect(trackingApiMocks.getLibrary).toHaveBeenCalledWith({ page: 3, pageSize: 100 });
+  });
+
+  it('resolves to null (after scanning all pages) when the item exists nowhere', async () => {
+    trackingApiMocks.getLibrary.mockResolvedValue(libraryResponse([otherItem], 2));
 
     const { result } = renderHook(() => useTrackedItemByTmdb(1399), { wrapper: createWrapper(newQueryClient()) });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    // tmdbId 1399 might exist on page 2..5, but this hook only ever looks at
-    // page 1 (pageSize 100) — it resolves to null rather than paginating.
     expect(result.current.data).toBeNull();
-    expect(trackingApiMocks.getLibrary).toHaveBeenCalledTimes(1);
-    expect(trackingApiMocks.getLibrary).toHaveBeenCalledWith({ pageSize: 100 });
   });
 });

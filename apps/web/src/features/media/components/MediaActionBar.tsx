@@ -91,10 +91,18 @@ export function MediaActionBar({ tmdbId, mediaType }: MediaActionBarProps): JSX.
 
   const planMutation = useMutation({
     mutationFn: async () => {
-      if (tracked === null) {
-        await addTrackedItem({ tmdbId, mediaType, status: TrackStatus.PLANNED });
-      } else if (tracked.status !== TrackStatus.PLANNED) {
-        await updateTrackedItemStatus(tracked.trackedItemId, TrackStatus.PLANNED);
+      // addTrackedItem is idempotent: for an already-tracked item it returns
+      // the existing row WITHOUT changing its status, so we must explicitly
+      // PATCH the status afterwards to actually move it to "À voir".
+      if (tracked !== null) {
+        if (tracked.status !== TrackStatus.PLANNED) {
+          await updateTrackedItemStatus(tracked.trackedItemId, TrackStatus.PLANNED);
+        }
+        return;
+      }
+      const created = await addTrackedItem({ tmdbId, mediaType, status: TrackStatus.PLANNED });
+      if (created.status !== TrackStatus.PLANNED) {
+        await updateTrackedItemStatus(created.id, TrackStatus.PLANNED);
       }
     },
     onSuccess: invalidateTracking,
