@@ -10,6 +10,7 @@ import { Spinner } from '../../components/ui/Spinner.js';
 import { ExpandableOverview } from './components/ExpandableOverview.js';
 import { MediaActionBar } from './components/MediaActionBar.js';
 import { MediaFicheHeader } from './components/MediaFicheHeader.js';
+import { TmdbLink } from './components/TmdbLink.js';
 import { AddToListButton } from '../lists/components/AddToListButton.js';
 import { RatingWidget } from '../ratings/components/RatingWidget.js';
 import { ApiError } from '../../lib/api/errors.js';
@@ -74,6 +75,7 @@ function MovieDetails({
       <RatingWidget targetType="movie" tmdbId={tmdbId} />
       <AddToListButton tmdbId={tmdbId} mediaType="movie" />
       {isTracked ? <InLibraryIndicator /> : <AddToLibraryButton tmdbId={tmdbId} />}
+      <TmdbLink mediaType="movie" tmdbId={tmdbId} />
     </MediaFicheHeader>
   );
 }
