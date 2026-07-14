@@ -150,6 +150,8 @@
   },
   "library": {
     "title": "Library",
+    "filtersToggle": "Filters & sort",
+    "resetFilters": "Reset",
     "filterLabel": "Status",
     "filterAll": "All",
     "emptyTitle": "Your library is empty",

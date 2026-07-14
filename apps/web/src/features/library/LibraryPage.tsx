@@ -309,6 +309,15 @@ function useLibraryFilters(initialMediaType?: TrackedItemMediaType) {
   const debouncedSearch = useDebouncedValue(rawSearch, SEARCH_DEBOUNCE_MS);
   const isFirstDebounce = useRef(true);
   const resetPage = (): void => setPage(1);
+  const reset = (): void => {
+    setStatus(undefined);
+    setMediaType(initialMediaType);
+    setRatingMin(undefined);
+    setSort(undefined);
+    setOrder(undefined);
+    setRawSearch('');
+    setPage(1);
+  };
 
   useEffect(() => {
     if (isFirstDebounce.current) {
@@ -329,6 +338,7 @@ function useLibraryFilters(initialMediaType?: TrackedItemMediaType) {
     debouncedSearch,
     setPage,
     setRawSearch,
+    reset,
     onStatusChange: withPageReset(setStatus, resetPage),
     onMediaTypeChange: withPageReset(setMediaType, resetPage),
     onRatingChange: withPageReset(setRatingMin, resetPage),
@@ -352,21 +362,68 @@ export function LibraryPage({ initialMediaType }: LibraryPageProps = {}): JSX.El
     filters.setRawSearch(event.target.value);
   }
 
+  const activeFilterCount =
+    (filters.status !== undefined ? 1 : 0) +
+    (filters.ratingMin !== undefined ? 1 : 0) +
+    (filters.sort !== undefined ? 1 : 0) +
+    (filters.order !== undefined ? 1 : 0) +
+    (filters.mediaType !== initialMediaType ? 1 : 0);
+  const canReset = activeFilterCount > 0 || filters.rawSearch.trim().length > 0;
+
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-3">
         <h1 className="text-xl font-semibold text-slate-100">{t('library.title')}</h1>
         <ViewToggle mode={viewMode} onChange={setViewMode} />
       </div>
 
-      <div className="flex flex-wrap items-end gap-3">
-        <Field id="library-search" label={t('library.searchLabel')} type="search" value={filters.rawSearch} onChange={handleSearchChange} />
-        <StatusFilter value={filters.status} onChange={filters.onStatusChange} />
-        <MediaTypeFilter value={filters.mediaType} onChange={filters.onMediaTypeChange} />
-        <RatingFilter value={filters.ratingMin} onChange={filters.onRatingChange} />
-        <SortFilter value={filters.sort} onChange={filters.onSortChange} />
-        <OrderFilter value={filters.order} onChange={filters.onOrderChange} />
+      {/* Search stays always visible; filters/sort collapse into a compact
+          native disclosure so they don't dominate the screen. */}
+      <div className="flex items-end gap-3">
+        <div className="min-w-0 flex-1">
+          <Field id="library-search" label={t('library.searchLabel')} type="search" value={filters.rawSearch} onChange={handleSearchChange} />
+        </div>
       </div>
+
+      <details className="group rounded-md border border-slate-800 bg-slate-900/40">
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm text-slate-300 [&::-webkit-details-marker]:hidden">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="M3 5h18M6 12h12M10 19h4" />
+          </svg>
+          <span>{t('library.filtersToggle')}</span>
+          {activeFilterCount > 0 && (
+            <span className="rounded-full bg-sky-600 px-2 py-0.5 text-xs font-semibold text-white">{activeFilterCount}</span>
+          )}
+          <svg
+            viewBox="0 0 24 24"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            aria-hidden="true"
+            className="ml-auto shrink-0 text-slate-500 transition-transform group-open:rotate-180"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </summary>
+        <div className="grid grid-cols-1 gap-3 border-t border-slate-800 p-3 sm:grid-cols-2 lg:grid-cols-4">
+          <StatusFilter value={filters.status} onChange={filters.onStatusChange} />
+          <MediaTypeFilter value={filters.mediaType} onChange={filters.onMediaTypeChange} />
+          <RatingFilter value={filters.ratingMin} onChange={filters.onRatingChange} />
+          <SortFilter value={filters.sort} onChange={filters.onSortChange} />
+          <OrderFilter value={filters.order} onChange={filters.onOrderChange} />
+          {canReset && (
+            <button
+              type="button"
+              onClick={filters.reset}
+              className="justify-self-start self-end rounded-md border border-slate-700 px-3 py-1 text-sm text-slate-300 hover:border-slate-500"
+            >
+              {t('library.resetFilters')}
+            </button>
+          )}
+        </div>
+      </details>
 
       {isPending && <Spinner />}
       {isError && <ErrorBanner message={t('errors.generic')} />}

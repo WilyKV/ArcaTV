@@ -150,6 +150,8 @@
   },
   "library": {
     "title": "Bibliothèque",
+    "filtersToggle": "Filtres et tri",
+    "resetFilters": "Réinitialiser",
     "filterLabel": "Statut",
     "filterAll": "Tous",
     "emptyTitle": "Votre bibliothèque est vide",
