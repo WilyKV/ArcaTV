@@ -13,6 +13,7 @@ import type { GetImportJobUseCase } from '../application/use-cases/get-import-jo
 import type { ListImportJobsUseCase } from '../application/use-cases/list-import-jobs.use-case.js';
 import type { ListImportRecordsUseCase } from '../application/use-cases/list-import-records.use-case.js';
 import type { RetryUnresolvedRecordsUseCase } from '../application/use-cases/retry-unresolved-records.use-case.js';
+import type { ResolveImportLocalUseCase } from '../application/use-cases/resolve-import-local.use-case.js';
 import { ImportJobNotFoundError, ImportJobProcessingError } from '../domain/errors.js';
 import type { ImportJobScheduler } from './import-job.scheduler.js';
 import { MAX_IMPORT_FILE_NAME_LENGTH } from './import-limits.constants.js';
@@ -201,6 +202,20 @@ function createController() {
       Promise.resolve({ job: buildJobRecord({ status: 'PENDING', completedAt: null }), requeued: true }),
     ),
   };
+  const resolveImportLocalUseCase = {
+    execute: jest.fn<ResolveImportLocalUseCase['execute']>(() =>
+      Promise.resolve({
+        summary: { shows: 0, episodesWatched: 0, movies: 0, favorites: 0, ratings: 0, lists: 0, unresolved: 0 },
+        trackedShows: [],
+        trackedMovies: [],
+        episodeWatches: [],
+        favorites: [],
+        ratings: [],
+        lists: [],
+        unresolved: [],
+      }),
+    ),
+  };
 
   const controller = new ImportController(
     createImportJobUseCase as unknown as CreateImportJobUseCase,
@@ -209,6 +224,7 @@ function createController() {
     scheduler as unknown as ImportJobScheduler,
     listImportRecordsUseCase as unknown as ListImportRecordsUseCase,
     retryUnresolvedRecordsUseCase as unknown as RetryUnresolvedRecordsUseCase,
+    resolveImportLocalUseCase as unknown as ResolveImportLocalUseCase,
   );
 
   return {

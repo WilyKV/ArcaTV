@@ -12,7 +12,7 @@
  * this module allowed to import catalog types for this concern.
  */
 export type ListItemResolution =
-  | { outcome: 'resolved'; mediaType: 'show' | 'movie'; targetId: string }
+  | { outcome: 'resolved'; mediaType: 'show' | 'movie'; targetId: string; tmdbId: number }
   | { outcome: 'unresolved'; reason: string }
   | { outcome: 'transient'; reason: string };
 

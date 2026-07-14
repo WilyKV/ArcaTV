@@ -88,7 +88,7 @@ export class ResolveListItemUseCase implements ListItemResolverPort {
   private async syncMatchedShow(tmdbId: number, tvdbId: number): Promise<ListItemResolution> {
     const synced = await this.deps.getOrSyncShow.execute(tmdbId);
     if (synced.status === 'synced') {
-      return { outcome: 'resolved', mediaType: 'show', targetId: synced.showId };
+      return { outcome: 'resolved', mediaType: 'show', targetId: synced.showId, tmdbId };
     }
     if (synced.status === 'not_found') {
       return { outcome: 'unresolved', reason: `TMDB show ${tmdbId} (TVDB id ${tvdbId}) could not be synced.` };
@@ -99,7 +99,7 @@ export class ResolveListItemUseCase implements ListItemResolverPort {
   private async syncMatchedMovie(tmdbId: number, tvdbId: number): Promise<ListItemResolution> {
     const synced = await this.deps.getMovieDetails.execute(tmdbId);
     if (synced.status === 'synced') {
-      return { outcome: 'resolved', mediaType: 'movie', targetId: synced.movieId };
+      return { outcome: 'resolved', mediaType: 'movie', targetId: synced.movieId, tmdbId };
     }
     if (synced.status === 'not_found') {
       return { outcome: 'unresolved', reason: `TMDB movie ${tmdbId} (TVDB id ${tvdbId}) could not be synced.` };

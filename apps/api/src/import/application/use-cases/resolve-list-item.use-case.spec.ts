@@ -200,7 +200,7 @@ describe('ResolveListItemUseCase', () => {
 
       const result = await useCase.resolveByTvdbId(TVDB_ID);
 
-      expect(result).toEqual({ outcome: 'resolved', mediaType: 'show', targetId: SHOW_ID });
+      expect(result).toEqual({ outcome: 'resolved', mediaType: 'show', targetId: SHOW_ID, tmdbId: SHOW_TMDB_ID });
     });
 
     it('calls resolveMediaByExternalId.execute with exactly { tvdbId }', async () => {
@@ -246,7 +246,7 @@ describe('ResolveListItemUseCase', () => {
 
       const result = await useCase.resolveByTvdbId(TVDB_ID);
 
-      expect(result).toEqual({ outcome: 'resolved', mediaType: 'movie', targetId: MOVIE_ID });
+      expect(result).toEqual({ outcome: 'resolved', mediaType: 'movie', targetId: MOVIE_ID, tmdbId: MOVIE_TMDB_ID });
     });
 
     it('calls getMovieDetails.execute with the matched TMDB id, never the entityId', async () => {
@@ -453,7 +453,7 @@ describe('ResolveListItemUseCase', () => {
       const second = await useCase.resolveByTvdbId(TVDB_ID);
 
       expect(first.outcome).toBe('transient');
-      expect(second).toEqual({ outcome: 'resolved', mediaType: 'show', targetId: SHOW_ID });
+      expect(second).toEqual({ outcome: 'resolved', mediaType: 'show', targetId: SHOW_ID, tmdbId: SHOW_TMDB_ID });
       expect(deps.resolveMediaByExternalId.execute).toHaveBeenCalledTimes(2);
     });
 
@@ -470,8 +470,8 @@ describe('ResolveListItemUseCase', () => {
       const secondOther = await useCase.resolveByTvdbId(OTHER_TVDB_ID);
       const firstReplay = await useCase.resolveByTvdbId(TVDB_ID);
 
-      expect(first).toEqual({ outcome: 'resolved', mediaType: 'show', targetId: SHOW_ID });
-      expect(secondOther).toEqual({ outcome: 'resolved', mediaType: 'movie', targetId: MOVIE_ID });
+      expect(first).toEqual({ outcome: 'resolved', mediaType: 'show', targetId: SHOW_ID, tmdbId: SHOW_TMDB_ID });
+      expect(secondOther).toEqual({ outcome: 'resolved', mediaType: 'movie', targetId: MOVIE_ID, tmdbId: MOVIE_TMDB_ID });
       expect(firstReplay).toEqual(first);
       expect(deps.resolveMediaByExternalId.execute).toHaveBeenCalledTimes(2);
     });

@@ -16,6 +16,7 @@ import { GetImportJobUseCase } from '../application/use-cases/get-import-job.use
 import { ListImportJobsUseCase } from '../application/use-cases/list-import-jobs.use-case.js';
 import { ListImportRecordsUseCase } from '../application/use-cases/list-import-records.use-case.js';
 import { ProcessImportJobUseCase } from '../application/use-cases/process-import-job.use-case.js';
+import { ResolveImportLocalUseCase } from '../application/use-cases/resolve-import-local.use-case.js';
 import { RetryUnresolvedRecordsUseCase } from '../application/use-cases/retry-unresolved-records.use-case.js';
 import { ResolveListItemUseCase } from '../application/use-cases/resolve-list-item.use-case.js';
 import { ResolveMovieUseCase } from '../application/use-cases/resolve-movie.use-case.js';
@@ -177,6 +178,35 @@ import { ImportJobScheduler } from './import-job.scheduler.js';
           favoriteWriter,
           ratingWriter,
           listWriter,
+          clock,
+        }),
+    },
+    {
+      provide: ResolveImportLocalUseCase,
+      inject: [
+        ZipArchiveReader,
+        ResolveMediaByExternalIdUseCase,
+        GetOrSyncShowUseCase,
+        ResolveMediaByTitleUseCase,
+        GetMovieDetailsUseCase,
+        CLOCK,
+      ],
+      useFactory: (
+        archiveReader: ZipArchiveReader,
+        resolveMediaByExternalId: ResolveMediaByExternalIdUseCase,
+        getOrSyncShow: GetOrSyncShowUseCase,
+        resolveMediaByTitle: ResolveMediaByTitleUseCase,
+        getMovieDetails: GetMovieDetailsUseCase,
+        clock: SystemClock,
+      ): ResolveImportLocalUseCase =>
+        new ResolveImportLocalUseCase({
+          archiveReader,
+          seriesResolverFactory: (): SeriesResolverPort =>
+            new ResolveSeriesUseCase({ resolveMediaByExternalId, getOrSyncShow }),
+          movieResolverFactory: (): MovieResolverPort =>
+            new ResolveMovieUseCase({ resolveMediaByTitle, getMovieDetails }),
+          listItemResolverFactory: (): ListItemResolverPort =>
+            new ResolveListItemUseCase({ resolveMediaByExternalId, getOrSyncShow, getMovieDetails }),
           clock,
         }),
     },

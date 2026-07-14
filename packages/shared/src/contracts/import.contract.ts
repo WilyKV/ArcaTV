@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
+import { tmdbIdSchema } from './catalog.contract.js';
 import { importStatusSchema as importStatusEnumSchema } from '../enums/import-status.enum.js';
+import { trackStatusSchema } from '../enums/track-status.enum.js';
 
 /**
  * Contract for Module M1 (GDPR import) — tranche T-b core. `ImportJob` wire
@@ -138,3 +140,89 @@ export const importRecordsQuerySchema = z
   .strict();
 
 export type ImportRecordsQuery = z.infer<typeof importRecordsQuerySchema>;
+
+// ---------------------------------------------------------------------------
+// POST /api/v1/import/resolve-local — Local-First import (server as stateless
+// resolver). The server parses the uploaded archive and resolves every TV Time
+// entry against TMDB EXACTLY like the cloud pipeline, but PERSISTS NOTHING for
+// the user: it returns this tmdbId-keyed payload so the browser can write it
+// into the caller's on-device stores (favorites/tracking/ratings/lists). Only
+// the shared catalog is touched server-side (public TMDB cache), never the
+// user's library. All ids here are TMDB ids (never internal DB ids), so the
+// client can key its local stores off them without a second round-trip.
+//
+// Note (v1): this endpoint resolves synchronously — appropriate for a personal
+// export (hundreds to low-thousands of rows, with per-show resolution memoized);
+// a very large archive could hit an HTTP timeout, at which point an async
+// job variant would be the upgrade path.
+// ---------------------------------------------------------------------------
+
+const resolveLocalMediaTypeSchema = z.enum(['show', 'movie']);
+
+export const resolveLocalTrackedShowSchema = z
+  .object({ tmdbId: tmdbIdSchema, status: trackStatusSchema })
+  .strict();
+
+export const resolveLocalTrackedMovieSchema = z
+  .object({ tmdbId: tmdbIdSchema, status: trackStatusSchema })
+  .strict();
+
+export const resolveLocalEpisodeWatchSchema = z
+  .object({
+    showTmdbId: tmdbIdSchema,
+    seasonNumber: z.number().int().min(0),
+    episodeNumber: z.number().int().min(0),
+    watchedAt: z.string().datetime(),
+  })
+  .strict();
+
+export const resolveLocalFavoriteSchema = z
+  .object({ tmdbId: tmdbIdSchema, mediaType: resolveLocalMediaTypeSchema })
+  .strict();
+
+export const resolveLocalRatingSchema = z
+  .object({
+    targetType: resolveLocalMediaTypeSchema,
+    tmdbId: tmdbIdSchema,
+    score: z.number().int().min(1).max(10),
+  })
+  .strict();
+
+export const resolveLocalListSchema = z
+  .object({
+    name: z.string().min(1),
+    items: z.array(
+      z.object({ tmdbId: tmdbIdSchema, mediaType: resolveLocalMediaTypeSchema }).strict(),
+    ),
+  })
+  .strict();
+
+export const resolveLocalUnresolvedSchema = z
+  .object({
+    title: z.string().nullable(),
+    mediaType: resolveLocalMediaTypeSchema.nullable(),
+    reason: z.string(),
+  })
+  .strict();
+
+export const resolveLocalImportResponseSchema = z
+  .object({
+    summary: importSummarySchema,
+    trackedShows: z.array(resolveLocalTrackedShowSchema),
+    trackedMovies: z.array(resolveLocalTrackedMovieSchema),
+    episodeWatches: z.array(resolveLocalEpisodeWatchSchema),
+    favorites: z.array(resolveLocalFavoriteSchema),
+    ratings: z.array(resolveLocalRatingSchema),
+    lists: z.array(resolveLocalListSchema),
+    unresolved: z.array(resolveLocalUnresolvedSchema),
+  })
+  .strict();
+
+export type ResolveLocalTrackedShow = z.infer<typeof resolveLocalTrackedShowSchema>;
+export type ResolveLocalTrackedMovie = z.infer<typeof resolveLocalTrackedMovieSchema>;
+export type ResolveLocalEpisodeWatch = z.infer<typeof resolveLocalEpisodeWatchSchema>;
+export type ResolveLocalFavorite = z.infer<typeof resolveLocalFavoriteSchema>;
+export type ResolveLocalRating = z.infer<typeof resolveLocalRatingSchema>;
+export type ResolveLocalList = z.infer<typeof resolveLocalListSchema>;
+export type ResolveLocalUnresolved = z.infer<typeof resolveLocalUnresolvedSchema>;
+export type ResolveLocalImportResponse = z.infer<typeof resolveLocalImportResponseSchema>;

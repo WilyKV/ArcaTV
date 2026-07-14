@@ -1149,11 +1149,13 @@ function createDeps() {
     outcome: 'resolved',
     mediaType: 'show',
     targetId: DEFAULT_SHOW_ID,
+    tmdbId: 1396,
   });
   listItemResolutions.set(DEFAULT_LIST_MOVIE_TVDB_ID, {
     outcome: 'resolved',
     mediaType: 'movie',
     targetId: DEFAULT_MOVIE_ID,
+    tmdbId: 438631,
   });
 
   const listItemResolver = {
@@ -3694,7 +3696,7 @@ describe('ProcessImportJobUseCase', () => {
       };
       const secondRunResolver = {
         resolveByTvdbId: jest.fn<ListItemResolverPort['resolveByTvdbId']>(() =>
-          Promise.resolve({ outcome: 'resolved', mediaType: 'show', targetId: DEFAULT_SHOW_ID }),
+          Promise.resolve({ outcome: 'resolved', mediaType: 'show', targetId: DEFAULT_SHOW_ID, tmdbId: 1396 }),
         ),
       };
       deps.listItemResolverFactory.mockReturnValueOnce(firstRunResolver).mockReturnValueOnce(secondRunResolver);

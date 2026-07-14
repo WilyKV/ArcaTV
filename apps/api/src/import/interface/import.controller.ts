@@ -18,14 +18,17 @@ import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import {
   importJobResponseSchema,
   importRecordListResponseSchema,
+  resolveLocalImportResponseSchema,
   type ImportJobResponse,
   type ImportRecordListResponse,
+  type ResolveLocalImportResponse,
 } from '@arcatv/shared';
 import type { Response } from 'express';
 
 import { CurrentUser } from '../../common/auth/current-user.decorator.js';
 import type { ImportJobRecord } from '../application/ports/import-job-repository.port.js';
 import { CreateImportJobUseCase } from '../application/use-cases/create-import-job.use-case.js';
+import { ResolveImportLocalUseCase } from '../application/use-cases/resolve-import-local.use-case.js';
 import { GetImportJobUseCase } from '../application/use-cases/get-import-job.use-case.js';
 import { ListImportJobsUseCase } from '../application/use-cases/list-import-jobs.use-case.js';
 import { ListImportRecordsUseCase } from '../application/use-cases/list-import-records.use-case.js';
@@ -102,6 +105,7 @@ export class ImportController {
     private readonly scheduler: ImportJobScheduler,
     private readonly listImportRecordsUseCase: ListImportRecordsUseCase,
     private readonly retryUnresolvedRecordsUseCase: RetryUnresolvedRecordsUseCase,
+    private readonly resolveImportLocalUseCase: ResolveImportLocalUseCase,
   ) {}
 
   @Post()
@@ -124,6 +128,27 @@ export class ImportController {
     this.scheduler.enqueue(job.id, userId);
     response.status(HttpStatus.ACCEPTED);
     return mapToResponse(job);
+  }
+
+  /**
+   * Local-First import (server as stateless resolver): parses + resolves the
+   * archive against TMDB and RETURNS the tmdbId-keyed payload for the browser
+   * to write into its on-device stores. Persists nothing user-scoped. `userId`
+   * is required only to enforce authentication (global JwtAuthGuard) — no data
+   * is stored against it. Synchronous: appropriate for a personal export.
+   */
+  @Post('resolve-local')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'import-mutation': { limit: 20, ttl: 60_000 } })
+  @SkipThrottle(SKIPPED_THROTTLER_BUCKETS)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_IMPORT_FILE_SIZE_BYTES, files: 1 } }))
+  async resolveLocalImport(
+    @CurrentUser() _userId: string,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ): Promise<ResolveLocalImportResponse> {
+    assertValidUpload(file);
+    const result = await this.resolveImportLocalUseCase.execute({ fileBuffer: file.buffer });
+    return resolveLocalImportResponseSchema.parse(result);
   }
 
   @Get(':importJobId')
