@@ -17,6 +17,7 @@ import { ListImportJobsUseCase } from '../application/use-cases/list-import-jobs
 import { ListImportRecordsUseCase } from '../application/use-cases/list-import-records.use-case.js';
 import { ProcessImportJobUseCase } from '../application/use-cases/process-import-job.use-case.js';
 import { ResolveImportLocalUseCase } from '../application/use-cases/resolve-import-local.use-case.js';
+import { ResolveImportRecordUseCase } from '../application/use-cases/resolve-import-record.use-case.js';
 import { RetryUnresolvedRecordsUseCase } from '../application/use-cases/retry-unresolved-records.use-case.js';
 import { ResolveListItemUseCase } from '../application/use-cases/resolve-list-item.use-case.js';
 import { ResolveMovieUseCase } from '../application/use-cases/resolve-movie.use-case.js';
@@ -96,6 +97,12 @@ import { ImportJobScheduler } from './import-job.scheduler.js';
       inject: [PrismaImportRepository],
       useFactory: (repository: PrismaImportRepository): RetryUnresolvedRecordsUseCase =>
         new RetryUnresolvedRecordsUseCase({ jobRepository: repository, recordRepository: repository }),
+    },
+    {
+      provide: ResolveImportRecordUseCase,
+      inject: [PrismaImportRepository],
+      useFactory: (repository: PrismaImportRepository): ResolveImportRecordUseCase =>
+        new ResolveImportRecordUseCase({ jobRepository: repository, recordRepository: repository }),
     },
     {
       provide: PrismaImportWatchWriterRepository,

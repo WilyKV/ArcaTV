@@ -32,8 +32,10 @@ import { ResolveImportLocalUseCase } from '../application/use-cases/resolve-impo
 import { GetImportJobUseCase } from '../application/use-cases/get-import-job.use-case.js';
 import { ListImportJobsUseCase } from '../application/use-cases/list-import-jobs.use-case.js';
 import { ListImportRecordsUseCase } from '../application/use-cases/list-import-records.use-case.js';
+import { ResolveImportRecordUseCase } from '../application/use-cases/resolve-import-record.use-case.js';
 import { RetryUnresolvedRecordsUseCase } from '../application/use-cases/retry-unresolved-records.use-case.js';
 import { ImportJobIdParamDto } from './dto/import-job-id-param.dto.js';
+import { ImportJobRecordParamDto } from './dto/import-job-record-param.dto.js';
 import { ImportRecordsQueryDto } from './dto/import-records-query.dto.js';
 import { ImportErrorFilter } from './import-error.filter.js';
 import { ImportJobScheduler } from './import-job.scheduler.js';
@@ -105,6 +107,7 @@ export class ImportController {
     private readonly scheduler: ImportJobScheduler,
     private readonly listImportRecordsUseCase: ListImportRecordsUseCase,
     private readonly retryUnresolvedRecordsUseCase: RetryUnresolvedRecordsUseCase,
+    private readonly resolveImportRecordUseCase: ResolveImportRecordUseCase,
     private readonly resolveImportLocalUseCase: ResolveImportLocalUseCase,
   ) {}
 
@@ -197,5 +200,26 @@ export class ImportController {
     }
     response.status(HttpStatus.ACCEPTED);
     return mapToResponse(result.job);
+  }
+
+  /**
+   * Mark one UNRESOLVED record as manually resolved (the user re-added it by
+   * hand via the search proposal), dropping it from the failures list and
+   * decrementing the job's unresolved count. Returns the refreshed job.
+   */
+  @Post(':importJobId/records/:recordId/resolve')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'import-mutation': { limit: 20, ttl: 60_000 } })
+  @SkipThrottle(SKIPPED_THROTTLER_BUCKETS)
+  async resolveImportRecord(
+    @CurrentUser() userId: string,
+    @Param() params: ImportJobRecordParamDto,
+  ): Promise<ImportJobResponse> {
+    const job = await this.resolveImportRecordUseCase.execute({
+      jobId: params.importJobId,
+      recordId: params.recordId,
+      userId,
+    });
+    return mapToResponse(job);
   }
 }

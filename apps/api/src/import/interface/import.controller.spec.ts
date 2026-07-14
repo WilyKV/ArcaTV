@@ -12,6 +12,7 @@ import type { CreateImportJobUseCase } from '../application/use-cases/create-imp
 import type { GetImportJobUseCase } from '../application/use-cases/get-import-job.use-case.js';
 import type { ListImportJobsUseCase } from '../application/use-cases/list-import-jobs.use-case.js';
 import type { ListImportRecordsUseCase } from '../application/use-cases/list-import-records.use-case.js';
+import type { ResolveImportRecordUseCase } from '../application/use-cases/resolve-import-record.use-case.js';
 import type { RetryUnresolvedRecordsUseCase } from '../application/use-cases/retry-unresolved-records.use-case.js';
 import type { ResolveImportLocalUseCase } from '../application/use-cases/resolve-import-local.use-case.js';
 import { ImportJobNotFoundError, ImportJobProcessingError } from '../domain/errors.js';
@@ -202,6 +203,11 @@ function createController() {
       Promise.resolve({ job: buildJobRecord({ status: 'PENDING', completedAt: null }), requeued: true }),
     ),
   };
+  const resolveImportRecordUseCase = {
+    execute: jest.fn<ResolveImportRecordUseCase['execute']>(() =>
+      Promise.resolve(buildJobRecord({ status: 'COMPLETED', unresolvedRecords: 0 })),
+    ),
+  };
   const resolveImportLocalUseCase = {
     execute: jest.fn<ResolveImportLocalUseCase['execute']>(() =>
       Promise.resolve({
@@ -224,6 +230,7 @@ function createController() {
     scheduler as unknown as ImportJobScheduler,
     listImportRecordsUseCase as unknown as ListImportRecordsUseCase,
     retryUnresolvedRecordsUseCase as unknown as RetryUnresolvedRecordsUseCase,
+    resolveImportRecordUseCase as unknown as ResolveImportRecordUseCase,
     resolveImportLocalUseCase as unknown as ResolveImportLocalUseCase,
   );
 
@@ -235,6 +242,7 @@ function createController() {
     scheduler,
     listImportRecordsUseCase,
     retryUnresolvedRecordsUseCase,
+    resolveImportRecordUseCase,
   };
 }
 

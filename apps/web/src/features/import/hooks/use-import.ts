@@ -11,6 +11,7 @@ import {
   getImportJob,
   listImportJobs,
   listImportRecords,
+  resolveImportRecord,
   retryImport,
   uploadImport,
 } from '../../../lib/api/endpoints/import.storage.js';
@@ -62,6 +63,23 @@ export function useRetryImport(): UseMutationResult<ImportJobResponse, Error, st
 
   return useMutation({
     mutationFn: (jobId: string) => retryImport(jobId),
+    onSuccess: (job) => {
+      queryClient.setQueryData(['import', 'job', job.id], job);
+      void queryClient.invalidateQueries({ queryKey: ['import', 'jobs'] });
+      void queryClient.invalidateQueries({ queryKey: ['import', 'records', job.id] });
+    },
+  });
+}
+
+export function useResolveImportRecord(): UseMutationResult<
+  ImportJobResponse,
+  Error,
+  { jobId: string; recordId: string }
+> {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ jobId, recordId }: { jobId: string; recordId: string }) => resolveImportRecord(jobId, recordId),
     onSuccess: (job) => {
       queryClient.setQueryData(['import', 'job', job.id], job);
       void queryClient.invalidateQueries({ queryKey: ['import', 'jobs'] });

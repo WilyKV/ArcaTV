@@ -55,3 +55,10 @@ export async function listImportRecords(
 export async function retryImport(jobId: string): Promise<ImportJobResponse> {
   return apiRequestParsed(importJobResponseSchema, `/import/${jobId}/retry`, { auth: true, method: 'POST' });
 }
+
+export async function resolveImportRecord(jobId: string, recordId: string): Promise<ImportJobResponse> {
+  return apiRequestParsed(importJobResponseSchema, `/import/${jobId}/records/${recordId}/resolve`, {
+    auth: true,
+    method: 'POST',
+  });
+}

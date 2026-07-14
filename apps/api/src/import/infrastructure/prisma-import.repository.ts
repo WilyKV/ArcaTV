@@ -154,6 +154,14 @@ export class PrismaImportRepository implements ImportJobRepositoryPort, ImportRe
     });
   }
 
+  async resolveUnresolvedRecord(jobId: string, recordId: string, resolutionNote: string | null): Promise<number> {
+    const { count } = await this.prisma.importRecord.updateMany({
+      where: { id: recordId, importJobId: jobId, status: 'UNRESOLVED' },
+      data: { status: 'RESOLVED', resolutionNote },
+    });
+    return count;
+  }
+
   async resetUnresolvedToPending(jobId: string): Promise<number> {
     const { count } = await this.prisma.importRecord.updateMany({
       where: { importJobId: jobId, status: 'UNRESOLVED' },

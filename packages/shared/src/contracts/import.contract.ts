@@ -72,6 +72,20 @@ export const importJobIdParamSchema = z
 export type ImportJobIdParam = z.infer<typeof importJobIdParamSchema>;
 
 /**
+ * Path params for `POST /import/:importJobId/records/:recordId/resolve` — mark a
+ * single UNRESOLVED record as manually resolved (the user re-added it by hand
+ * via the "search this title" proposal), removing it from the failures list.
+ */
+export const importJobRecordParamSchema = z
+  .object({
+    importJobId: z.string().uuid(),
+    recordId: z.string().uuid(),
+  })
+  .strict();
+
+export type ImportJobRecordParam = z.infer<typeof importJobRecordParamSchema>;
+
+/**
  * Feature B (VOIR + RETENTER unresolved records).
  *
  * Full `ImportRecord` lifecycle status (mirrors the API-side

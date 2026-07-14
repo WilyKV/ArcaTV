@@ -235,6 +235,7 @@
       "download": "Download (CSV)",
       "retry": "Retry",
       "retrying": "Retrying…",
+      "markResolved": "Mark as resolved",
       "column": {
         "row": "Row",
         "file": "File",

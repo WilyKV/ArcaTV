@@ -235,6 +235,7 @@
       "download": "Télécharger (CSV)",
       "retry": "Réessayer",
       "retrying": "Nouvel essai…",
+      "markResolved": "Marquer comme résolu",
       "column": {
         "row": "Ligne",
         "file": "Fichier",

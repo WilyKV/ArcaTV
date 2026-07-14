@@ -55,6 +55,16 @@ export interface ImportRecordRepositoryPort {
   ): Promise<ImportRecordRow[]>;
   updateStatus(recordId: string, status: ImportRecordStatus, resolutionNote: string | null): Promise<void>;
   /**
+   * Feature: mark a SINGLE unresolved record as manually RESOLVED (the user
+   * re-added it by hand). Scoped by BOTH `jobId` AND `recordId` (and only flips
+   * an `UNRESOLVED` row), so a record can never be resolved across job/user
+   * boundaries — the caller has already verified the job belongs to the user
+   * via `ImportJobRepositoryPort.findById(jobId, userId)`. Returns the number of
+   * rows changed (0 when the record isn't an unresolved row of this job:
+   * unknown id, wrong job, or already resolved).
+   */
+  resolveUnresolvedRecord(jobId: string, recordId: string, resolutionNote: string | null): Promise<number>;
+  /**
    * Feature B (RETENTER): flips every UNRESOLVED record of the job back to
    * PENDING and clears its `resolutionNote`, so the resumable pipeline
    * re-processes them. Returns the number of rows reset. Scoped ONLY by

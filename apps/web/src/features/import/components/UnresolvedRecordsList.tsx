@@ -7,7 +7,7 @@ import { Button } from '../../../components/ui/Button.js';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner.js';
 import { Spinner } from '../../../components/ui/Spinner.js';
 import { downloadTextFile } from '../../../lib/browser/download-file.js';
-import { useImportRecords, useRetryImport } from '../hooks/use-import.js';
+import { useImportRecords, useResolveImportRecord, useRetryImport } from '../hooks/use-import.js';
 import { recordsToCsv } from '../lib/records-csv.js';
 
 export interface UnresolvedRecordsListProps {
@@ -40,6 +40,7 @@ export function UnresolvedRecordsList({ jobId, unresolvedCount }: UnresolvedReco
   const { t } = useTranslation();
   const { data, isPending, isError, error } = useImportRecords(jobId);
   const retry = useRetryImport();
+  const resolve = useResolveImportRecord();
 
   if (unresolvedCount <= 0) {
     return null;
@@ -94,14 +95,26 @@ export function UnresolvedRecordsList({ jobId, unresolvedCount }: UnresolvedReco
                     <span className="text-xs text-slate-400 break-words">{item.resolutionNote}</span>
                   )}
                 </div>
-                {searchHref !== null && (
-                  <a
-                    href={searchHref}
-                    className="shrink-0 whitespace-nowrap rounded-md border border-sky-700 px-3 py-1 text-xs text-sky-300 transition-colors hover:bg-sky-900/40"
+                <div className="flex shrink-0 items-center gap-2">
+                  {searchHref !== null && (
+                    <a
+                      href={searchHref}
+                      className="whitespace-nowrap rounded-md border border-sky-700 px-3 py-1 text-xs text-sky-300 transition-colors hover:bg-sky-900/40"
+                    >
+                      {t('import.unresolved.search')}
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resolve.mutate({ jobId, recordId: item.id });
+                    }}
+                    disabled={resolve.isPending && resolve.variables?.recordId === item.id}
+                    className="whitespace-nowrap rounded-md border border-emerald-700 px-3 py-1 text-xs text-emerald-300 transition-colors hover:bg-emerald-900/40 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    {t('import.unresolved.search')}
-                  </a>
-                )}
+                    {t('import.unresolved.markResolved')}
+                  </button>
+                </div>
               </li>
             );
           })}

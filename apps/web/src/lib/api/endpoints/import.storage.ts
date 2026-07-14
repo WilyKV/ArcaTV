@@ -24,6 +24,7 @@ import {
   getImportJobLocal,
   getUnresolvedRecordsLocal,
   listImportJobsLocal,
+  resolveUnresolvedRecordLocal,
   saveImportJob,
 } from '../../storage/local/import-local-store.js';
 import * as cloud from './import.api.js';
@@ -111,5 +112,11 @@ export function retryImport(jobId: string): Promise<ImportJobResponse> {
   // The original archive is not retained locally, so there is nothing to
   // re-run: return the finished job as-is (unknown id → 404, like the cloud).
   const job = getImportJobLocal(currentUserId(), jobId);
+  return job === null ? Promise.reject(jobNotFound()) : Promise.resolve(job);
+}
+
+export function resolveImportRecord(jobId: string, recordId: string): Promise<ImportJobResponse> {
+  if (!isLocal()) return cloud.resolveImportRecord(jobId, recordId);
+  const job = resolveUnresolvedRecordLocal(currentUserId(), jobId, recordId);
   return job === null ? Promise.reject(jobNotFound()) : Promise.resolve(job);
 }

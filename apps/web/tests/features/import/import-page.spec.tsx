@@ -104,6 +104,9 @@ const useImportRecordsMock = vi.hoisted(() =>
 const useRetryImportMock = vi.hoisted(() =>
   vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false, isSuccess: false })),
 );
+const useResolveImportRecordMock = vi.hoisted(() =>
+  vi.fn(() => ({ mutate: vi.fn(), isPending: false, variables: undefined })),
+);
 
 vi.mock('../../../src/features/import/hooks/use-import.js', () => ({
   useImportJobs: useImportJobsMock,
@@ -111,6 +114,7 @@ vi.mock('../../../src/features/import/hooks/use-import.js', () => ({
   useUploadImport: useUploadImportMock,
   useImportRecords: useImportRecordsMock,
   useRetryImport: useRetryImportMock,
+  useResolveImportRecord: useResolveImportRecordMock,
 }));
 
 // Imported after the mock above so ImportPage resolves the mocked hooks.

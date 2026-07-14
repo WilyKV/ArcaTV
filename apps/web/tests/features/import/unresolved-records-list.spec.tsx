@@ -66,7 +66,7 @@
  */
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ImportRecord, ImportRecordListResponse } from '@arcatv/shared';
 
@@ -87,15 +87,28 @@ interface UseRetryImportResult {
   readonly isSuccess: boolean;
 }
 
+interface ResolveVars {
+  readonly jobId: string;
+  readonly recordId: string;
+}
+
+interface UseResolveImportRecordResult {
+  readonly mutate: (vars: ResolveVars) => void;
+  readonly isPending: boolean;
+  readonly variables?: ResolveVars;
+}
+
 const useImportRecordsMock = vi.hoisted(() =>
   vi.fn<(jobId: string | undefined, params?: { status?: string; afterId?: string }) => UseImportRecordsResult>(),
 );
 const useRetryImportMock = vi.hoisted(() => vi.fn<() => UseRetryImportResult>());
+const useResolveImportRecordMock = vi.hoisted(() => vi.fn<() => UseResolveImportRecordResult>());
 const downloadTextFileMock = vi.hoisted(() => vi.fn<(filename: string, content: string, mimeType?: string) => void>());
 
 vi.mock('../../../src/features/import/hooks/use-import.js', () => ({
   useImportRecords: useImportRecordsMock,
   useRetryImport: useRetryImportMock,
+  useResolveImportRecord: useResolveImportRecordMock,
 }));
 
 vi.mock('../../../src/lib/browser/download-file.js', () => ({
@@ -147,7 +160,15 @@ function idleRetry(mutate: (jobId: string) => void = vi.fn()): UseRetryImportRes
   return { mutate, isPending: false, isError: false, isSuccess: false };
 }
 
+function idleResolve(mutate: (vars: ResolveVars) => void = vi.fn()): UseResolveImportRecordResult {
+  return { mutate, isPending: false };
+}
+
 describe('UnresolvedRecordsList', () => {
+  beforeEach(() => {
+    useResolveImportRecordMock.mockReturnValue(idleResolve());
+  });
+
   afterEach(() => {
     vi.clearAllMocks();
   });
@@ -322,6 +343,47 @@ describe('UnresolvedRecordsList', () => {
         expect(screen.getByRole('button', { name: i18n.t('import.unresolved.download') })).toBeEnabled();
         expect(screen.getByRole('button', { name: i18n.t('import.unresolved.retry') })).toBeEnabled();
       });
+    });
+  });
+
+  describe('Mark as resolved', () => {
+    it('renders a "mark as resolved" button per record', () => {
+      useImportRecordsMock.mockReturnValue(loadedRecordsState(records));
+      useRetryImportMock.mockReturnValue(idleRetry());
+
+      render(<UnresolvedRecordsList jobId={JOB_ID} unresolvedCount={2} />);
+
+      expect(screen.getAllByRole('button', { name: i18n.t('import.unresolved.markResolved') })).toHaveLength(2);
+    });
+
+    it('calls the resolve mutation with the jobId and the record id when clicked', async () => {
+      const mutate = vi.fn();
+      useImportRecordsMock.mockReturnValue(loadedRecordsState(records));
+      useRetryImportMock.mockReturnValue(idleRetry());
+      useResolveImportRecordMock.mockReturnValue(idleResolve(mutate));
+      const user = userEvent.setup();
+
+      render(<UnresolvedRecordsList jobId={JOB_ID} unresolvedCount={2} />);
+
+      await user.click(screen.getAllByRole('button', { name: i18n.t('import.unresolved.markResolved') })[0]!);
+
+      expect(mutate).toHaveBeenCalledWith({ jobId: JOB_ID, recordId: recordA.id });
+    });
+
+    it('disables only the row currently being resolved', () => {
+      useImportRecordsMock.mockReturnValue(loadedRecordsState(records));
+      useRetryImportMock.mockReturnValue(idleRetry());
+      useResolveImportRecordMock.mockReturnValue({
+        mutate: vi.fn(),
+        isPending: true,
+        variables: { jobId: JOB_ID, recordId: recordA.id },
+      });
+
+      render(<UnresolvedRecordsList jobId={JOB_ID} unresolvedCount={2} />);
+
+      const buttons = screen.getAllByRole('button', { name: i18n.t('import.unresolved.markResolved') });
+      expect(buttons[0]).toBeDisabled();
+      expect(buttons[1]).toBeEnabled();
     });
   });
 });
