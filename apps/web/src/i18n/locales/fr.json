@@ -342,7 +342,10 @@
   },
   "calendar": {
     "title": "À venir",
-    "empty": "Aucun épisode à venir pour vos séries suivies."
+    "empty": "Aucun épisode à venir pour vos séries suivies.",
+    "prev": "Mois précédent",
+    "next": "Mois suivant",
+    "today": "Aujourd'hui"
   },
   "profile": {
     "editButton": "Modifier",

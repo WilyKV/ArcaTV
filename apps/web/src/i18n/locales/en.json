@@ -342,7 +342,10 @@
   },
   "calendar": {
     "title": "Upcoming",
-    "empty": "No upcoming episodes for the shows you follow."
+    "empty": "No upcoming episodes for the shows you follow.",
+    "prev": "Previous month",
+    "next": "Next month",
+    "today": "Today"
   },
   "profile": {
     "editButton": "Edit",
