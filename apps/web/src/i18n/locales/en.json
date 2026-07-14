@@ -134,7 +134,33 @@
     "movies": "Movies",
     "seeMore": "See more",
     "emptyTitle": "Your session is waiting",
-    "emptyDescription": "Import your data or search for a show or movie to start tracking your progress."
+    "emptyDescription": "Import your data or search for a show or movie to start tracking your progress.",
+    "welcome": {
+      "eyebrow": "Welcome to ArcaTV",
+      "title": "Your show and movie library, all yours.",
+      "subtitle": "Track what you watch, rate, list, and find your next episodes — no ads, no fuss. Your data stays with you.",
+      "ctaImport": "Import my data ↓",
+      "ctaExplore": "Explore the catalog",
+      "freeTag": "Free & 100% local — nothing is sent anywhere",
+      "local": {
+        "title": "Local storage",
+        "body": "Your library, progress, ratings and lists are saved only in this browser: fast, private, free. Remember to export a backup regularly."
+      },
+      "cloud": {
+        "title": "Cloud mode (coming soon)",
+        "body": "Multi-device sync, automatic backup and social features, with the subscription. Want to be notified at launch?",
+        "emailPlaceholder": "your@email.com",
+        "submit": "Notify me",
+        "success": "Thanks! We'll email you when the cloud launches.",
+        "error": "Could not save your email. Please try again."
+      },
+      "import": {
+        "title": "Import your data",
+        "body": "Bring in your TV Time history via the GDPR export (.zip) — shows, movies, favorites, ratings and lists. More sources coming.",
+        "cta": "Import now"
+      },
+      "start": "Get started"
+    }
   },
   "health": {
     "loading": "Checking API connection…",

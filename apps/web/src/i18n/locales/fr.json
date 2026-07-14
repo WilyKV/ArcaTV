@@ -134,7 +134,33 @@
     "movies": "Films",
     "seeMore": "Voir plus",
     "emptyTitle": "Votre séance vous attend",
-    "emptyDescription": "Importez vos données ou recherchez une série ou un film pour commencer à suivre votre progression."
+    "emptyDescription": "Importez vos données ou recherchez une série ou un film pour commencer à suivre votre progression.",
+    "welcome": {
+      "eyebrow": "Bienvenue sur ArcaTV",
+      "title": "Votre bibliothèque de séries et films, rien qu'à vous.",
+      "subtitle": "Suivez ce que vous regardez, notez, listez, et retrouvez vos prochains épisodes — sans pub, sans compte à rallonge. Vos données restent chez vous.",
+      "ctaImport": "Importer mes données ↓",
+      "ctaExplore": "Explorer le catalogue",
+      "freeTag": "Gratuit & 100 % local — aucune donnée envoyée",
+      "local": {
+        "title": "Stockage local",
+        "body": "Votre bibliothèque, votre progression, vos notes et vos listes sont enregistrées uniquement dans ce navigateur : rapide, privé, gratuit. Pensez à exporter une sauvegarde régulièrement."
+      },
+      "cloud": {
+        "title": "Mode cloud (bientôt)",
+        "body": "Synchronisation multi-appareils, sauvegarde automatique et fonctions sociales, avec l'abonnement. Envie d'être prévenu au lancement ?",
+        "emailPlaceholder": "votre@email.fr",
+        "submit": "Me prévenir",
+        "success": "Merci ! On vous écrira au lancement du cloud.",
+        "error": "Impossible d'enregistrer votre e-mail. Réessayez."
+      },
+      "import": {
+        "title": "Importez vos données",
+        "body": "Récupérez votre historique TV Time via l'export RGPD (.zip) — séries, films, favoris, notes et listes. D'autres sources arriveront.",
+        "cta": "Importer maintenant"
+      },
+      "start": "Commencer"
+    }
   },
   "health": {
     "loading": "Vérification de la connexion à l'API…",

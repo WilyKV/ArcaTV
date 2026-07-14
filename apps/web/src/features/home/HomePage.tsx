@@ -2,13 +2,14 @@ import { TrackStatus, type FavoriteResponse, type LibraryItem } from '@arcatv/sh
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { EmptyState } from '../../components/ui/EmptyState.js';
 import { ErrorBanner } from '../../components/ui/ErrorBanner.js';
 import { MediaCarousel, type MediaCarouselItem } from '../../components/ui/MediaCarousel.js';
 import { PosterImage } from '../../components/ui/PosterImage.js';
 import { Spinner } from '../../components/ui/Spinner.js';
 import { useFavorites } from '../favorites/hooks/use-favorites.js';
 import { useLibrary } from '../library/hooks/use-library.js';
+import { useFirstVisit } from './use-first-visit.js';
+import { WelcomePanel } from './WelcomePanel.js';
 
 function showProgressPercent(show: LibraryItem): number | null {
   return show.progress.mediaType === 'show' ? show.progress.percent : null;
@@ -70,38 +71,22 @@ function HeroBanner({ show }: { readonly show: LibraryItem }): JSX.Element {
   );
 }
 
-function EmptyHome(): JSX.Element {
-  const { t } = useTranslation();
-
-  return (
-    <EmptyState
-      title={t('home.emptyTitle')}
-      description={t('home.emptyDescription')}
-      action={
-        <div className="flex gap-3">
-          <a href="/import" className="text-sky-400">
-            {t('nav.import')}
-          </a>
-          <a href="/search" className="text-sky-400">
-            {t('nav.search')}
-          </a>
-        </div>
-      }
-    />
-  );
-}
-
 /**
- * Home "Séance" screen: a hero for the show currently being watched (if
- * any), followed by three carousels (shows, favorite shows/movies, movies).
- * Replaced by a single `EmptyState` when the library and favorites are both
- * entirely empty.
+ * Home "Séance" screen: on a user's first connection (or an empty library) it
+ * shows the WelcomePanel (purpose, local-vs-cloud, import, backup) — doubling as
+ * the general home/empty state. Otherwise a hero for the show currently being
+ * watched (if any), followed by three carousels (shows, favorites, movies).
  */
 export function HomePage(): JSX.Element {
   const { t } = useTranslation();
+  const { isFirstVisit, dismiss } = useFirstVisit();
   const showsQuery = useLibrary({ mediaType: 'show' });
   const moviesQuery = useLibrary({ mediaType: 'movie' });
   const favoritesQuery = useFavorites();
+
+  if (isFirstVisit) {
+    return <WelcomePanel onDismiss={dismiss} />;
+  }
 
   if (showsQuery.isPending || moviesQuery.isPending || favoritesQuery.isPending) {
     return <Spinner />;
@@ -116,7 +101,7 @@ export function HomePage(): JSX.Element {
   const favorites = favoritesQuery.data?.items ?? [];
 
   if (shows.length === 0 && movies.length === 0 && favorites.length === 0) {
-    return <EmptyHome />;
+    return <WelcomePanel />;
   }
 
   const heroShow = shows.find((show) => show.effectiveStatus === TrackStatus.WATCHING);

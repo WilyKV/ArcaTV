@@ -17,6 +17,7 @@ import { ListsModule } from './lists/interface/lists.module.js';
 import { ProfileModule } from './profile/interface/profile.module.js';
 import { RatingsModule } from './ratings/interface/ratings.module.js';
 import { TrackingModule } from './tracking/interface/tracking.module.js';
+import { WaitlistModule } from './waitlist/interface/waitlist.module.js';
 
 @Module({
   imports: [
@@ -61,6 +62,7 @@ import { TrackingModule } from './tracking/interface/tracking.module.js';
     ImportModule,
     AdminModule,
     ProfileModule,
+    WaitlistModule,
   ],
   providers: [
     // Plain JwtService instance (no JwtModule registration), mirroring

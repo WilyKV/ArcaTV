@@ -59,7 +59,7 @@ import {
 } from '@tanstack/react-router';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import type { JSX } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TrackStatus, type FavoriteResponse, type ListFavoritesResponse, type LibraryItem, type LibraryResponse } from '@arcatv/shared';
 
@@ -235,8 +235,14 @@ const favoriteMovie: FavoriteResponse = {
 };
 
 describe('HomePage', () => {
+  beforeEach(() => {
+    // Mark the welcome/onboarding as already seen so these tests exercise the
+    // normal home (carousels / empty state), not the first-connection panel.
+    localStorage.setItem('arcatv:welcome-seen', '1');
+  });
   afterEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
   });
 
   describe('loading state', () => {
@@ -280,7 +286,7 @@ describe('HomePage', () => {
   });
 
   describe('empty state', () => {
-    it('should render an EmptyState inviting to import or search when the library and favorites are all empty', async () => {
+    it('should render the WelcomePanel inviting to import or search when the library and favorites are all empty', async () => {
       // Arrange
       setLibraryMock(successLibraryState([]), successLibraryState([]));
       useFavoritesMock.mockReturnValue(successFavoritesState([]));
@@ -288,9 +294,8 @@ describe('HomePage', () => {
       // Act
       renderHomePage();
 
-      // Assert
-      expect(await screen.findByText(i18n.t('home.emptyTitle'))).toBeInTheDocument();
-      expect(screen.getByText(i18n.t('home.emptyDescription'))).toBeInTheDocument();
+      // Assert: the welcome/onboarding panel doubles as the empty state.
+      expect(await screen.findByText(i18n.t('home.welcome.title'))).toBeInTheDocument();
       await waitFor(() => {
         const links = screen.getAllByRole('link');
         expect(links.some((link) => link.getAttribute('href') === '/import')).toBe(true);

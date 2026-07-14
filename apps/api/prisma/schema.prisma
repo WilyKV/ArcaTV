@@ -389,3 +389,16 @@ model ImportRecord {
   @@index([importJobId, status])
   @@map("import_records")
 }
+
+/// Cloud-launch waiting list: a public, unauthenticated e-mail capture from the
+/// welcome page ("prévenez-moi quand le cloud arrive"). Not linked to a User —
+/// interested visitors may not have an account yet. Unique on email so
+/// re-submitting is idempotent.
+model WaitlistSignup {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  email     String   @unique
+  locale    String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("waitlist_signups")
+}
