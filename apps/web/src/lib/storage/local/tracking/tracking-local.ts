@@ -219,6 +219,18 @@ export async function markShowWatched(userId: string, trackedItemId: string): Pr
   return { markedCount: store.markManyWatched(userId, episodes.map((episode) => episode.id), nowIso()) };
 }
 
+export async function unmarkShowWatched(userId: string, trackedItemId: string): Promise<BulkMarkWatchedResponse> {
+  const item = requireShowItem(userId, trackedItemId);
+  if (item.mediaType === 'movie') return { markedCount: 0 };
+  const episodes = flattenShow(item.tmdbId, await getShow(item.tmdbId));
+  return { markedCount: store.deleteManyWatched(userId, episodes.map((episode) => episode.id)) };
+}
+
+export function deleteTrackedItem(userId: string, trackedItemId: string): Promise<void> {
+  store.deleteItem(userId, trackedItemId);
+  return Promise.resolve();
+}
+
 // ---------------------------------------------------------------------------
 // Per-item reads
 // ---------------------------------------------------------------------------

@@ -5,7 +5,13 @@ import { useTranslation } from 'react-i18next';
 
 import { useAddFavorite, useFavoriteByTmdb, useRemoveFavorite } from '../../favorites/hooks/use-favorites.js';
 import { useTrackedItemByTmdb } from '../../tracking/hooks/use-tracked-item.js';
-import { addTrackedItem, markShowWatched, updateTrackedItemStatus } from '../../../lib/api/endpoints/tracking.storage.js';
+import {
+  addTrackedItem,
+  deleteTrackedItem,
+  markShowWatched,
+  unmarkShowWatched,
+  updateTrackedItemStatus,
+} from '../../../lib/api/endpoints/tracking.storage.js';
 
 export interface MediaActionBarProps {
   readonly tmdbId: number;
@@ -89,50 +95,59 @@ export function MediaActionBar({ tmdbId, mediaType }: MediaActionBarProps): JSX.
     void queryClient.invalidateQueries({ queryKey: ['tracking'] });
   }
 
+  // Both buttons read the SAME single source of truth (effectiveStatus), so
+  // they are mutually exclusive by construction — a tracked item is either
+  // PLANNED ("À voir"), COMPLETED ("Vu"), or neither. Each button toggles.
+  const planActive = tracked?.effectiveStatus === TrackStatus.PLANNED;
+  const watchedActive = tracked?.effectiveStatus === TrackStatus.COMPLETED;
+
+  async function ensureTrackedId(initialStatus: TrackStatus): Promise<string> {
+    if (tracked !== null) return tracked.trackedItemId;
+    const created = await addTrackedItem({ tmdbId, mediaType, status: initialStatus });
+    return created.id;
+  }
+
   const planMutation = useMutation({
     mutationFn: async () => {
-      // addTrackedItem is idempotent: for an already-tracked item it returns
-      // the existing row WITHOUT changing its status, so we must explicitly
-      // PATCH the status afterwards to actually move it to "À voir".
-      if (tracked !== null) {
-        if (tracked.status !== TrackStatus.PLANNED) {
-          await updateTrackedItemStatus(tracked.trackedItemId, TrackStatus.PLANNED);
-        }
+      if (planActive) {
+        // Toggle "À voir" off → remove from the library entirely.
+        if (tracked !== null) await deleteTrackedItem(tracked.trackedItemId);
         return;
       }
-      const created = await addTrackedItem({ tmdbId, mediaType, status: TrackStatus.PLANNED });
-      if (created.status !== TrackStatus.PLANNED) {
-        await updateTrackedItemStatus(created.id, TrackStatus.PLANNED);
+      const id = await ensureTrackedId(TrackStatus.PLANNED);
+      // A show only reads as PLANNED with zero watched episodes: clear any
+      // existing watch history so switching from "Vu"/in-progress actually
+      // lands on "À voir".
+      if (mediaType === 'show' && tracked !== null && tracked.effectiveStatus !== TrackStatus.PLANNED) {
+        await unmarkShowWatched(id);
       }
+      await updateTrackedItemStatus(id, TrackStatus.PLANNED);
     },
     onSuccess: invalidateTracking,
   });
 
   const watchedMutation = useMutation({
     mutationFn: async () => {
-      if (mediaType === 'movie') {
-        if (tracked === null) {
-          await addTrackedItem({ tmdbId, mediaType, status: TrackStatus.COMPLETED });
-        } else if (tracked.status !== TrackStatus.COMPLETED) {
-          await updateTrackedItemStatus(tracked.trackedItemId, TrackStatus.COMPLETED);
+      if (watchedActive) {
+        // Toggle "Vu" off.
+        if (tracked === null) return;
+        if (mediaType === 'movie') {
+          await updateTrackedItemStatus(tracked.trackedItemId, TrackStatus.WATCHING);
+        } else {
+          await unmarkShowWatched(tracked.trackedItemId);
         }
         return;
       }
-      let trackedItemId = tracked?.trackedItemId;
-      if (trackedItemId === undefined) {
-        const created = await addTrackedItem({ tmdbId, mediaType, status: TrackStatus.WATCHING });
-        trackedItemId = created.id;
+      if (mediaType === 'movie') {
+        const id = await ensureTrackedId(TrackStatus.COMPLETED);
+        await updateTrackedItemStatus(id, TrackStatus.COMPLETED);
+        return;
       }
-      await markShowWatched(trackedItemId);
+      const id = await ensureTrackedId(TrackStatus.WATCHING);
+      await markShowWatched(id);
     },
     onSuccess: invalidateTracking,
   });
-
-  const planActive = tracked?.status === TrackStatus.PLANNED;
-  const watchedActive =
-    mediaType === 'movie'
-      ? tracked?.status === TrackStatus.COMPLETED
-      : tracked?.effectiveStatus === TrackStatus.COMPLETED;
 
   return (
     <div className="flex gap-2">

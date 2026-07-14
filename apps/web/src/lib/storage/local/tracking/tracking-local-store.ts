@@ -114,6 +114,15 @@ export function updateItemStatus(
   return updated;
 }
 
+/** Removes a tracked item. Returns true if it existed. */
+export function deleteItem(userId: string, id: string): boolean {
+  const items = listItems(userId);
+  const next = items.filter((item) => item.id !== id);
+  if (next.length === items.length) return false;
+  write(itemsKey(userId), next);
+  return true;
+}
+
 // --- Episode watches -----------------------------------------------------
 
 export function listWatches(userId: string): LocalEpisodeWatch[] {

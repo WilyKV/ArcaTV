@@ -19,6 +19,8 @@ const trackingApiMocks = vi.hoisted(() => ({
   addTrackedItem: vi.fn(() => Promise.resolve({ id: 'new-ti' })),
   updateTrackedItemStatus: vi.fn(() => Promise.resolve({})),
   markShowWatched: vi.fn(() => Promise.resolve({ markedCount: 0 })),
+  unmarkShowWatched: vi.fn(() => Promise.resolve({ markedCount: 0 })),
+  deleteTrackedItem: vi.fn(() => Promise.resolve()),
 }));
 
 vi.mock('../../../src/features/tracking/hooks/use-tracked-item.js', () => trackingHookMocks);
@@ -79,8 +81,10 @@ describe('MediaActionBar', () => {
     expect(screen.getByRole('button', { name: i18n.t('favorites.remove') })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('marks "à voir" active when the tracked status is PLANNED', () => {
-    trackingHookMocks.useTrackedItemByTmdb.mockReturnValue({ data: trackedShow({ status: TrackStatus.PLANNED }) });
+  it('marks "à voir" active when the effective status is PLANNED', () => {
+    trackingHookMocks.useTrackedItemByTmdb.mockReturnValue({
+      data: trackedShow({ status: TrackStatus.PLANNED, effectiveStatus: TrackStatus.PLANNED }),
+    });
 
     renderBar();
 
@@ -88,6 +92,35 @@ describe('MediaActionBar', () => {
       'aria-pressed',
       'true',
     );
+    // Mutually exclusive: "vu" cannot be active at the same time.
+    expect(screen.getByRole('button', { name: i18n.t('media.actions.watched') })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+  });
+
+  it('untracks the item when the active "à voir" button is clicked again (toggle off)', async () => {
+    trackingHookMocks.useTrackedItemByTmdb.mockReturnValue({
+      data: trackedShow({ status: TrackStatus.PLANNED, effectiveStatus: TrackStatus.PLANNED }),
+    });
+    const user = userEvent.setup();
+    renderBar('show');
+
+    await user.click(screen.getByRole('button', { name: i18n.t('media.actions.toWatch') }));
+
+    await waitFor(() => expect(trackingApiMocks.deleteTrackedItem).toHaveBeenCalledWith('ti-1'));
+  });
+
+  it('unmarks the whole show when the active "déjà regardé" button is clicked again (toggle off)', async () => {
+    trackingHookMocks.useTrackedItemByTmdb.mockReturnValue({
+      data: trackedShow({ effectiveStatus: TrackStatus.COMPLETED }),
+    });
+    const user = userEvent.setup();
+    renderBar('show');
+
+    await user.click(screen.getByRole('button', { name: i18n.t('media.actions.watched') }));
+
+    await waitFor(() => expect(trackingApiMocks.unmarkShowWatched).toHaveBeenCalledWith('ti-1'));
   });
 
   it('adds the item as PLANNED when "à voir" is clicked and it is not tracked yet', async () => {

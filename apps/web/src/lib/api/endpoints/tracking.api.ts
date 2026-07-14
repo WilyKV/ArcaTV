@@ -145,6 +145,17 @@ export async function markShowWatched(trackedItemId: string): Promise<BulkMarkWa
   });
 }
 
+export async function unmarkShowWatched(trackedItemId: string): Promise<BulkMarkWatchedResponse> {
+  return apiRequestParsed(bulkMarkWatchedResponseSchema, `/tracking/items/${trackedItemId}/watched`, {
+    auth: true,
+    method: 'DELETE',
+  });
+}
+
+export async function deleteTrackedItem(trackedItemId: string): Promise<void> {
+  await apiRequest(`/tracking/items/${trackedItemId}`, { auth: true, method: 'DELETE' });
+}
+
 export async function unmarkSeasonWatched(
   trackedItemId: string,
   seasonNumber: number,

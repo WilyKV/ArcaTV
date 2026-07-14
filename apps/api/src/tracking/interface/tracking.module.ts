@@ -21,6 +21,7 @@ import { MarkEpisodeWatchedUseCase } from '../application/use-cases/mark-episode
 import { MarkSeasonWatchedUseCase } from '../application/use-cases/mark-season-watched.use-case.js';
 import { UnmarkSeasonWatchedUseCase } from '../application/use-cases/unmark-season-watched.use-case.js';
 import { MarkShowWatchedUseCase } from '../application/use-cases/mark-show-watched.use-case.js';
+import { UnmarkShowWatchedUseCase } from '../application/use-cases/unmark-show-watched.use-case.js';
 import { MarkUpToEpisodeUseCase } from '../application/use-cases/mark-up-to-episode.use-case.js';
 import { UnmarkEpisodeWatchedUseCase } from '../application/use-cases/unmark-episode-watched.use-case.js';
 import { UpdateTrackedItemStatusUseCase } from '../application/use-cases/update-tracked-item-status.use-case.js';
@@ -222,6 +223,19 @@ function trackedItemReader(
             markManyWatched: (input) => repository.markManyWatched(input),
           },
           clock,
+        }),
+    },
+    {
+      provide: UnmarkShowWatchedUseCase,
+      inject: [PrismaTrackingRepository],
+      useFactory: (repository: PrismaTrackingRepository): UnmarkShowWatchedUseCase =>
+        new UnmarkShowWatchedUseCase({
+          trackedItemReader: trackedItemReader(repository),
+          episodeReader: { findAllByShowId: (showId) => repository.findEpisodesByShowId(showId) },
+          episodeWatchRepository: {
+            findWatchedEpisodeIds: (userId, showId) => repository.findWatchedEpisodeIds(userId, showId),
+            deleteManyWatched: (input) => repository.deleteManyWatched(input),
+          },
         }),
     },
     {

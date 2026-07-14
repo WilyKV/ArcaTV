@@ -93,6 +93,14 @@ export function markShowWatched(trackedItemId: string): Promise<BulkMarkWatchedR
   return isLocal() ? local.markShowWatched(currentUserId(), trackedItemId) : cloud.markShowWatched(trackedItemId);
 }
 
+export function unmarkShowWatched(trackedItemId: string): Promise<BulkMarkWatchedResponse> {
+  return isLocal() ? local.unmarkShowWatched(currentUserId(), trackedItemId) : cloud.unmarkShowWatched(trackedItemId);
+}
+
+export function deleteTrackedItem(trackedItemId: string): Promise<void> {
+  return isLocal() ? local.deleteTrackedItem(currentUserId(), trackedItemId) : cloud.deleteTrackedItem(trackedItemId);
+}
+
 export function updateTrackedItemStatus(trackedItemId: string, status: TrackStatus): Promise<TrackedItemResponse> {
   return isLocal()
     ? Promise.resolve(local.updateTrackedItemStatus(currentUserId(), trackedItemId, status))
