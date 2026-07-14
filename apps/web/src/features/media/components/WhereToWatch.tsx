@@ -1,4 +1,4 @@
-import type { JSX } from 'react';
+import { useState, type JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { WatchProvider, WatchProvidersResponse } from '@arcatv/shared';
@@ -11,6 +11,14 @@ export interface WhereToWatchProps {
   readonly isPending: boolean;
   readonly isError: boolean;
 }
+
+/**
+ * TMDB returns each category ordered by popularity (display priority), so the
+ * first few are the best-known services. Show only those by default and let the
+ * user expand to the full list — a category can otherwise list a dozen niche
+ * providers.
+ */
+const VISIBLE_PROVIDER_LIMIT = 3;
 
 function ProviderList({ providers }: { readonly providers: readonly WatchProvider[] }): JSX.Element {
   return (
@@ -35,15 +43,30 @@ function ProviderGroup({
   readonly providers: readonly WatchProvider[];
 }): JSX.Element | null {
   const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
 
   if (providers.length === 0) {
     return null;
   }
 
+  const canCollapse = providers.length > VISIBLE_PROVIDER_LIMIT;
+  const visible = expanded || !canCollapse ? providers : providers.slice(0, VISIBLE_PROVIDER_LIMIT);
+  const hiddenCount = providers.length - VISIBLE_PROVIDER_LIMIT;
+
   return (
     <div className="flex flex-col gap-1">
       <span className="text-xs font-medium uppercase text-slate-400">{t(labelKey)}</span>
-      <ProviderList providers={providers} />
+      <ProviderList providers={visible} />
+      {canCollapse && (
+        <button
+          type="button"
+          onClick={() => setExpanded((value) => !value)}
+          aria-expanded={expanded}
+          className="self-start text-xs font-semibold text-sky-400 transition-colors hover:text-sky-300"
+        >
+          {expanded ? t('media.whereToWatch.showLess') : t('media.whereToWatch.showMore', { count: hiddenCount })}
+        </button>
+      )}
     </div>
   );
 }

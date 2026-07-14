@@ -311,7 +311,9 @@
       "flatrate": "En streaming",
       "rent": "En location",
       "buy": "À l'achat",
-      "unavailable": "Indisponible en streaming pour le moment"
+      "unavailable": "Indisponible en streaming pour le moment",
+      "showMore": "Voir {{count}} de plus",
+      "showLess": "Voir moins"
     }
   },
   "auth": {

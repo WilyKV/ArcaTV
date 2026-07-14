@@ -279,6 +279,44 @@ describe('RatingWidget', () => {
     });
   });
 
+  describe('five-star rendering over the /10 scale', () => {
+    function fillWidths(): string[] {
+      const group = screen.getByRole('radiogroup');
+      return Array.from(group.querySelectorAll<HTMLElement>('span[style]')).map((span) => span.style.width);
+    }
+
+    it('renders five visual stars (one amber fill layer each)', () => {
+      useRatingByTargetMock.mockReturnValue(notRatedState());
+      useUpsertRatingMock.mockReturnValue(idleUpsertMutation());
+      useDeleteRatingMock.mockReturnValue(idleDeleteMutation());
+
+      render(<RatingWidget targetType="show" tmdbId={1399} />);
+
+      expect(fillWidths()).toHaveLength(5);
+    });
+
+    it('fills a half star for an odd /10 score (7 → 3½ stars) and shows the numeric score', () => {
+      useRatingByTargetMock.mockReturnValue(ratedState(showRating)); // score 7
+      useUpsertRatingMock.mockReturnValue(idleUpsertMutation());
+      useDeleteRatingMock.mockReturnValue(idleDeleteMutation());
+
+      render(<RatingWidget targetType="show" tmdbId={1399} />);
+
+      expect(fillWidths()).toEqual(['100%', '100%', '100%', '50%', '0%']);
+      expect(screen.getByText('7/10')).toBeInTheDocument();
+    });
+
+    it('leaves every star empty when unrated', () => {
+      useRatingByTargetMock.mockReturnValue(notRatedState());
+      useUpsertRatingMock.mockReturnValue(idleUpsertMutation());
+      useDeleteRatingMock.mockReturnValue(idleDeleteMutation());
+
+      render(<RatingWidget targetType="show" tmdbId={1399} />);
+
+      expect(fillWidths()).toEqual(['0%', '0%', '0%', '0%', '0%']);
+    });
+  });
+
   describe('initial loading state', () => {
     it('should render a loading indicator instead of the star controls while the rating query is pending', () => {
       useRatingByTargetMock.mockReturnValue(pendingState());

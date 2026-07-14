@@ -311,7 +311,9 @@
       "flatrate": "Streaming",
       "rent": "Rent",
       "buy": "Buy",
-      "unavailable": "Not available to stream right now"
+      "unavailable": "Not available to stream right now",
+      "showMore": "Show {{count}} more",
+      "showLess": "Show less"
     }
   },
   "auth": {

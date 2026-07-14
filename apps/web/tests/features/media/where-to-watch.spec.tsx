@@ -52,6 +52,7 @@
  *     only when present, and its absence is not asserted against.
  */
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { WatchProvidersResponse } from '@arcatv/shared';
@@ -205,6 +206,43 @@ describe('WhereToWatch', () => {
       render(<WhereToWatch data={undefined} isPending={false} isError={true} />);
 
       expect(screen.queryByText(i18n.t('media.whereToWatch.title'))).not.toBeInTheDocument();
+    });
+  });
+
+  describe('when a category has more than three providers', () => {
+    const manyFlatrate: WatchProvidersResponse = {
+      region: 'FR',
+      link: null,
+      flatrate: [
+        { providerId: 8, name: 'Netflix', logoPath: null },
+        { providerId: 119, name: 'Amazon Prime Video', logoPath: null },
+        { providerId: 337, name: 'Disney Plus', logoPath: null },
+        { providerId: 381, name: 'Canal+', logoPath: null },
+        { providerId: 56, name: 'OCS', logoPath: null },
+      ],
+      rent: [],
+      buy: [],
+    };
+
+    it('shows only the first three, then reveals the rest on toggle', async () => {
+      const user = userEvent.setup();
+      render(<WhereToWatch data={manyFlatrate} isPending={false} isError={false} />);
+
+      // Collapsed: first 3 shown, the other 2 hidden.
+      expect(screen.getByText('Netflix')).toBeInTheDocument();
+      expect(screen.getByText('Disney Plus')).toBeInTheDocument();
+      expect(screen.queryByText('Canal+')).not.toBeInTheDocument();
+      expect(screen.queryByText('OCS')).not.toBeInTheDocument();
+
+      const toggle = screen.getByRole('button', { name: i18n.t('media.whereToWatch.showMore', { count: 2 }) });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+      await user.click(toggle);
+      expect(screen.getByText('Canal+')).toBeInTheDocument();
+      expect(screen.getByText('OCS')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: i18n.t('media.whereToWatch.showLess') }));
+      expect(screen.queryByText('OCS')).not.toBeInTheDocument();
     });
   });
 });
