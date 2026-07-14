@@ -4,6 +4,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 
 import { PrismaModule } from '../../common/prisma/prisma.module.js';
 import { THROTTLER_CONFIG } from '../../common/throttler/throttler.config.js';
+import { GetCatalogSummariesUseCase } from '../application/use-cases/get-catalog-summaries.use-case.js';
 import { GetMovieAggregateUseCase } from '../application/use-cases/get-movie-aggregate.use-case.js';
 import { GetMovieDetailsUseCase } from '../application/use-cases/get-movie-details.use-case.js';
 import { GetOrSyncShowUseCase } from '../application/use-cases/get-or-sync-show.use-case.js';
@@ -173,6 +174,15 @@ const DEFAULT_TMDB_API_BASE_URL = 'https://api.themoviedb.org/3';
         getMovieDetails: GetMovieDetailsUseCase,
         aggregateReader: PrismaCatalogCacheRepository,
       ): GetMovieAggregateUseCase => new GetMovieAggregateUseCase({ getMovieDetails, aggregateReader }),
+    },
+    // Batch cache-only summaries for the local-first read models (audit
+    // infra-cost #1): reuses the same PrismaCatalogCacheRepository singleton as
+    // its CatalogSummaryReaderPort implementation.
+    {
+      provide: GetCatalogSummariesUseCase,
+      inject: [PrismaCatalogCacheRepository],
+      useFactory: (summaryReader: PrismaCatalogCacheRepository): GetCatalogSummariesUseCase =>
+        new GetCatalogSummariesUseCase({ summaryReader }),
     },
     // review Major #2: exposes the SAME `PrismaCatalogCacheRepository`
     // singleton above as `CatalogTargetLocatorPort`, via its DI token, for

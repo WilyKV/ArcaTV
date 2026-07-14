@@ -359,6 +359,97 @@ export const movieAggregateSchema = z
 
 export type MovieAggregate = z.infer<typeof movieAggregateSchema>;
 
+// ---------------------------------------------------------------------------
+// Batch catalog summaries (local-first read models)
+// ---------------------------------------------------------------------------
+
+/**
+ * Upper bound on how many tmdb ids a single batch-summary request may carry.
+ * A local-first user's library after a full TV Time import can hold a few
+ * hundred shows + movies; 2000 leaves generous head-room while capping the
+ * `WHERE tmdbId IN (...)` fan-out (and the request body) at a sane size.
+ */
+export const MAX_CATALOG_SUMMARY_IDS = 2000;
+
+const catalogSummaryIdListSchema = z.array(tmdbIdSchema).max(MAX_CATALOG_SUMMARY_IDS);
+
+/**
+ * Request body for `POST /catalog/summary` — the batch counterpart of the
+ * per-id `GET /catalog/shows/:tmdbId` / `GET /catalog/movies/:tmdbId` reads.
+ * The local-first read models (library / stats / upcoming) need catalog
+ * aggregates for *every* tracked item at once; issuing one GET per item blows
+ * the per-IP catalog throttle after a large import. This lets the client fetch
+ * them all in a single request. Both lists default to empty so a caller can
+ * ask for shows only, movies only, or both.
+ */
+export const catalogSummaryRequestSchema = z
+  .object({
+    showTmdbIds: catalogSummaryIdListSchema.default([]),
+    movieTmdbIds: catalogSummaryIdListSchema.default([]),
+  })
+  .strict();
+
+export type CatalogSummaryRequest = z.infer<typeof catalogSummaryRequestSchema>;
+
+/**
+ * A single episode carried in a show summary — the minimal per-episode data
+ * the client needs to compute progress, watch-time and the upcoming calendar
+ * against its own local watch marks. Deliberately leaner than `EpisodeFiche`
+ * (no tmdbId/overview): the client keys episodes by (seasonNumber,
+ * episodeNumber) via the deterministic composite id, not by episode tmdbId.
+ */
+export const catalogSummaryEpisodeSchema = z
+  .object({
+    seasonNumber: z.number().int().min(0),
+    episodeNumber: z.number().int().min(0),
+    title: z.string().min(1).nullable(),
+    airDate: z.string().date().nullable(),
+    runtimeMinutes: z.number().int().positive().nullable(),
+  })
+  .strict();
+
+export type CatalogSummaryEpisode = z.infer<typeof catalogSummaryEpisodeSchema>;
+
+/** Lean show summary: identity + poster + flat episode list, no season metadata. */
+export const showSummarySchema = z
+  .object({
+    tmdbId: tmdbIdSchema,
+    title: z.string().min(1),
+    posterPath: z.string().min(1).nullable(),
+    episodes: z.array(catalogSummaryEpisodeSchema),
+  })
+  .strict();
+
+export type ShowSummary = z.infer<typeof showSummarySchema>;
+
+/** Lean movie summary: identity + poster + runtime (for watch-time stats). */
+export const movieSummarySchema = z
+  .object({
+    tmdbId: tmdbIdSchema,
+    title: z.string().min(1),
+    posterPath: z.string().min(1).nullable(),
+    runtimeMinutes: z.number().int().positive().nullable(),
+  })
+  .strict();
+
+export type MovieSummary = z.infer<typeof movieSummarySchema>;
+
+/**
+ * Response envelope for `POST /catalog/summary`. Only ids present in the
+ * server-side catalog cache appear here: this route reads the cache ONLY (no
+ * TMDB sync), so an id the cache has never seen is simply omitted — the client
+ * treats a missing summary as "not resolvable right now" and skips it rather
+ * than failing the whole view.
+ */
+export const catalogSummaryResponseSchema = z
+  .object({
+    shows: z.array(showSummarySchema),
+    movies: z.array(movieSummarySchema),
+  })
+  .strict();
+
+export type CatalogSummaryResponse = z.infer<typeof catalogSummaryResponseSchema>;
+
 /**
  * E5 tranche 1 ("Où regarder" — TMDB watch providers). `region` is a 2-letter
  * UPPER-CASE ISO 3166-1 alpha-2 code (TMDB's own convention, e.g. 'FR', 'US');

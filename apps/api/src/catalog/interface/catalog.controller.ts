@@ -1,17 +1,20 @@
-import { Controller, Get, Param, Query, UseFilters, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, UseFilters, UseGuards } from '@nestjs/common';
 import { ApiOkResponse, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import {
+  catalogSummaryResponseSchema,
   movieAggregateSchema,
   searchCatalogResultSchema,
   showAggregateSchema,
   watchProvidersResponseSchema,
+  type CatalogSummaryResponse,
   type MovieAggregate,
   type SearchCatalogResult,
   type ShowAggregate,
   type WatchProvidersResponse,
 } from '@arcatv/shared';
 
+import { GetCatalogSummariesUseCase } from '../application/use-cases/get-catalog-summaries.use-case.js';
 import { GetMovieAggregateUseCase } from '../application/use-cases/get-movie-aggregate.use-case.js';
 import { GetShowAggregateUseCase } from '../application/use-cases/get-show-aggregate.use-case.js';
 import { GetWatchProvidersUseCase } from '../application/use-cases/get-watch-providers.use-case.js';
@@ -20,6 +23,8 @@ import { MediaNotFoundError, TmdbUnavailableError } from '../domain/errors.js';
 import { Public } from '../../common/auth/public.decorator.js';
 import { CatalogErrorFilter } from './catalog-error.filter.js';
 import { CatalogProblemDetailsDto } from './dto/catalog-problem-details.dto.js';
+import { CatalogSummaryRequestDto } from './dto/catalog-summary-request.dto.js';
+import { CatalogSummaryResponseDto } from './dto/catalog-summary-response.dto.js';
 import { CatalogTmdbIdParamDto } from './dto/catalog-tmdb-id-param.dto.js';
 import { MovieAggregateDto } from './dto/movie-aggregate.dto.js';
 import { SearchCatalogQueryDto } from './dto/search-catalog-query.dto.js';
@@ -62,7 +67,41 @@ export class CatalogController {
     private readonly getShowAggregateUseCase: GetShowAggregateUseCase,
     private readonly getMovieAggregateUseCase: GetMovieAggregateUseCase,
     private readonly getWatchProvidersUseCase: GetWatchProvidersUseCase,
+    private readonly getCatalogSummariesUseCase: GetCatalogSummariesUseCase,
   ) {}
+
+  // Local-first read-model batching (audit infra-cost #1): the local-first
+  // client computes its library/stats/upcoming from catalog aggregates for
+  // EVERY tracked item; issuing one `GET /catalog/*/:tmdbId` per item blows the
+  // 'catalog-detail' budget after a large import. This route returns them all
+  // in one request. It reads the cache ONLY (no TMDB sync, see
+  // GetCatalogSummariesUseCase) so it is cheap; it shares the 'catalog-detail'
+  // per-IP budget rather than adding a 9th throttler bucket (which would force
+  // an extra @SkipThrottle entry on every route in every controller). POST (not
+  // GET) so the potentially large id lists travel in the body, not the URL.
+  @Post('summary')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'catalog-detail': { limit: 60, ttl: 60_000 } })
+  @SkipThrottle({
+    default: true,
+    'catalog-search': true,
+    'tracking-mutation': true,
+    'favorites-mutation': true,
+    'lists-mutation': true,
+    'ratings-mutation': true,
+    'import-mutation': true,
+  })
+  @ApiOkResponse({ type: CatalogSummaryResponseDto, description: 'Lean show/movie summaries for the requested cached ids.' })
+  @ApiResponse({
+    status: 400,
+    type: CatalogProblemDetailsDto,
+    description: 'Malformed body (non-integer/non-positive id, or too many ids).',
+  })
+  async getSummary(@Body() body: CatalogSummaryRequestDto): Promise<CatalogSummaryResponse> {
+    const result = await this.getCatalogSummariesUseCase.execute(body);
+    return catalogSummaryResponseSchema.parse(result);
+  }
 
   // InitialPrompt.md §9/§10: dedicated 30 req/60s/IP budget, distinct from
   // /auth/*'s throttlers — see catalog.module.ts's 'catalog-search' throttler.

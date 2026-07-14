@@ -2,39 +2,23 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { LibraryItem } from '@arcatv/shared';
 
-import { getLibrary } from '../../../lib/api/endpoints/tracking.storage.js';
+import { getTrackedItemByTmdb } from '../../../lib/api/endpoints/tracking.storage.js';
 
-const LOOKUP_PAGE_SIZE = 100;
-
-async function findTrackedItemByTmdb(tmdbId: number): Promise<LibraryItem | null> {
-  // Scan the WHOLE library, not just the first page: after importing a large
-  // TV Time library a user has hundreds of tracked shows, and the one whose
-  // fiche they open is usually NOT on page 1 — treating it as untracked broke
-  // the whole-series "à voir"/"vu" actions and season un-marking. Page 1 is
-  // fetched first (covers the common small-library case in one request); only
-  // if the item isn't there and more pages exist are the remaining pages
-  // fetched in parallel.
-  const first = await getLibrary({ page: 1, pageSize: LOOKUP_PAGE_SIZE });
-  const onFirstPage = first.items.find((item) => item.tmdbId === tmdbId);
-  if (onFirstPage !== undefined || first.totalPages <= 1) {
-    return onFirstPage ?? null;
-  }
-
-  const remainingPages = await Promise.all(
-    Array.from({ length: first.totalPages - 1 }, (_unused, index) =>
-      getLibrary({ page: index + 2, pageSize: LOOKUP_PAGE_SIZE }),
-    ),
-  );
-  for (const page of remainingPages) {
-    const found = page.items.find((item) => item.tmdbId === tmdbId);
-    if (found !== undefined) return found;
-  }
-  return null;
-}
-
-export function useTrackedItemByTmdb(tmdbId: number): UseQueryResult<LibraryItem | null> {
+/**
+ * Resolves the tracked-library entry for a fiche by (mediaType, tmdbId).
+ *
+ * Delegates to the storage facade's getTrackedItemByTmdb, which on the
+ * local-first path reads the tracked item straight from the local store (O(1),
+ * no library pagination) and enriches it with a single catalog summary request
+ * (audit infra-cost #2). mediaType is REQUIRED and part of the query key: the
+ * movie and TV TMDB id spaces overlap, so matching by tmdbId alone would let a
+ * movie fiche and a show fiche of the same numeric id share a cache entry and
+ * resolve to the wrong item — corrupting the wrong record on a "vu"/"à voir"
+ * toggle (audit correctness #3).
+ */
+export function useTrackedItemByTmdb(tmdbId: number, mediaType: 'show' | 'movie'): UseQueryResult<LibraryItem | null> {
   return useQuery({
-    queryKey: ['library', 'by-tmdb', tmdbId],
-    queryFn: () => findTrackedItemByTmdb(tmdbId),
+    queryKey: ['library', 'by-tmdb', mediaType, tmdbId],
+    queryFn: () => getTrackedItemByTmdb(tmdbId, mediaType),
   });
 }

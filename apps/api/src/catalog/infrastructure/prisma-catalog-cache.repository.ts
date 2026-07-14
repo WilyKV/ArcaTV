@@ -2,11 +2,15 @@ import { Injectable } from '@nestjs/common';
 import {
   episodeFicheSchema,
   movieFicheSchema,
+  movieSummarySchema,
   seasonFicheSchema,
   showFicheSchema,
+  showSummarySchema,
   type EpisodeFiche,
   type MovieFiche,
+  type MovieSummary,
   type ShowSeasonAggregate,
+  type ShowSummary,
 } from '@arcatv/shared';
 
 import { PrismaService } from '../../common/prisma/prisma.service.js';
@@ -14,6 +18,7 @@ import type {
   CatalogAggregateReaderPort,
   ShowAggregateRecord,
 } from '../application/ports/catalog-aggregate-reader.port.js';
+import type { CatalogSummaryReaderPort } from '../application/ports/catalog-summary-reader.port.js';
 import type { CatalogTargetLocatorPort } from '../application/ports/catalog-target-locator.port.js';
 
 /**
@@ -137,7 +142,9 @@ function toDateOnlyString(value: Date | null): string | null {
 }
 
 @Injectable()
-export class PrismaCatalogCacheRepository implements CatalogAggregateReaderPort, CatalogTargetLocatorPort {
+export class PrismaCatalogCacheRepository
+  implements CatalogAggregateReaderPort, CatalogSummaryReaderPort, CatalogTargetLocatorPort
+{
   constructor(private readonly prisma: PrismaService) {}
 
   /**
@@ -289,6 +296,59 @@ export class PrismaCatalogCacheRepository implements CatalogAggregateReaderPort,
       }),
       seasons: row.seasons.map((season) => this.toShowSeasonAggregate(season)),
     };
+  }
+
+  /**
+   * Batch cache-only read backing `POST /catalog/summary`
+   * (`CatalogSummaryReaderPort`): every cached show among `tmdbIds`, with its
+   * seasons/episodes flattened into the lean `ShowSummary` shape. ONE
+   * `findMany` (no per-id round-trip, no TMDB sync) — the whole point of the
+   * route. Ids not in the cache are simply absent from the result. An empty
+   * input short-circuits to `[]` so `IN ()` never reaches Postgres.
+   */
+  async findShowSummariesByTmdbIds(tmdbIds: readonly number[]): Promise<ShowSummary[]> {
+    if (tmdbIds.length === 0) return [];
+    const rows = await this.prisma.show.findMany({
+      where: { tmdbId: { in: [...tmdbIds] } },
+      include: {
+        seasons: {
+          include: { episodes: { orderBy: { episodeNumber: 'asc' } } },
+          orderBy: { seasonNumber: 'asc' },
+        },
+      },
+    });
+    return rows.map((row) =>
+      showSummarySchema.parse({
+        tmdbId: row.tmdbId,
+        title: row.title,
+        posterPath: row.posterPath,
+        episodes: row.seasons.flatMap((season) =>
+          season.episodes.map((episode) => ({
+            seasonNumber: season.seasonNumber,
+            episodeNumber: episode.episodeNumber,
+            title: episode.title,
+            airDate: toDateOnlyString(episode.airDate),
+            runtimeMinutes: episode.runtimeMinutes,
+          })),
+        ),
+      }),
+    );
+  }
+
+  /** Movie counterpart of `findShowSummariesByTmdbIds` — see its doc comment. */
+  async findMovieSummariesByTmdbIds(tmdbIds: readonly number[]): Promise<MovieSummary[]> {
+    if (tmdbIds.length === 0) return [];
+    const rows = await this.prisma.movie.findMany({
+      where: { tmdbId: { in: [...tmdbIds] } },
+    });
+    return rows.map((row) =>
+      movieSummarySchema.parse({
+        tmdbId: row.tmdbId,
+        title: row.title,
+        posterPath: row.posterPath,
+        runtimeMinutes: row.runtimeMinutes,
+      }),
+    );
   }
 
   private toShowSeasonAggregate(season: {

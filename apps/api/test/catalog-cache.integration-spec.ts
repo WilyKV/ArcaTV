@@ -314,4 +314,54 @@ describe('catalog cache repository (integration)', () => {
       expect(result).toEqual({ id: season2Episode1.id });
     });
   });
+
+  /**
+   * Batch cache-only summary reads backing `POST /catalog/summary` (audit
+   * infra-cost #1 — kills the local-first read models' per-item catalog N+1).
+   * Real relations: seed Show/Season/Episode trees via the repository's own
+   * upserts, then prove a SINGLE `WHERE tmdbId IN (...)` read returns the
+   * flattened lean summaries, in season/episode order, for exactly the cached
+   * ids requested (uncached ids omitted, empty input short-circuited).
+   */
+  describe('batch summaries by tmdbId — POST /catalog/summary backing', () => {
+    it('returns lean show summaries (flattened, ordered episodes) for cached ids and omits uncached ids', async () => {
+      const show = await repository.upsertShow({ tmdbId: 9100, title: 'Batch Show', posterPath: '/p.jpg' });
+      const s1 = await repository.upsertSeason({ showId: show.id, seasonNumber: 1 });
+      const s2 = await repository.upsertSeason({ showId: show.id, seasonNumber: 2 });
+      // Insert out of order to prove the ORDER BY, not insertion order, decides.
+      await repository.upsertEpisode({ seasonId: s2.id, episodeNumber: 1, title: 'S2E1', runtimeMinutes: 50 });
+      await repository.upsertEpisode({
+        seasonId: s1.id,
+        episodeNumber: 2,
+        title: 'S1E2',
+        airDate: new Date('2020-02-02T00:00:00Z'),
+        runtimeMinutes: 42,
+      });
+      await repository.upsertEpisode({ seasonId: s1.id, episodeNumber: 1, title: 'S1E1', runtimeMinutes: null });
+
+      const summaries = await repository.findShowSummariesByTmdbIds([9100, 999999900]);
+
+      expect(summaries).toHaveLength(1);
+      const summary = summaries[0];
+      expect(summary).toMatchObject({ tmdbId: 9100, title: 'Batch Show', posterPath: '/p.jpg' });
+      expect(summary?.episodes).toEqual([
+        { seasonNumber: 1, episodeNumber: 1, title: 'S1E1', airDate: null, runtimeMinutes: null },
+        { seasonNumber: 1, episodeNumber: 2, title: 'S1E2', airDate: '2020-02-02', runtimeMinutes: 42 },
+        { seasonNumber: 2, episodeNumber: 1, title: 'S2E1', airDate: null, runtimeMinutes: 50 },
+      ]);
+    });
+
+    it('returns lean movie summaries for cached ids only', async () => {
+      await repository.upsertMovie({ tmdbId: 9200, title: 'Batch Movie', posterPath: null, runtimeMinutes: 120 });
+
+      const summaries = await repository.findMovieSummariesByTmdbIds([9200, 999999901]);
+
+      expect(summaries).toEqual([{ tmdbId: 9200, title: 'Batch Movie', posterPath: null, runtimeMinutes: 120 }]);
+    });
+
+    it('short-circuits an empty id list to [] without touching the DB', async () => {
+      await expect(repository.findShowSummariesByTmdbIds([])).resolves.toEqual([]);
+      await expect(repository.findMovieSummariesByTmdbIds([])).resolves.toEqual([]);
+    });
+  });
 });

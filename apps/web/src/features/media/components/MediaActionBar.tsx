@@ -83,7 +83,7 @@ function RoundActionButton({ label, icon, active, busy, activeClass, onClick }: 
 export function MediaActionBar({ tmdbId, mediaType }: MediaActionBarProps): JSX.Element {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const tracked = useTrackedItemByTmdb(tmdbId).data ?? null;
+  const tracked = useTrackedItemByTmdb(tmdbId, mediaType).data ?? null;
 
   const favorite = useFavoriteByTmdb(tmdbId);
   const addFavorite = useAddFavorite();

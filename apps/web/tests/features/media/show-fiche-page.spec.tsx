@@ -231,7 +231,9 @@ interface UseShowWatchActionsResult {
 
 const useShowMock = vi.hoisted(() => vi.fn<(tmdbId: number) => UseShowResult>());
 const useAddTrackedItemMock = vi.hoisted(() => vi.fn<() => UseAddTrackedItemResult>());
-const useTrackedItemByTmdbMock = vi.hoisted(() => vi.fn<(tmdbId: number) => UseTrackedItemByTmdbResult>());
+const useTrackedItemByTmdbMock = vi.hoisted(() =>
+  vi.fn<(tmdbId: number, mediaType: 'show' | 'movie') => UseTrackedItemByTmdbResult>(),
+);
 const useProgressMock = vi.hoisted(() =>
   vi.fn<(trackedItemId: string, options?: UseTrackingQueryOptions) => UseProgressResult>(),
 );
@@ -793,7 +795,7 @@ describe('ShowFichePage', () => {
 
     renderShowFichePage(1399);
 
-    await waitFor(() => expect(useTrackedItemByTmdbMock).toHaveBeenCalledWith(1399));
+    await waitFor(() => expect(useTrackedItemByTmdbMock).toHaveBeenCalledWith(1399, 'show'));
   });
 
   it('should call useShowEpisodesByTmdb with the tmdbId route param even when the show is not tracked', async () => {

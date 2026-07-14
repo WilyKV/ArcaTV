@@ -91,7 +91,7 @@ export function MovieFichePage(): JSX.Element {
   const params = useParams({ strict: false });
   const tmdbId = Number(params.tmdbId);
   const { data, isPending, isError, error } = useMovie(tmdbId);
-  const tracked = useTrackedItemByTmdb(tmdbId).data ?? null;
+  const tracked = useTrackedItemByTmdb(tmdbId, 'movie').data ?? null;
   const isTracked = tracked !== null;
   const watchProviders = useWatchProviders('movie', tmdbId);
 

@@ -113,7 +113,7 @@ export function ShowFichePage(): JSX.Element {
   // render. Only the `enabled` option (and what gets rendered) varies with
   // `isTracked`. The seasons/episodes accordion is driven by the by-tmdb
   // episodes view, so it works whether or not the show is tracked.
-  const tracked = useTrackedItemByTmdb(tmdbId).data ?? null;
+  const tracked = useTrackedItemByTmdb(tmdbId, 'show').data ?? null;
   const trackedItemId = tracked?.trackedItemId ?? '';
   const isTracked = tracked !== null;
   const progress = useProgress(trackedItemId, { enabled: isTracked });

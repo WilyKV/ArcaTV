@@ -1,9 +1,11 @@
 import {
+  catalogSummaryResponseSchema,
   movieAggregateSchema,
   searchCatalogResultSchema,
   showAggregateSchema,
   watchProvidersResponseSchema,
   type CatalogSearchType,
+  type CatalogSummaryResponse,
   type MovieAggregate,
   type SearchCatalogResult,
   type ShowAggregate,
@@ -38,6 +40,24 @@ export async function getShow(tmdbId: number): Promise<ShowAggregate> {
 
 export async function getMovie(tmdbId: number): Promise<MovieAggregate> {
   return apiRequestParsed(movieAggregateSchema, `/catalog/movies/${tmdbId}`, { auth: true });
+}
+
+/**
+ * Batch counterpart of getShow/getMovie: fetches lean summaries for a whole
+ * tracked library in one request (audit infra-cost #1). Backs the local-first
+ * read models (library/stats/upcoming) so they no longer issue one catalog GET
+ * per tracked item. Reads the server cache only; ids the cache has never seen
+ * are simply absent from the response.
+ */
+export async function getCatalogSummary(
+  showTmdbIds: readonly number[],
+  movieTmdbIds: readonly number[],
+): Promise<CatalogSummaryResponse> {
+  return apiRequestParsed(catalogSummaryResponseSchema, '/catalog/summary', {
+    auth: true,
+    method: 'POST',
+    body: { showTmdbIds: [...showTmdbIds], movieTmdbIds: [...movieTmdbIds] },
+  });
 }
 
 export async function getWatchProviders(

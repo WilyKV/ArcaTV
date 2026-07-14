@@ -12,6 +12,7 @@
 import type {
   BulkMarkWatchedResponse,
   EpisodeWatchResponse,
+  LibraryItem,
   LibraryQuery,
   LibraryResponse,
   MarkEpisodeWatchedBody,
@@ -43,6 +44,48 @@ function currentUserId(): string {
 
 export function getLibrary(query: Partial<LibraryQuery>): Promise<LibraryResponse> {
   return isLocal() ? local.getLibrary(currentUserId(), query) : cloud.getLibrary(query);
+}
+
+const BY_TMDB_LOOKUP_PAGE_SIZE = 100;
+
+/**
+ * Cloud fallback for getTrackedItemByTmdb: no dedicated by-tmdb endpoint yet,
+ * so page the library (server-side filtered by mediaType to halve the scan) and
+ * match on BOTH mediaType and tmdbId. Page 1 first (covers the common
+ * small-library case in one request); remaining pages only if needed. Cloud is
+ * admin/subscriber-only and each page is a single indexed SQL query, so this is
+ * acceptable until a `GET /tracking/by-tmdb` endpoint lands.
+ */
+async function findCloudTrackedItemByTmdb(tmdbId: number, mediaType: 'show' | 'movie'): Promise<LibraryItem | null> {
+  const query: Partial<LibraryQuery> = { page: 1, pageSize: BY_TMDB_LOOKUP_PAGE_SIZE, mediaType };
+  const first = await cloud.getLibrary(query);
+  const onFirstPage = first.items.find((item) => item.tmdbId === tmdbId && item.mediaType === mediaType);
+  if (onFirstPage !== undefined || first.totalPages <= 1) {
+    return onFirstPage ?? null;
+  }
+
+  const remainingPages = await Promise.all(
+    Array.from({ length: first.totalPages - 1 }, (_unused, index) =>
+      cloud.getLibrary({ ...query, page: index + 2 }),
+    ),
+  );
+  for (const page of remainingPages) {
+    const found = page.items.find((item) => item.tmdbId === tmdbId && item.mediaType === mediaType);
+    if (found !== undefined) return found;
+  }
+  return null;
+}
+
+/**
+ * Resolves a single tracked item by (mediaType, tmdbId) for the fiche pages.
+ * Local: O(1) store read + one catalog summary request (audit infra-cost #2).
+ * Cloud: paginated fallback. Both match on mediaType too, so a movie and a show
+ * sharing a numeric TMDB id never resolve to each other (audit correctness #3).
+ */
+export function getTrackedItemByTmdb(tmdbId: number, mediaType: 'show' | 'movie'): Promise<LibraryItem | null> {
+  return isLocal()
+    ? local.getTrackedItemByTmdb(currentUserId(), tmdbId, mediaType)
+    : findCloudTrackedItemByTmdb(tmdbId, mediaType);
 }
 
 export function addTrackedItem(input: AddTrackedItemInput): Promise<TrackedItemResponse> {

@@ -116,7 +116,9 @@ interface UseWatchProvidersResult {
 
 const useMovieMock = vi.hoisted(() => vi.fn<(tmdbId: number) => UseMovieResult>());
 const useAddTrackedItemMock = vi.hoisted(() => vi.fn<() => UseAddTrackedItemResult>());
-const useTrackedItemByTmdbMock = vi.hoisted(() => vi.fn<(tmdbId: number) => UseTrackedItemByTmdbResult>());
+const useTrackedItemByTmdbMock = vi.hoisted(() =>
+  vi.fn<(tmdbId: number, mediaType: 'show' | 'movie') => UseTrackedItemByTmdbResult>(),
+);
 const useWatchProvidersMock = vi.hoisted(() =>
   vi.fn<(mediaType: 'show' | 'movie', tmdbId: number | undefined, region?: string) => UseWatchProvidersResult>(),
 );
@@ -453,7 +455,7 @@ describe('MovieFichePage', () => {
 
     renderMovieFichePage(603);
 
-    await waitFor(() => expect(useTrackedItemByTmdbMock).toHaveBeenCalledWith(603));
+    await waitFor(() => expect(useTrackedItemByTmdbMock).toHaveBeenCalledWith(603, 'movie'));
   });
 
   describe('when the item is already tracked', () => {

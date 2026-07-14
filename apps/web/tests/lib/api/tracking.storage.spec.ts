@@ -2,7 +2,7 @@
  * Tracking storage facade — Strategy dispatch between cloud and local.
  * Both implementations are mocked; this asserts routing + argument forwarding.
  */
-import type { LibraryResponse, StatsResponse } from '@arcatv/shared';
+import { TrackStatus, type LibraryItem, type LibraryResponse, type StatsResponse } from '@arcatv/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const cloudMocks = vi.hoisted(() => ({
@@ -14,15 +14,36 @@ const localMocks = vi.hoisted(() => ({
   getLibrary: vi.fn(),
   getStats: vi.fn(),
   markSeasonWatched: vi.fn(),
+  getTrackedItemByTmdb: vi.fn(),
 }));
 
 vi.mock('../../../src/lib/api/endpoints/tracking.api.js', () => cloudMocks);
 vi.mock('../../../src/lib/storage/local/tracking/tracking-local.js', () => localMocks);
 
-import { getLibrary, getStats, markSeasonWatched } from '../../../src/lib/api/endpoints/tracking.storage.js';
+import { getLibrary, getStats, getTrackedItemByTmdb, markSeasonWatched } from '../../../src/lib/api/endpoints/tracking.storage.js';
 import { storageModeStore } from '../../../src/lib/storage/storage-mode.js';
 
 const emptyLibrary: LibraryResponse = { page: 1, pageSize: 20, totalItems: 0, totalPages: 0, items: [] };
+
+function libraryItem(overrides: Partial<LibraryItem>): LibraryItem {
+  return {
+    trackedItemId: 't-1',
+    mediaType: 'show',
+    tmdbId: 1399,
+    title: 'Game of Thrones',
+    posterPath: null,
+    status: TrackStatus.WATCHING,
+    effectiveStatus: TrackStatus.WATCHING,
+    rating: null,
+    progress: { mediaType: 'show', watchedEpisodes: 0, totalEpisodes: 10, percent: 0 },
+    updatedAt: new Date().toISOString(),
+    ...overrides,
+  };
+}
+
+function libraryPage(items: LibraryItem[], totalPages = 1): LibraryResponse {
+  return { page: 1, pageSize: 100, totalItems: items.length, totalPages, items };
+}
 const zeroStats: StatsResponse = {
   watchedEpisodeCount: 0,
   watchedShowCount: 0,
@@ -71,5 +92,51 @@ describe('tracking.storage facade', () => {
     expect(localMocks.getStats).toHaveBeenCalledWith('user-42');
     expect(localMocks.markSeasonWatched).toHaveBeenCalledWith('user-42', 't1', 1);
     expect(cloudMocks.getLibrary).not.toHaveBeenCalled();
+  });
+
+  describe('getTrackedItemByTmdb', () => {
+    it('delegates to the local O(1) lookup with the current userId in local mode', async () => {
+      storageModeStore.set('local', 'user-42');
+      const item = libraryItem({ tmdbId: 1399 });
+      localMocks.getTrackedItemByTmdb.mockResolvedValue(item);
+
+      const result = await getTrackedItemByTmdb(1399, 'show');
+
+      expect(result).toEqual(item);
+      expect(localMocks.getTrackedItemByTmdb).toHaveBeenCalledWith('user-42', 1399, 'show');
+      expect(cloudMocks.getLibrary).not.toHaveBeenCalled();
+    });
+
+    it('in cloud mode pages the library filtered by mediaType and matches on tmdbId AND mediaType', async () => {
+      storageModeStore.set('cloud', 'u1');
+      const target = libraryItem({ tmdbId: 1399, mediaType: 'show', trackedItemId: 'show-1399' });
+      cloudMocks.getLibrary.mockResolvedValue(libraryPage([target]));
+
+      const result = await getTrackedItemByTmdb(1399, 'show');
+
+      expect(result).toEqual(target);
+      expect(cloudMocks.getLibrary).toHaveBeenCalledWith({ page: 1, pageSize: 100, mediaType: 'show' });
+      expect(localMocks.getTrackedItemByTmdb).not.toHaveBeenCalled();
+    });
+
+    it('in cloud mode paginates to a later page when the item is not on page 1', async () => {
+      storageModeStore.set('cloud', 'u1');
+      const target = libraryItem({ tmdbId: 1399, trackedItemId: 'show-1399' });
+      cloudMocks.getLibrary
+        .mockResolvedValueOnce(libraryPage([libraryItem({ tmdbId: 42, trackedItemId: 'x' })], 2))
+        .mockResolvedValueOnce(libraryPage([target], 2));
+
+      const result = await getTrackedItemByTmdb(1399, 'show');
+
+      expect(result).toEqual(target);
+      expect(cloudMocks.getLibrary).toHaveBeenCalledWith({ page: 2, pageSize: 100, mediaType: 'show' });
+    });
+
+    it('in cloud mode returns null when the item is on no page', async () => {
+      storageModeStore.set('cloud', 'u1');
+      cloudMocks.getLibrary.mockResolvedValue(libraryPage([libraryItem({ tmdbId: 42, trackedItemId: 'x' })]));
+
+      await expect(getTrackedItemByTmdb(1399, 'show')).resolves.toBeNull();
+    });
   });
 });
