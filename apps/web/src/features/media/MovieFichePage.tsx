@@ -6,9 +6,10 @@ import type { MovieFiche } from '@arcatv/shared';
 
 import { Button } from '../../components/ui/Button.js';
 import { ErrorBanner } from '../../components/ui/ErrorBanner.js';
-import { PosterImage } from '../../components/ui/PosterImage.js';
 import { Spinner } from '../../components/ui/Spinner.js';
+import { ExpandableOverview } from './components/ExpandableOverview.js';
 import { MediaActionBar } from './components/MediaActionBar.js';
+import { MediaFicheHeader } from './components/MediaFicheHeader.js';
 import { AddToListButton } from '../lists/components/AddToListButton.js';
 import { RatingWidget } from '../ratings/components/RatingWidget.js';
 import { ApiError } from '../../lib/api/errors.js';
@@ -66,23 +67,14 @@ function MovieDetails({
   readonly tmdbId: number;
   readonly isTracked: boolean;
 }): JSX.Element {
-  const year = yearFromDate(movie.releaseDate);
-
   return (
-    <header className="flex flex-col gap-6 sm:flex-row">
-      <div className="w-40 shrink-0 self-center sm:w-48 sm:self-start">
-        <PosterImage posterPath={movie.posterPath} alt={movie.title} />
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <h1 className="min-w-0 break-words text-2xl font-semibold text-slate-100">{movie.title}</h1>
-        {year !== null && <span className="text-sm text-slate-400">{year}</span>}
-        <MediaActionBar tmdbId={tmdbId} mediaType="movie" />
-        <p className="text-sm text-slate-300">{movie.overview}</p>
-        <RatingWidget targetType="movie" tmdbId={tmdbId} />
-        <AddToListButton tmdbId={tmdbId} mediaType="movie" />
-        {isTracked ? <InLibraryIndicator /> : <AddToLibraryButton tmdbId={tmdbId} />}
-      </div>
-    </header>
+    <MediaFicheHeader posterPath={movie.posterPath} title={movie.title} year={yearFromDate(movie.releaseDate)}>
+      <MediaActionBar tmdbId={tmdbId} mediaType="movie" />
+      <ExpandableOverview text={movie.overview} />
+      <RatingWidget targetType="movie" tmdbId={tmdbId} />
+      <AddToListButton tmdbId={tmdbId} mediaType="movie" />
+      {isTracked ? <InLibraryIndicator /> : <AddToLibraryButton tmdbId={tmdbId} />}
+    </MediaFicheHeader>
   );
 }
 

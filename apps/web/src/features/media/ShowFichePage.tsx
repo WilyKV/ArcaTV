@@ -6,9 +6,10 @@ import type { ShowAggregate } from '@arcatv/shared';
 
 import { Button } from '../../components/ui/Button.js';
 import { ErrorBanner } from '../../components/ui/ErrorBanner.js';
-import { PosterImage } from '../../components/ui/PosterImage.js';
 import { Spinner } from '../../components/ui/Spinner.js';
+import { ExpandableOverview } from './components/ExpandableOverview.js';
 import { MediaActionBar } from './components/MediaActionBar.js';
+import { MediaFicheHeader } from './components/MediaFicheHeader.js';
 import { AddToListButton } from '../lists/components/AddToListButton.js';
 import { RatingWidget } from '../ratings/components/RatingWidget.js';
 import { ApiError } from '../../lib/api/errors.js';
@@ -83,23 +84,14 @@ function ShowDetails({
   readonly tmdbId: number;
   readonly isTracked: boolean;
 }): JSX.Element {
-  const year = yearFromDate(show.firstAirDate);
-
   return (
-    <header className="flex flex-col gap-6 sm:flex-row">
-      <div className="w-40 shrink-0 self-center sm:w-48 sm:self-start">
-        <PosterImage posterPath={show.posterPath} alt={show.title} />
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <h1 className="min-w-0 break-words text-2xl font-semibold text-slate-100">{show.title}</h1>
-        {year !== null && <span className="text-sm text-slate-400">{year}</span>}
-        <MediaActionBar tmdbId={tmdbId} mediaType="show" />
-        <p className="text-sm text-slate-300">{show.overview}</p>
-        <RatingWidget targetType="show" tmdbId={tmdbId} />
-        <AddToListButton tmdbId={tmdbId} mediaType="show" />
-        {!isTracked && <AddToLibraryButton tmdbId={tmdbId} />}
-      </div>
-    </header>
+    <MediaFicheHeader posterPath={show.posterPath} title={show.title} year={yearFromDate(show.firstAirDate)}>
+      <MediaActionBar tmdbId={tmdbId} mediaType="show" />
+      <ExpandableOverview text={show.overview} />
+      <RatingWidget targetType="show" tmdbId={tmdbId} />
+      <AddToListButton tmdbId={tmdbId} mediaType="show" />
+      {!isTracked && <AddToLibraryButton tmdbId={tmdbId} />}
+    </MediaFicheHeader>
   );
 }
 

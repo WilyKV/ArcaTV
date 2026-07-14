@@ -293,6 +293,8 @@
     "episodesCount_other": "{{count}} épisodes",
     "addToLibrary": "Ajouter à ma bibliothèque",
     "addedToLibrary": "Ajouté à votre bibliothèque",
+    "showMore": "Voir plus",
+    "showLess": "Voir moins",
     "tmdbAttribution": "Données fournies par TMDB",
     "actions": {
       "toWatch": "À voir",
