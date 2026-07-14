@@ -49,7 +49,9 @@ export class PrismaUserRepository {
     };
   }
 
-  async findById(userId: string): Promise<(PublicUser & { isAdmin: boolean }) | null> {
+  async findById(
+    userId: string,
+  ): Promise<(PublicUser & { isAdmin: boolean; twoFactorEnabled: boolean }) | null> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (user === null || user.deletedAt !== null) {
       return null;
@@ -61,6 +63,7 @@ export class PrismaUserRepository {
       displayName: user.displayName,
       createdAt: user.createdAt.toISOString(),
       isAdmin: user.isAdmin,
+      twoFactorEnabled: user.twoFactorEnabled,
     };
   }
 
@@ -85,6 +88,10 @@ export class PrismaUserRepository {
    * password matches before calling this, so a race here is harmless to
    * treat as "already gone" rather than an error.
    */
+  async updatePassword(userId: string, passwordHash: string): Promise<void> {
+    await this.prisma.user.update({ where: { id: userId }, data: { passwordHash } });
+  }
+
   async deleteById(userId: string): Promise<void> {
     try {
       await this.prisma.user.delete({ where: { id: userId } });

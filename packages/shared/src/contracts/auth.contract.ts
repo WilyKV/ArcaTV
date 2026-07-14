@@ -106,6 +106,22 @@ export type AccessTokenResponse = z.infer<typeof accessTokenResponseSchema>;
  * Deliberately `.strict()` for the same regression-guard reason as
  * `registerResponseSchema`.
  */
+/**
+ * Request contract for PATCH /api/v1/auth/password. `currentPassword` only
+ * needs to be present (an existing, possibly pre-policy password must be
+ * accepted for re-confirmation, exactly like loginRequestSchema); the real
+ * check is against the stored hash. `newPassword` must satisfy the full
+ * strong-password policy. `.strict()` for the usual regression-guard reason.
+ */
+export const changePasswordRequestSchema = z
+  .object({
+    currentPassword: z.string().min(1),
+    newPassword: passwordSchema,
+  })
+  .strict();
+
+export type ChangePasswordRequest = z.infer<typeof changePasswordRequestSchema>;
+
 export const meResponseSchema = z
   .object({
     id: z.string().uuid(),
@@ -126,6 +142,8 @@ export const meResponseSchema = z
      * are NOT admins.
      */
     isAdmin: z.boolean(),
+    /** Whether the account has confirmed TOTP two-factor auth (gates the 2FA UI state). */
+    twoFactorEnabled: z.boolean(),
   })
   .strict();
 

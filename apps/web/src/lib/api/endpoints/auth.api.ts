@@ -3,6 +3,7 @@ import {
   meResponseSchema,
   registerResponseSchema,
   type AccessTokenResponse,
+  type ChangePasswordRequest,
   type LoginRequest,
   type MeResponse,
   type RegisterRequest,
@@ -40,4 +41,8 @@ export async function logout(): Promise<void> {
 
 export async function getMe(): Promise<MeResponse> {
   return apiRequestParsed(meResponseSchema, '/auth/me', { auth: true });
+}
+
+export async function changePassword(input: ChangePasswordRequest): Promise<void> {
+  await apiRequest('/auth/password', { auth: true, method: 'PATCH', body: input });
 }

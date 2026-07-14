@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Patch,
   Post,
   Req,
   Res,
@@ -26,6 +27,7 @@ import type { Request, Response } from 'express';
 
 import { DeleteAccountUseCase } from '../application/use-cases/delete-account.use-case.js';
 import { ExportAccountDataUseCase } from '../application/use-cases/export-account-data.use-case.js';
+import { ChangePasswordUseCase } from '../application/use-cases/change-password.use-case.js';
 import { GetMeUseCase } from '../application/use-cases/get-me.use-case.js';
 import { LoginUseCase } from '../application/use-cases/login.use-case.js';
 import { LogoutUseCase } from '../application/use-cases/logout.use-case.js';
@@ -36,6 +38,7 @@ import { Public } from '../../common/auth/public.decorator.js';
 import { AccountErrorFilter } from './account-error.filter.js';
 import { readCookie } from './cookie.util.js';
 import { buildRefreshTokenCookieOptions } from './refresh-cookie-options.js';
+import { ChangePasswordRequestDto } from './dto/change-password.dto.js';
 import { DeleteAccountRequestDto } from './dto/delete-account.dto.js';
 import { LoginRequestDto } from './dto/login.dto.js';
 import { RegisterRequestDto } from './dto/register.dto.js';
@@ -61,6 +64,7 @@ export class AccountController {
     private readonly getMeUseCase: GetMeUseCase,
     private readonly deleteAccountUseCase: DeleteAccountUseCase,
     private readonly exportAccountDataUseCase: ExportAccountDataUseCase,
+    private readonly changePasswordUseCase: ChangePasswordUseCase,
   ) {}
 
   // InitialPrompt.md §10 rate limiting: max 15 req/60s/IP. Overrides the
@@ -129,6 +133,21 @@ export class AccountController {
   async me(@CurrentUser() userId: string): Promise<MeResponse> {
     const user = await this.getMeUseCase.execute(userId);
     return meResponseSchema.parse(user);
+  }
+
+  // No @Public() here: gated by the global JwtAuthGuard. Re-confirms the
+  // current password before changing it; 204 on success.
+  @Patch('password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async changePassword(
+    @CurrentUser() userId: string,
+    @Body() body: ChangePasswordRequestDto,
+  ): Promise<void> {
+    await this.changePasswordUseCase.execute({
+      userId,
+      currentPassword: body.currentPassword,
+      newPassword: body.newPassword,
+    });
   }
 
   // No @Public() here either: the personal-data export must only ever be

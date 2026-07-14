@@ -8,6 +8,7 @@ import { THROTTLER_CONFIG } from '../../common/throttler/throttler.config.js';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
 import { EmailAllowlistPolicy } from '../domain/email-allowlist-policy.js';
 import { CloudAccessPolicy } from '../domain/cloud-access-policy.js';
+import { ChangePasswordUseCase } from '../application/use-cases/change-password.use-case.js';
 import { DeleteAccountUseCase } from '../application/use-cases/delete-account.use-case.js';
 import { ExportAccountDataUseCase } from '../application/use-cases/export-account-data.use-case.js';
 import { GetMeUseCase } from '../application/use-cases/get-me.use-case.js';
@@ -196,6 +197,14 @@ function parseAllowedEmails(raw: string | undefined): string[] {
       inject: [PrismaAccountDataExporter],
       useFactory: (exporter: PrismaAccountDataExporter): ExportAccountDataUseCase =>
         new ExportAccountDataUseCase({ exporter }),
+    },
+    {
+      provide: ChangePasswordUseCase,
+      inject: [PrismaUserRepository, Argon2PasswordHasher],
+      useFactory: (
+        userRepository: PrismaUserRepository,
+        passwordHasher: Argon2PasswordHasher,
+      ): ChangePasswordUseCase => new ChangePasswordUseCase({ userRepository, passwordHasher }),
     },
   ],
 })

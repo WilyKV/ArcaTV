@@ -36,18 +36,24 @@ import { GetMeUseCase, type GetMeUserRepositoryPort } from './get-me.use-case.js
  * domain/errors.ts) is for.
  */
 
-function buildUser(overrides: Partial<PublicUser & { isAdmin: boolean }> = {}): PublicUser & { isAdmin: boolean } {
+function buildUser(
+  overrides: Partial<PublicUser & { isAdmin: boolean; twoFactorEnabled: boolean }> = {},
+): PublicUser & { isAdmin: boolean; twoFactorEnabled: boolean } {
   return {
     id: 'user-1',
     email: 'jane@arcatv.test',
     displayName: 'Jane Doe',
     createdAt: '2026-07-05T12:00:00.000Z',
     isAdmin: false,
+    twoFactorEnabled: false,
     ...overrides,
   };
 }
 
-function createDeps(user: (PublicUser & { isAdmin: boolean }) | null, cloudEnabled = false) {
+function createDeps(
+  user: (PublicUser & { isAdmin: boolean; twoFactorEnabled: boolean }) | null,
+  cloudEnabled = false,
+) {
   const userRepository = {
     findById: jest.fn<GetMeUserRepositoryPort['findById']>((_userId: string) =>
       Promise.resolve(user),

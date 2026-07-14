@@ -2,7 +2,7 @@ import { UserNotFoundError } from '../../domain/errors.js';
 import type { PublicUser } from '../../domain/public-user.js';
 
 export interface GetMeUserRepositoryPort {
-  findById(userId: string): Promise<(PublicUser & { isAdmin: boolean }) | null>;
+  findById(userId: string): Promise<(PublicUser & { isAdmin: boolean; twoFactorEnabled: boolean }) | null>;
 }
 
 export interface GetMeCloudAccessPolicyPort {
@@ -15,7 +15,7 @@ export interface GetMeUseCaseDeps {
 }
 
 /** Public profile plus the admin flag and derived cloud-access entitlement (never persisted). */
-export type MeResult = PublicUser & { isAdmin: boolean; cloudEnabled: boolean };
+export type MeResult = PublicUser & { isAdmin: boolean; twoFactorEnabled: boolean; cloudEnabled: boolean };
 
 /**
  * Resolves the currently authenticated user's public profile for

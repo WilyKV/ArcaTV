@@ -15,6 +15,8 @@ const MORE_LINKS: readonly MoreLink[] = [
   { href: '/import', labelKey: 'nav.import' },
   { href: '/stats', labelKey: 'nav.stats' },
   { href: '/calendar', labelKey: 'nav.calendar' },
+  { href: '/profile', labelKey: 'nav.profile' },
+  { href: '/settings', labelKey: 'nav.settings' },
 ];
 
 /**

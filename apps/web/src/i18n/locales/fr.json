@@ -26,10 +26,48 @@
     "explore": "Explorer",
     "profile": "Profil",
     "more": "Autre",
+    "settings": "Réglages",
+    "admin": "Administration",
     "primary": "Navigation principale"
   },
   "more": {
     "title": "Autre"
+  },
+  "settings": {
+    "title": "Réglages du compte",
+    "storage": {
+      "cloudTitle": "Stockage cloud activé",
+      "cloudBody": "Vos données sont sauvegardées en toute sécurité sur nos serveurs et synchronisées sur tous vos appareils.",
+      "localTitle": "Stockage local (100 % sur cet appareil)",
+      "localBody": "ArcaTV est gratuit et « local-first » : votre bibliothèque, votre suivi, vos notes et vos listes sont enregistrés uniquement dans ce navigateur. Pensez à exporter vos données régulièrement — vider le cache du navigateur ou changer d'appareil effacerait ces informations."
+    },
+    "password": {
+      "title": "Modifier le mot de passe",
+      "currentLabel": "Mot de passe actuel",
+      "newLabel": "Nouveau mot de passe",
+      "confirmLabel": "Confirmer le nouveau mot de passe",
+      "submit": "Mettre à jour le mot de passe",
+      "success": "Mot de passe mis à jour.",
+      "errorCurrentRequired": "Veuillez saisir votre mot de passe actuel.",
+      "errorWeak": "Le nouveau mot de passe ne respecte pas les critères de sécurité (12+ caractères, majuscule, minuscule, chiffre et caractère spécial).",
+      "errorMismatch": "Les deux nouveaux mots de passe ne correspondent pas."
+    },
+    "twoFactor": {
+      "title": "Double authentification (2FA)",
+      "description": "Ajoutez une couche de sécurité supplémentaire avec une application d'authentification (TOTP). Facultatif.",
+      "enabled": "La double authentification est activée sur votre compte.",
+      "disabled": "La double authentification est désactivée.",
+      "enable": "Activer la 2FA",
+      "disable": "Désactiver la 2FA",
+      "scan": "Scannez ce QR code (ou saisissez la clé) dans votre application d'authentification, puis entrez le code à 6 chiffres pour confirmer.",
+      "secretLabel": "Clé secrète",
+      "codeLabel": "Code à 6 chiffres",
+      "confirm": "Confirmer et activer",
+      "errorInvalidCode": "Code invalide. Réessayez.",
+      "enableSuccess": "Double authentification activée.",
+      "disableSuccess": "Double authentification désactivée.",
+      "currentPasswordLabel": "Mot de passe (pour confirmer)"
+    }
   },
   "pwa": {
     "install": "Installer l'application"

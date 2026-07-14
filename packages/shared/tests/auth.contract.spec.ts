@@ -194,6 +194,7 @@ describe('meResponseSchema', () => {
     createdAt: '2026-07-05T12:00:00.000Z',
     cloudEnabled: false,
     isAdmin: false,
+    twoFactorEnabled: false,
   };
 
   it('accepts the public shape of the currently authenticated user', () => {

@@ -26,10 +26,48 @@
     "explore": "Explore",
     "profile": "Profile",
     "more": "More",
+    "settings": "Settings",
+    "admin": "Admin",
     "primary": "Primary navigation"
   },
   "more": {
     "title": "More"
+  },
+  "settings": {
+    "title": "Account settings",
+    "storage": {
+      "cloudTitle": "Cloud storage enabled",
+      "cloudBody": "Your data is securely backed up on our servers and synced across all your devices.",
+      "localTitle": "Local storage (100% on this device)",
+      "localBody": "ArcaTV is free and local-first: your library, tracking, ratings and lists are saved only in this browser. Remember to export your data regularly — clearing the browser cache or switching devices would erase it."
+    },
+    "password": {
+      "title": "Change password",
+      "currentLabel": "Current password",
+      "newLabel": "New password",
+      "confirmLabel": "Confirm new password",
+      "submit": "Update password",
+      "success": "Password updated.",
+      "errorCurrentRequired": "Please enter your current password.",
+      "errorWeak": "The new password does not meet the security requirements (12+ chars, uppercase, lowercase, digit and special character).",
+      "errorMismatch": "The two new passwords do not match."
+    },
+    "twoFactor": {
+      "title": "Two-factor authentication (2FA)",
+      "description": "Add an extra layer of security with an authenticator app (TOTP). Optional.",
+      "enabled": "Two-factor authentication is enabled on your account.",
+      "disabled": "Two-factor authentication is disabled.",
+      "enable": "Enable 2FA",
+      "disable": "Disable 2FA",
+      "scan": "Scan this QR code (or enter the key) in your authenticator app, then enter the 6-digit code to confirm.",
+      "secretLabel": "Secret key",
+      "codeLabel": "6-digit code",
+      "confirm": "Confirm and enable",
+      "errorInvalidCode": "Invalid code. Try again.",
+      "enableSuccess": "Two-factor authentication enabled.",
+      "disableSuccess": "Two-factor authentication disabled.",
+      "currentPasswordLabel": "Password (to confirm)"
+    }
   },
   "pwa": {
     "install": "Install app"
