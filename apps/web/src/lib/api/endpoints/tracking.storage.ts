@@ -157,3 +157,12 @@ export function getStats(): Promise<StatsResponse> {
 export function getUpcoming(limit?: number): Promise<UpcomingEpisodesResponse> {
   return isLocal() ? local.getUpcoming(currentUserId(), limit) : cloud.getUpcoming(limit);
 }
+
+/**
+ * Raw per-watch points ({ watchedAt, minutes }) for the enriched Stats page.
+ * Local-first only — cloud has no list-all-watches endpoint yet, so this
+ * returns null there and the UI simply omits the detailed charts.
+ */
+export function getWatchPoints(): Promise<Array<{ watchedAt: string; minutes: number }> | null> {
+  return isLocal() ? local.getWatchPoints(currentUserId()) : Promise.resolve(null);
+}

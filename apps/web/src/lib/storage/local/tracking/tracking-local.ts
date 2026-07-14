@@ -547,6 +547,28 @@ export async function getStats(userId: string): Promise<StatsResponse> {
   };
 }
 
+/**
+ * Every episode watch as a { watchedAt, minutes } point, for the enriched Stats
+ * page's time-series and marathons. Runtime is resolved from one batched
+ * catalog read (audit infra-cost #1). Local-first only: cloud has no
+ * list-all-watches endpoint, so the facade returns null there.
+ */
+export async function getWatchPoints(userId: string): Promise<Array<{ watchedAt: string; minutes: number }>> {
+  const watches = store.listWatches(userId);
+  if (watches.length === 0) return [];
+  const byShow = groupWatchedIdsByShow(watches.map((watch) => watch.episodeId));
+  const { showsById } = await fetchSummaries([...byShow.keys()], []);
+
+  const runtimeById = new Map<string, number>();
+  for (const [showTmdbId, summary] of showsById) {
+    for (const episode of flattenShowSummary(showTmdbId, summary)) {
+      runtimeById.set(episode.id, episode.runtimeMinutes ?? 0);
+    }
+  }
+
+  return watches.map((watch) => ({ watchedAt: watch.watchedAt, minutes: runtimeById.get(watch.episodeId) ?? 0 }));
+}
+
 // ---------------------------------------------------------------------------
 // Upcoming calendar
 // ---------------------------------------------------------------------------

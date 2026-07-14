@@ -223,6 +223,29 @@ describe('tracking-local read models', () => {
     expect(library.items[0]?.tmdbId).toBe(1399);
   });
 
+  it('getWatchPoints returns each watch with its runtime and date (one batched read)', async () => {
+    local.addTrackedItem(USER, { tmdbId: 1399, mediaType: 'show' });
+    local.markEpisodeWatched(USER, makeLocalEpisodeId({ showTmdbId: 1399, seasonNumber: 1, episodeNumber: 1 }), {
+      watchedAt: '2020-01-01T00:00:00.000Z',
+    });
+    local.markEpisodeWatched(USER, makeLocalEpisodeId({ showTmdbId: 1399, seasonNumber: 0, episodeNumber: 1 }), {
+      watchedAt: '2021-06-15T00:00:00.000Z',
+    });
+
+    const points = await local.getWatchPoints(USER);
+
+    expect(points).toEqual([
+      { watchedAt: '2020-01-01T00:00:00.000Z', minutes: 42 }, // S1E1 runtime
+      { watchedAt: '2021-06-15T00:00:00.000Z', minutes: 10 }, // special runtime
+    ]);
+    expect(catalogApiMocks.getCatalogSummary).toHaveBeenCalledTimes(1);
+  });
+
+  it('getWatchPoints returns [] with no watches (no catalog read)', async () => {
+    await expect(local.getWatchPoints(USER)).resolves.toEqual([]);
+    expect(catalogApiMocks.getCatalogSummary).not.toHaveBeenCalled();
+  });
+
   describe('getTrackedItemByTmdb', () => {
     it('resolves a tracked item in one summary request, without paginating the library (audit infra-cost #2)', async () => {
       const item = local.addTrackedItem(USER, { tmdbId: 1399, mediaType: 'show' });
