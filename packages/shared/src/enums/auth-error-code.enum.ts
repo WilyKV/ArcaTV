@@ -42,6 +42,15 @@ export const AuthErrorCode = {
    * cannot distinguish it from an unknown email or wrong password.
    */
   EMAIL_NOT_ALLOWED: 'EMAIL_NOT_ALLOWED',
+  /**
+   * Password was correct but the account has 2FA enabled and no (or no valid
+   * yet) TOTP code was supplied. The client re-submits the login with `totp`.
+   * 401 — distinct code so the UI knows to prompt for the code rather than
+   * treating it as a wrong password.
+   */
+  TWO_FACTOR_REQUIRED: 'TWO_FACTOR_REQUIRED',
+  /** A supplied TOTP code was wrong/expired. 401. */
+  TWO_FACTOR_INVALID: 'TWO_FACTOR_INVALID',
 } as const;
 
 export type AuthErrorCode = (typeof AuthErrorCode)[keyof typeof AuthErrorCode];

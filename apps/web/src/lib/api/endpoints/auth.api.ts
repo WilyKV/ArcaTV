@@ -2,12 +2,14 @@ import {
   accessTokenResponseSchema,
   meResponseSchema,
   registerResponseSchema,
+  twoFactorEnrollResponseSchema,
   type AccessTokenResponse,
   type ChangePasswordRequest,
   type LoginRequest,
   type MeResponse,
   type RegisterRequest,
   type RegisterResponse,
+  type TwoFactorEnrollResponse,
 } from '@arcatv/shared';
 
 import { apiRequest, apiRequestParsed } from '../client.js';
@@ -45,4 +47,16 @@ export async function getMe(): Promise<MeResponse> {
 
 export async function changePassword(input: ChangePasswordRequest): Promise<void> {
   await apiRequest('/auth/password', { auth: true, method: 'PATCH', body: input });
+}
+
+export async function enrollTwoFactor(): Promise<TwoFactorEnrollResponse> {
+  return apiRequestParsed(twoFactorEnrollResponseSchema, '/auth/2fa/enroll', { auth: true, method: 'POST' });
+}
+
+export async function confirmTwoFactor(code: string): Promise<void> {
+  await apiRequest('/auth/2fa/confirm', { auth: true, method: 'POST', body: { code } });
+}
+
+export async function disableTwoFactor(password: string): Promise<void> {
+  await apiRequest('/auth/2fa/disable', { auth: true, method: 'POST', body: { password } });
 }

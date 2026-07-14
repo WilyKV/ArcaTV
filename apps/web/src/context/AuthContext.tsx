@@ -23,7 +23,7 @@ export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
 export interface AuthContextValue {
   readonly status: AuthStatus;
   readonly user: MeResponse | null;
-  login(email: string, password: string): Promise<void>;
+  login(email: string, password: string, totp?: string): Promise<void>;
   register(input: RegisterRequest): Promise<void>;
   logout(): Promise<void>;
 }
@@ -88,9 +88,9 @@ export function AuthProvider({ children, queryClient }: AuthProviderProps): JSX.
     });
   }, [queryClient]);
 
-  const login = useCallback(async (email: string, password: string): Promise<void> => {
+  const login = useCallback(async (email: string, password: string, totp?: string): Promise<void> => {
     try {
-      const { accessToken } = await authApi.login({ email, password });
+      const { accessToken } = await authApi.login({ email, password, ...(totp !== undefined ? { totp } : {}) });
       tokenStore.set(accessToken);
       const me = await authApi.getMe();
       setUser(me);

@@ -75,8 +75,31 @@ export const loginRequestSchema = z
     // only gates *new* passwords at registration time. Tightening the
     // policy later must never lock out existing users at login.
     password: z.string().min(1, 'Password is required.'),
+    /**
+     * Optional TOTP code, required only on a second submission when the account
+     * has 2FA enabled (the first attempt fails with TWO_FACTOR_REQUIRED so the
+     * client knows to prompt for it). 6 digits.
+     */
+    totp: z.string().regex(/^\d{6}$/u).optional(),
   })
   .strict();
+
+/** Response of POST /api/v1/auth/2fa/enroll — the pending secret + a scannable otpauth URI. */
+export const twoFactorEnrollResponseSchema = z
+  .object({ secret: z.string().min(1), otpauthUri: z.string().min(1) })
+  .strict();
+
+export type TwoFactorEnrollResponse = z.infer<typeof twoFactorEnrollResponseSchema>;
+
+/** POST /api/v1/auth/2fa/confirm — activate 2FA by proving a first valid code. */
+export const confirmTwoFactorRequestSchema = z.object({ code: z.string().regex(/^\d{6}$/u) }).strict();
+
+export type ConfirmTwoFactorRequest = z.infer<typeof confirmTwoFactorRequestSchema>;
+
+/** POST /api/v1/auth/2fa/disable — turn 2FA off, re-confirmed by password. */
+export const disableTwoFactorRequestSchema = z.object({ password: z.string().min(1) }).strict();
+
+export type DisableTwoFactorRequest = z.infer<typeof disableTwoFactorRequestSchema>;
 
 export type LoginRequest = z.infer<typeof loginRequestSchema>;
 

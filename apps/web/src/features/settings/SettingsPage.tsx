@@ -1,3 +1,4 @@
+import { useMutation } from '@tanstack/react-query';
 import { useState, type FormEvent, type JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -7,6 +8,7 @@ import { Button } from '../../components/ui/Button.js';
 import { ErrorBanner } from '../../components/ui/ErrorBanner.js';
 import { Field } from '../../components/ui/Field.js';
 import { useAuth } from '../../context/AuthContext.js';
+import { confirmTwoFactor, disableTwoFactor, enrollTwoFactor } from '../../lib/api/endpoints/auth.api.js';
 import { authErrorMessageKey } from '../../lib/errors/error-messages.js';
 import { useChangePassword } from './hooks/use-change-password.js';
 
@@ -126,10 +128,98 @@ function TwoFactorSection({ enabled }: { enabled: boolean }): JSX.Element {
   const { t } = useTranslation();
   return (
     <section className="rounded-lg border border-slate-800 bg-slate-900/40 p-4">
-      <h2 className="mb-1 font-semibold text-slate-100">{t('settings.twoFactor.title')}</h2>
-      <p className="text-sm text-slate-400">
-        {enabled ? t('settings.twoFactor.enabled') : t('settings.twoFactor.description')}
-      </p>
+      <h2 className="mb-3 font-semibold text-slate-100">{t('settings.twoFactor.title')}</h2>
+      {enabled ? <DisableTwoFactor /> : <EnableTwoFactor />}
     </section>
+  );
+}
+
+function EnableTwoFactor(): JSX.Element {
+  const { t } = useTranslation();
+  const [enrollment, setEnrollment] = useState<{ secret: string; otpauthUri: string } | null>(null);
+  const [code, setCode] = useState('');
+
+  const enroll = useMutation({
+    mutationFn: () => enrollTwoFactor(),
+    onSuccess: (data) => setEnrollment(data),
+  });
+  const confirm = useMutation({
+    mutationFn: () => confirmTwoFactor(code),
+    onSuccess: () => window.location.reload(),
+  });
+
+  if (enrollment === null) {
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="text-sm text-slate-400">{t('settings.twoFactor.description')}</p>
+        <ErrorBanner message={enroll.isError ? t('errors.generic') : undefined} />
+        <Button type="button" isLoading={enroll.isPending} onClick={() => enroll.mutate()}>
+          {t('settings.twoFactor.enable')}
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        confirm.mutate();
+      }}
+    >
+      <p className="text-sm text-slate-400">{t('settings.twoFactor.scan')}</p>
+      <div className="rounded border border-slate-700 bg-slate-950 p-3 text-sm">
+        <div className="text-xs uppercase text-slate-500">{t('settings.twoFactor.secretLabel')}</div>
+        <code className="break-all text-slate-200">{enrollment.secret}</code>
+        <div className="mt-2 break-all text-xs text-slate-500">{enrollment.otpauthUri}</div>
+      </div>
+      <ErrorBanner message={confirm.isError ? t('settings.twoFactor.errorInvalidCode') : undefined} />
+      <Field
+        id="totp-confirm"
+        label={t('settings.twoFactor.codeLabel')}
+        type="text"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        value={code}
+        onChange={(event) => setCode(event.target.value)}
+      />
+      <Button type="submit" isLoading={confirm.isPending}>
+        {t('settings.twoFactor.confirm')}
+      </Button>
+    </form>
+  );
+}
+
+function DisableTwoFactor(): JSX.Element {
+  const { t } = useTranslation();
+  const [password, setPassword] = useState('');
+  const disable = useMutation({
+    mutationFn: () => disableTwoFactor(password),
+    onSuccess: () => window.location.reload(),
+  });
+
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        disable.mutate();
+      }}
+    >
+      <p className="text-sm text-emerald-400">{t('settings.twoFactor.enabled')}</p>
+      <ErrorBanner message={disable.isError ? t('errors.auth.INVALID_CREDENTIALS') : undefined} />
+      <Field
+        id="disable-2fa-password"
+        label={t('settings.twoFactor.currentPasswordLabel')}
+        type="password"
+        autoComplete="current-password"
+        value={password}
+        onChange={(event) => setPassword(event.target.value)}
+      />
+      <Button type="submit" isLoading={disable.isPending}>
+        {t('settings.twoFactor.disable')}
+      </Button>
+    </form>
   );
 }

@@ -9,6 +9,7 @@ import { Button } from '../../components/ui/Button.js';
 import { ErrorBanner } from '../../components/ui/ErrorBanner.js';
 import { Field } from '../../components/ui/Field.js';
 import { useAuth } from '../../context/AuthContext.js';
+import { ApiError } from '../../lib/api/errors.js';
 import { authErrorMessageKey } from '../../lib/errors/error-messages.js';
 
 interface LoginFieldErrors {
@@ -43,14 +44,21 @@ export function LoginPage(): JSX.Element {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [totp, setTotp] = useState('');
   const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors>({});
 
   const mutation = useMutation({
-    mutationFn: () => auth.login(email, password),
+    mutationFn: () => (totp.length > 0 ? auth.login(email, password, totp) : auth.login(email, password)),
     onSuccess: () => {
       void navigate({ to: search.redirect ?? '/library' });
     },
   });
+
+  // The server accepts the password first, then asks for the TOTP code
+  // (TWO_FACTOR_REQUIRED) on a second submit; TWO_FACTOR_INVALID keeps the
+  // code field visible after a wrong code.
+  const errorCode = mutation.error instanceof ApiError ? mutation.error.code : undefined;
+  const twoFactorStep = errorCode === 'TWO_FACTOR_REQUIRED' || errorCode === 'TWO_FACTOR_INVALID';
 
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -89,6 +97,18 @@ export function LoginPage(): JSX.Element {
           onChange={(event) => setPassword(event.target.value)}
           error={fieldErrors.password}
         />
+
+        {twoFactorStep ? (
+          <Field
+            id="totp"
+            label={t('auth.login.totpLabel')}
+            type="text"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            value={totp}
+            onChange={(event) => setTotp(event.target.value)}
+          />
+        ) : null}
 
         <Button type="submit" isLoading={mutation.isPending}>
           {t('auth.login.submit')}

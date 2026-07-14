@@ -72,3 +72,21 @@ export class UserNotFoundError extends Error {
     this.name = 'UserNotFoundError';
   }
 }
+
+export class TwoFactorRequiredError extends Error {
+  readonly code = AuthErrorCode.TWO_FACTOR_REQUIRED;
+
+  constructor() {
+    super('A two-factor authentication code is required.');
+    this.name = 'TwoFactorRequiredError';
+  }
+}
+
+export class InvalidTwoFactorCodeError extends Error {
+  readonly code = AuthErrorCode.TWO_FACTOR_INVALID;
+
+  constructor() {
+    super('The two-factor authentication code is invalid or has expired.');
+    this.name = 'InvalidTwoFactorCodeError';
+  }
+}

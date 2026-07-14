@@ -323,6 +323,7 @@
       "title": "Connexion",
       "emailLabel": "Adresse e-mail",
       "passwordLabel": "Mot de passe",
+      "totpLabel": "Code de double authentification",
       "submit": "Se connecter",
       "registerLink": "Créer un compte"
     }
@@ -372,7 +373,9 @@
     "auth": {
       "EMAIL_ALREADY_EXISTS": "Cette adresse e-mail est déjà associée à un compte.",
       "INVALID_CREDENTIALS": "Email ou mot de passe incorrect.",
-      "ACCOUNT_LOCKED": "Compte temporairement verrouillé, réessayez plus tard."
+      "ACCOUNT_LOCKED": "Compte temporairement verrouillé, réessayez plus tard.",
+      "TWO_FACTOR_REQUIRED": "Saisissez le code de votre application d'authentification.",
+      "TWO_FACTOR_INVALID": "Code de double authentification invalide ou expiré."
     }
   }
 }

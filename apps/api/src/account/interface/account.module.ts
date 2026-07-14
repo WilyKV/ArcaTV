@@ -9,6 +9,11 @@ import { PrismaService } from '../../common/prisma/prisma.service.js';
 import { EmailAllowlistPolicy } from '../domain/email-allowlist-policy.js';
 import { CloudAccessPolicy } from '../domain/cloud-access-policy.js';
 import { ChangePasswordUseCase } from '../application/use-cases/change-password.use-case.js';
+import {
+  ConfirmTwoFactorUseCase,
+  DisableTwoFactorUseCase,
+  EnrollTwoFactorUseCase,
+} from '../application/use-cases/two-factor.use-cases.js';
 import { DeleteAccountUseCase } from '../application/use-cases/delete-account.use-case.js';
 import { ExportAccountDataUseCase } from '../application/use-cases/export-account-data.use-case.js';
 import { GetMeUseCase } from '../application/use-cases/get-me.use-case.js';
@@ -24,6 +29,7 @@ import { PrismaRefreshTokenRepository } from '../infrastructure/prisma-refresh-t
 import { PrismaUserRepository } from '../infrastructure/prisma-user.repository.js';
 import { Sha256RefreshTokenHasher } from '../infrastructure/sha256-refresh-token-hasher.js';
 import { SystemClock } from '../infrastructure/system-clock.js';
+import { buildOtpauthUri, generateBase32Secret, verifyTotp } from '../infrastructure/totp.js';
 import { AccountController } from './account.controller.js';
 
 /** Brute-force lockout thresholds (InitialPrompt.md §10). */
@@ -156,6 +162,7 @@ function parseAllowedEmails(raw: string | undefined): string[] {
           clock,
           idGenerator,
           policy,
+          totpVerifier: { verify: (secret, code, now): boolean => verifyTotp(secret, code, now) },
           lockout: { maxFailedAttempts: MAX_FAILED_ATTEMPTS, lockoutDurationMs: LOCKOUT_DURATION_MS },
         }),
     },
@@ -205,6 +212,34 @@ function parseAllowedEmails(raw: string | undefined): string[] {
         userRepository: PrismaUserRepository,
         passwordHasher: Argon2PasswordHasher,
       ): ChangePasswordUseCase => new ChangePasswordUseCase({ userRepository, passwordHasher }),
+    },
+    {
+      provide: EnrollTwoFactorUseCase,
+      inject: [PrismaUserRepository],
+      useFactory: (userRepository: PrismaUserRepository): EnrollTwoFactorUseCase =>
+        new EnrollTwoFactorUseCase({
+          userRepository,
+          secretGenerator: { generate: (): string => generateBase32Secret() },
+          uriBuilder: { build: (secret, label): string => buildOtpauthUri(secret, label, 'ArcaTV') },
+        }),
+    },
+    {
+      provide: ConfirmTwoFactorUseCase,
+      inject: [PrismaUserRepository, SystemClock],
+      useFactory: (userRepository: PrismaUserRepository, clock: SystemClock): ConfirmTwoFactorUseCase =>
+        new ConfirmTwoFactorUseCase({
+          userRepository,
+          verifier: { verify: (secret, code, now): boolean => verifyTotp(secret, code, now) },
+          clock,
+        }),
+    },
+    {
+      provide: DisableTwoFactorUseCase,
+      inject: [PrismaUserRepository, Argon2PasswordHasher],
+      useFactory: (
+        userRepository: PrismaUserRepository,
+        passwordHasher: Argon2PasswordHasher,
+      ): DisableTwoFactorUseCase => new DisableTwoFactorUseCase({ userRepository, passwordHasher }),
     },
   ],
 })

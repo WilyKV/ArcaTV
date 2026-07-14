@@ -18,16 +18,23 @@ import {
   accessTokenResponseSchema,
   meResponseSchema,
   registerResponseSchema,
+  twoFactorEnrollResponseSchema,
   type AccessTokenResponse,
   type AccountExport,
   type MeResponse,
   type RegisterResponse,
+  type TwoFactorEnrollResponse,
 } from '@arcatv/shared';
 import type { Request, Response } from 'express';
 
 import { DeleteAccountUseCase } from '../application/use-cases/delete-account.use-case.js';
 import { ExportAccountDataUseCase } from '../application/use-cases/export-account-data.use-case.js';
 import { ChangePasswordUseCase } from '../application/use-cases/change-password.use-case.js';
+import {
+  ConfirmTwoFactorUseCase,
+  DisableTwoFactorUseCase,
+  EnrollTwoFactorUseCase,
+} from '../application/use-cases/two-factor.use-cases.js';
 import { GetMeUseCase } from '../application/use-cases/get-me.use-case.js';
 import { LoginUseCase } from '../application/use-cases/login.use-case.js';
 import { LogoutUseCase } from '../application/use-cases/logout.use-case.js';
@@ -39,7 +46,9 @@ import { AccountErrorFilter } from './account-error.filter.js';
 import { readCookie } from './cookie.util.js';
 import { buildRefreshTokenCookieOptions } from './refresh-cookie-options.js';
 import { ChangePasswordRequestDto } from './dto/change-password.dto.js';
+import { ConfirmTwoFactorRequestDto } from './dto/confirm-two-factor.dto.js';
 import { DeleteAccountRequestDto } from './dto/delete-account.dto.js';
+import { DisableTwoFactorRequestDto } from './dto/disable-two-factor.dto.js';
 import { LoginRequestDto } from './dto/login.dto.js';
 import { RegisterRequestDto } from './dto/register.dto.js';
 
@@ -65,6 +74,9 @@ export class AccountController {
     private readonly deleteAccountUseCase: DeleteAccountUseCase,
     private readonly exportAccountDataUseCase: ExportAccountDataUseCase,
     private readonly changePasswordUseCase: ChangePasswordUseCase,
+    private readonly enrollTwoFactorUseCase: EnrollTwoFactorUseCase,
+    private readonly confirmTwoFactorUseCase: ConfirmTwoFactorUseCase,
+    private readonly disableTwoFactorUseCase: DisableTwoFactorUseCase,
   ) {}
 
   // InitialPrompt.md §10 rate limiting: max 15 req/60s/IP. Overrides the
@@ -92,7 +104,11 @@ export class AccountController {
     @Body() body: LoginRequestDto,
     @Res({ passthrough: true }) response: Response,
   ): Promise<AccessTokenResponse> {
-    const result = await this.loginUseCase.execute(body);
+    const result = await this.loginUseCase.execute({
+      email: body.email,
+      password: body.password,
+      ...(body.totp !== undefined ? { totp: body.totp } : {}),
+    });
     this.setRefreshTokenCookie(response, result.refreshToken);
     return this.toAccessTokenResponse(result);
   }
@@ -148,6 +164,25 @@ export class AccountController {
       currentPassword: body.currentPassword,
       newPassword: body.newPassword,
     });
+  }
+
+  // 2FA management — all gated by the global JwtAuthGuard (@CurrentUser()).
+  @Post('2fa/enroll')
+  @HttpCode(HttpStatus.OK)
+  async enrollTwoFactor(@CurrentUser() userId: string): Promise<TwoFactorEnrollResponse> {
+    return twoFactorEnrollResponseSchema.parse(await this.enrollTwoFactorUseCase.execute(userId));
+  }
+
+  @Post('2fa/confirm')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async confirmTwoFactor(@CurrentUser() userId: string, @Body() body: ConfirmTwoFactorRequestDto): Promise<void> {
+    await this.confirmTwoFactorUseCase.execute({ userId, code: body.code });
+  }
+
+  @Post('2fa/disable')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async disableTwoFactor(@CurrentUser() userId: string, @Body() body: DisableTwoFactorRequestDto): Promise<void> {
+    await this.disableTwoFactorUseCase.execute({ userId, password: body.password });
   }
 
   // No @Public() here either: the personal-data export must only ever be

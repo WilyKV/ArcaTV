@@ -323,6 +323,7 @@
       "title": "Login",
       "emailLabel": "Email address",
       "passwordLabel": "Password",
+      "totpLabel": "Two-factor code",
       "submit": "Log in",
       "registerLink": "Create an account"
     }
@@ -372,7 +373,9 @@
     "auth": {
       "EMAIL_ALREADY_EXISTS": "This email address is already linked to an account.",
       "INVALID_CREDENTIALS": "Incorrect email or password.",
-      "ACCOUNT_LOCKED": "Account temporarily locked. Please try again later."
+      "ACCOUNT_LOCKED": "Account temporarily locked. Please try again later.",
+      "TWO_FACTOR_REQUIRED": "Enter the code from your authenticator app.",
+      "TWO_FACTOR_INVALID": "Invalid or expired two-factor code."
     }
   }
 }

@@ -1,6 +1,11 @@
 import { describe, expect, it, jest } from '@jest/globals';
 
-import { AccountLockedError, InvalidCredentialsError } from '../../domain/errors.js';
+import {
+  AccountLockedError,
+  InvalidCredentialsError,
+  InvalidTwoFactorCodeError,
+  TwoFactorRequiredError,
+} from '../../domain/errors.js';
 import { EmailAllowlistPolicy } from '../../domain/email-allowlist-policy.js';
 import { LoginUseCase } from './login.use-case.js';
 
@@ -79,6 +84,8 @@ interface UserAccountRecord {
   passwordHash: string;
   failedAttempts: number;
   lockedUntil: Date | null;
+  twoFactorEnabled: boolean;
+  twoFactorSecret: string | null;
 }
 
 function buildUser(overrides: Partial<UserAccountRecord> = {}): UserAccountRecord {
@@ -88,9 +95,14 @@ function buildUser(overrides: Partial<UserAccountRecord> = {}): UserAccountRecor
     passwordHash: 'hashed-password',
     failedAttempts: 0,
     lockedUntil: null,
+    twoFactorEnabled: false,
+    twoFactorSecret: null,
     ...overrides,
   };
 }
+
+/** Default TOTP verifier stub for deps: accepts nothing (overridden per 2FA test). */
+const denyAllTotpVerifier = { verify: (): boolean => false };
 
 /**
  * Defaults to "allow everyone" (equivalent to an empty allowlist / no
@@ -164,6 +176,7 @@ function createDeps(
     clock,
     idGenerator,
     policy,
+    totpVerifier: denyAllTotpVerifier,
   };
 }
 
@@ -465,5 +478,43 @@ describe('LoginUseCase', () => {
 
       expect(result.accessToken).toBe('access-token');
     });
+  });
+});
+
+describe('LoginUseCase — 2FA enforcement', () => {
+  const twoFactorUser = () => buildUser({ twoFactorEnabled: true, twoFactorSecret: 'JBSWY3DPEHPK3PXP' });
+
+  it('throws TwoFactorRequiredError when 2FA is on and no code is supplied (lockout untouched)', async () => {
+    const deps = createDeps(twoFactorUser());
+    const useCase = createUseCase(deps);
+
+    await expect(useCase.execute({ email: 'jane@arcatv.test', password: 'correct-password' })).rejects.toBeInstanceOf(
+      TwoFactorRequiredError,
+    );
+    expect(deps.userRepository.updateLockoutState).not.toHaveBeenCalled();
+    expect(deps.userRepository.incrementFailedAttempts).not.toHaveBeenCalled();
+  });
+
+  it('throws InvalidTwoFactorCodeError and counts a failed attempt on a wrong code', async () => {
+    const deps = createDeps(twoFactorUser());
+    const useCase = createUseCase(deps); // denyAll verifier => code is invalid
+
+    await expect(
+      useCase.execute({ email: 'jane@arcatv.test', password: 'correct-password', totp: '000000' }),
+    ).rejects.toBeInstanceOf(InvalidTwoFactorCodeError);
+    expect(deps.userRepository.incrementFailedAttempts).toHaveBeenCalledTimes(1);
+  });
+
+  it('issues tokens when the supplied TOTP code is valid', async () => {
+    const deps = createDeps(twoFactorUser());
+    const useCase = new LoginUseCase({
+      ...deps,
+      totpVerifier: { verify: (): boolean => true },
+      lockout: { maxFailedAttempts: 5, lockoutDurationMs: 15 * 60 * 1000 },
+    });
+
+    const result = await useCase.execute({ email: 'jane@arcatv.test', password: 'correct-password', totp: '123456' });
+    expect(result.accessToken).toBe('access-token');
+    expect(deps.userRepository.updateLockoutState).toHaveBeenCalledTimes(1);
   });
 });

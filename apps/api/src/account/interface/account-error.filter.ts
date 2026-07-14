@@ -8,8 +8,10 @@ import {
   EmailAlreadyExistsError,
   EmailNotAllowedError,
   InvalidCredentialsError,
+  InvalidTwoFactorCodeError,
   RefreshTokenInvalidError,
   RefreshTokenReusedError,
+  TwoFactorRequiredError,
   UserNotFoundError,
 } from '../domain/errors.js';
 
@@ -20,7 +22,9 @@ type AccountDomainError =
   | AccountLockedError
   | RefreshTokenInvalidError
   | RefreshTokenReusedError
-  | UserNotFoundError;
+  | UserNotFoundError
+  | TwoFactorRequiredError
+  | InvalidTwoFactorCodeError;
 
 function statusFor(exception: AccountDomainError): number {
   if (exception instanceof EmailAlreadyExistsError) {
@@ -56,6 +60,8 @@ function statusFor(exception: AccountDomainError): number {
   RefreshTokenInvalidError,
   RefreshTokenReusedError,
   UserNotFoundError,
+  TwoFactorRequiredError,
+  InvalidTwoFactorCodeError,
 )
 export class AccountErrorFilter implements ExceptionFilter {
   private readonly logger = new Logger(AccountErrorFilter.name);

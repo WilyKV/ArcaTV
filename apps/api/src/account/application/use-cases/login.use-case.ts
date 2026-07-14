@@ -1,4 +1,9 @@
-import { AccountLockedError, InvalidCredentialsError } from '../../domain/errors.js';
+import {
+  AccountLockedError,
+  InvalidCredentialsError,
+  InvalidTwoFactorCodeError,
+  TwoFactorRequiredError,
+} from '../../domain/errors.js';
 import { LockoutPolicy, type LockoutPolicyConfig, type LockoutState } from '../../domain/lockout-policy.js';
 import type { IdGeneratorPort as LoginIdGeneratorPort } from '../ports/id-generator.port.js';
 import type { RefreshTokenHasherPort as LoginRefreshTokenHasherPort } from '../ports/refresh-token-hasher.port.js';
@@ -9,6 +14,8 @@ export interface LoginUserAccountRecord {
   passwordHash: string;
   failedAttempts: number;
   lockedUntil: Date | null;
+  twoFactorEnabled: boolean;
+  twoFactorSecret: string | null;
 }
 
 export interface LoginUserRepositoryPort {
@@ -60,6 +67,10 @@ export interface LoginEmailAllowlistPolicyPort {
   isAllowed(email: string): boolean;
 }
 
+export interface LoginTotpVerifierPort {
+  verify(secret: string, code: string, now: Date): boolean;
+}
+
 export interface LoginUseCaseDeps {
   userRepository: LoginUserRepositoryPort;
   passwordHasher: LoginPasswordHasherPort;
@@ -70,11 +81,13 @@ export interface LoginUseCaseDeps {
   idGenerator: LoginIdGeneratorPort;
   lockout: LockoutPolicyConfig;
   policy: LoginEmailAllowlistPolicyPort;
+  totpVerifier: LoginTotpVerifierPort;
 }
 
 export interface LoginInput {
   email: string;
   password: string;
+  totp?: string;
 }
 
 export interface LoginResult {
@@ -136,6 +149,21 @@ export class LoginUseCase {
     if (!passwordMatches) {
       await this.deps.userRepository.incrementFailedAttempts(user.id, now);
       throw new InvalidCredentialsError();
+    }
+
+    // Second factor: the password was correct, but an account with 2FA enabled
+    // is not authenticated until a valid TOTP code is also presented. A missing
+    // code is signalled distinctly (TWO_FACTOR_REQUIRED) so the client can
+    // prompt for it; a wrong code counts as a failed attempt (brute-force guard
+    // on the 6-digit space) and never resets the lockout counter.
+    if (user.twoFactorEnabled && user.twoFactorSecret !== null) {
+      if (input.totp === undefined) {
+        throw new TwoFactorRequiredError();
+      }
+      if (!this.deps.totpVerifier.verify(user.twoFactorSecret, input.totp, now)) {
+        await this.deps.userRepository.incrementFailedAttempts(user.id, now);
+        throw new InvalidTwoFactorCodeError();
+      }
     }
 
     await this.deps.userRepository.updateLockoutState(

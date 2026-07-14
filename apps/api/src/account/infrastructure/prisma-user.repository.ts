@@ -16,6 +16,8 @@ export interface UserAccountRecord {
   passwordHash: string;
   failedAttempts: number;
   lockedUntil: Date | null;
+  twoFactorEnabled: boolean;
+  twoFactorSecret: string | null;
 }
 
 function isUniqueConstraintViolation(error: unknown): boolean {
@@ -46,7 +48,35 @@ export class PrismaUserRepository {
       passwordHash: user.passwordHash,
       failedAttempts: user.failedLoginCount,
       lockedUntil: user.lockedUntil,
+      twoFactorEnabled: user.twoFactorEnabled,
+      twoFactorSecret: user.twoFactorSecret,
     };
+  }
+
+  async findEmailById(userId: string): Promise<string | null> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true, deletedAt: true } });
+    return user === null || user.deletedAt !== null ? null : user.email;
+  }
+
+  async findTwoFactorById(userId: string): Promise<{ secret: string | null; enabled: boolean } | null> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { twoFactorSecret: true, twoFactorEnabled: true, deletedAt: true },
+    });
+    if (user === null || user.deletedAt !== null) return null;
+    return { secret: user.twoFactorSecret, enabled: user.twoFactorEnabled };
+  }
+
+  async setTwoFactorSecret(userId: string, secret: string): Promise<void> {
+    await this.prisma.user.update({ where: { id: userId }, data: { twoFactorSecret: secret, twoFactorEnabled: false } });
+  }
+
+  async enableTwoFactor(userId: string): Promise<void> {
+    await this.prisma.user.update({ where: { id: userId }, data: { twoFactorEnabled: true } });
+  }
+
+  async disableTwoFactor(userId: string): Promise<void> {
+    await this.prisma.user.update({ where: { id: userId }, data: { twoFactorEnabled: false, twoFactorSecret: null } });
   }
 
   async findById(
