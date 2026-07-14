@@ -11,5 +11,5 @@
     "allowJs": true,
     "baseUrl": "."
   },
-  "include": ["src", "test", "prisma", "scripts"]
+  "include": ["src", "test", "prisma"]
 }

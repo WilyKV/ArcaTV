@@ -2,9 +2,17 @@
  * Console command to grant or revoke admin rights on an account, so an
  * operator never has to touch the database by hand.
  *
+ * In local dev (pnpm + tsx available):
  *   pnpm --filter @arcatv/api admin:set <email>          # promote to admin
  *   pnpm --filter @arcatv/api admin:set <email> --off    # revoke admin
  *   pnpm --filter @arcatv/api admin:set --list           # list current admins
+ *
+ * In a production container (only `node` + the compiled dist/ + prod deps —
+ * no pnpm, no tsx). WORKDIR is /repo/apps/api:
+ *   node dist/scripts/set-admin.js <email>
+ *   node dist/scripts/set-admin.js <email> --off
+ *   node dist/scripts/set-admin.js --list
+ * e.g.  docker compose exec api node dist/scripts/set-admin.js you@example.com
  *
  * Admin implies cloud (DB) storage + access to the admin panel. Requires
  * DATABASE_URL in the environment (already set in the deployed environment).

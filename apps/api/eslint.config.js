@@ -13,7 +13,7 @@ export default [
   },
   {
     // CLI scripts: plain stdout logging is the point, not an oversight.
-    files: ['prisma/seed.ts', 'scripts/**/*.ts'],
+    files: ['prisma/seed.ts', 'src/scripts/**/*.ts'],
     rules: {
       'no-console': 'off',
     },
