@@ -40,6 +40,16 @@ vi.mock('../../../src/features/library/hooks/use-library.js', () => ({ useLibrar
 vi.mock('../../../src/features/lists/hooks/use-lists.js', () => ({ useLists: useListsMock }));
 vi.mock('../../../src/features/stats/hooks/use-stats.js', () => ({ useStats: useStatsMock }));
 
+// The gamification block (avatar builder, badges, challenges, points) reads
+// useAuth + storage facades; it has its own tests. Stub the avatar hook (so the
+// header avatar renders without an AuthProvider) and the section itself.
+vi.mock('../../../src/features/gamification/hooks/use-avatar.js', () => ({
+  useAvatar: () => ({ config: { background: 'sky', face: '🎬' }, setConfig: vi.fn() }),
+}));
+vi.mock('../../../src/features/gamification/GamificationSection.js', () => ({
+  GamificationSection: (): JSX.Element => <div data-testid="gamification-section" />,
+}));
+
 import { ProfilePage } from '../../../src/features/profile/ProfilePage.js';
 
 const sampleProfile: ProfileResponse = {

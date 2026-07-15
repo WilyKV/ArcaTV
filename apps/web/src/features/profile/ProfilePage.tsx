@@ -19,7 +19,10 @@ import { useLibrary } from '../library/hooks/use-library.js';
 import { useLists } from '../lists/hooks/use-lists.js';
 import { formatWatchDuration } from '../stats/format-watch-duration.js';
 import { useStats } from '../stats/hooks/use-stats.js';
-import { avatarColorClass, initialsFromName } from './avatar-initials.js';
+import { Avatar } from '../gamification/Avatar.js';
+import { GamificationSection } from '../gamification/GamificationSection.js';
+import { useAvatar } from '../gamification/hooks/use-avatar.js';
+import type { AvatarConfig } from '../gamification/avatar-config.js';
 import { LevelRing } from './LevelRing.js';
 import { ProfileEditForm } from './ProfileEditForm.js';
 import { useProfile, useUpdateProfile } from './hooks/use-profile.js';
@@ -75,15 +78,16 @@ function ProfileHeader({
   profile,
   bannerPoster,
   level,
+  avatarConfig,
   onEdit,
 }: {
   readonly profile: ProfileResponse;
   readonly bannerPoster: string | null;
   readonly level: LevelProgress | null;
+  readonly avatarConfig: AvatarConfig;
   readonly onEdit: () => void;
 }): JSX.Element {
   const { t } = useTranslation();
-  const initials = initialsFromName(profile.displayName);
 
   return (
     <div className="flex flex-col gap-4">
@@ -96,12 +100,7 @@ function ProfileHeader({
         )}
       </div>
       <div className="flex items-center gap-4">
-        <div
-          aria-hidden="true"
-          className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-full text-xl font-semibold text-white ${avatarColorClass(profile.displayName)}`}
-        >
-          {initials}
-        </div>
+        <Avatar config={avatarConfig} level={level?.level ?? 1} size={64} label={profile.displayName} />
         <div className="flex flex-1 items-center justify-between gap-4">
           <h1 className="text-xl font-semibold text-slate-100">{profile.displayName}</h1>
           <button
@@ -214,6 +213,7 @@ export function ProfilePage(): JSX.Element {
   const statsQuery = useStats();
   const listsQuery = useLists();
   const updateProfile = useUpdateProfile();
+  const { config: avatarConfig, setConfig: setAvatarConfig } = useAvatar();
   const [isEditing, setIsEditing] = useState(false);
 
   if (profileQuery.isPending) {
@@ -234,7 +234,13 @@ export function ProfilePage(): JSX.Element {
 
   return (
     <div className="flex flex-col gap-8">
-      <ProfileHeader profile={profile} bannerPoster={bannerPoster} level={level} onEdit={() => setIsEditing(true)} />
+      <ProfileHeader
+        profile={profile}
+        bannerPoster={bannerPoster}
+        level={level}
+        avatarConfig={avatarConfig}
+        onEdit={() => setIsEditing(true)}
+      />
 
       {isEditing && (
         <ProfileEditForm
@@ -256,6 +262,8 @@ export function ProfilePage(): JSX.Element {
       </div>
 
       {statsQuery.data !== undefined && <StatsCarousel stats={statsQuery.data} />}
+
+      <GamificationSection avatarConfig={avatarConfig} onAvatarChange={setAvatarConfig} />
 
       <ListsCarousel lists={listsQuery.data?.items ?? []} />
 

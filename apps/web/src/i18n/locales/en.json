@@ -445,6 +445,58 @@
       "cancel": "Cancel"
     }
   },
+  "gamification": {
+    "earned": "Earned",
+    "badgesTitle": "Badges",
+    "badgesCount": "{{earned}}/{{total}} earned",
+    "challengesTitle": "Daily challenges",
+    "challengesDone": "{{done}}/{{total}} done",
+    "pointsTitle": "How to earn points",
+    "pointsIntro": "Your level comes from your activity. Every action earns XP:",
+    "pointsEarned": "{{xp}} XP",
+    "points": {
+      "runtime": "{{xp}} XP per minute watched",
+      "episodes": "{{xp}} XP per episode finished",
+      "movies": "{{xp}} XP per movie finished",
+      "ratings": "{{xp}} XP per rating given",
+      "comments": "{{xp}} XP per comment written"
+    },
+    "avatarTitle": "Build your avatar",
+    "avatarPreview": "Avatar preview",
+    "avatarFrameHint": "The frame upgrades automatically as you level up.",
+    "avatarBackground": "Background",
+    "avatarFace": "Emblem",
+    "challenges": {
+      "watch-1-episode": "Watch 1 episode",
+      "watch-3-episodes": "Watch 3 episodes",
+      "watch-5-episodes": "Watch 5 episodes",
+      "watch-30-minutes": "Watch 30 minutes",
+      "watch-90-minutes": "Watch 90 minutes",
+      "watch-120-minutes": "Watch 2 hours"
+    },
+    "badges": {
+      "first-episode": { "name": "First episode", "desc": "Watch your 1st episode" },
+      "episodes-50": { "name": "Binger", "desc": "50 episodes watched" },
+      "episodes-250": { "name": "Series addict", "desc": "250 episodes watched" },
+      "episodes-1000": { "name": "Couch legend", "desc": "1000 episodes watched" },
+      "first-movie": { "name": "First screening", "desc": "Watch your 1st movie" },
+      "movies-25": { "name": "Movie buff", "desc": "25 movies watched" },
+      "movies-100": { "name": "Film critic", "desc": "100 movies watched" },
+      "shows-5": { "name": "Collector", "desc": "5 shows followed" },
+      "shows-25": { "name": "Living library", "desc": "25 shows followed" },
+      "hours-24": { "name": "A full day", "desc": "24 hours watched" },
+      "hours-100": { "name": "Marathoner", "desc": "100 hours watched" },
+      "hours-500": { "name": "Time master", "desc": "500 hours watched" },
+      "first-rating": { "name": "First take", "desc": "Give your 1st rating" },
+      "ratings-25": { "name": "Juror", "desc": "25 ratings given" },
+      "ratings-100": { "name": "Grand jury", "desc": "100 ratings given" },
+      "first-comment": { "name": "First words", "desc": "Write your 1st comment" },
+      "comments-25": { "name": "Columnist", "desc": "25 comments written" },
+      "level-5": { "name": "Level 5", "desc": "Reach level 5" },
+      "level-10": { "name": "Level 10", "desc": "Reach level 10" },
+      "level-25": { "name": "Level 25", "desc": "Reach level 25" }
+    }
+  },
   "errors": {
     "generic": "Something went wrong. Please try again.",
     "auth": {
