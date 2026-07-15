@@ -21,13 +21,11 @@ interface MutationLike {
 
 const useReferralStatusMock = vi.hoisted(() => vi.fn<() => QueryLike<ReferralStatusResponse>>());
 const useRedeemReferralMock = vi.hoisted(() => vi.fn<() => MutationLike>());
-const useAuthMock = vi.hoisted(() => vi.fn<() => { user: { cloudEnabled: boolean } | null }>());
 
 vi.mock('../../../src/features/referrals/hooks/use-referral.js', () => ({
   useReferralStatus: useReferralStatusMock,
   useRedeemReferral: useRedeemReferralMock,
 }));
-vi.mock('../../../src/context/AuthContext.js', () => ({ useAuth: useAuthMock }));
 
 import { ReferralCard } from '../../../src/features/referrals/ReferralCard.js';
 
@@ -40,33 +38,36 @@ const status: ReferralStatusResponse = { code: 'ABC12345', referredCount: 2, has
 describe('ReferralCard', () => {
   afterEach(() => vi.clearAllMocks());
 
-  it('renders nothing for a non-cloud account', () => {
-    useAuthMock.mockReturnValue({ user: { cloudEnabled: false } });
-    useReferralStatusMock.mockReturnValue({ data: undefined, isPending: false, isError: false });
-    useRedeemReferralMock.mockReturnValue(idleMutation());
-
-    const { container } = render(<ReferralCard />);
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it('shows the code and referred count for a cloud account', () => {
-    useAuthMock.mockReturnValue({ user: { cloudEnabled: true } });
+  it('is collapsed by default (code hidden until expanded)', () => {
     useReferralStatusMock.mockReturnValue({ data: status, isPending: false, isError: false });
     useRedeemReferralMock.mockReturnValue(idleMutation());
 
     render(<ReferralCard />);
+    expect(screen.getByRole('button', { name: new RegExp(i18n.t('referral.title')) })).toBeInTheDocument();
+    expect(screen.queryByText('ABC12345')).not.toBeInTheDocument();
+  });
+
+  it('reveals the code, reward and referred count when expanded', async () => {
+    useReferralStatusMock.mockReturnValue({ data: status, isPending: false, isError: false });
+    useRedeemReferralMock.mockReturnValue(idleMutation());
+    const user = userEvent.setup();
+
+    render(<ReferralCard />);
+    await user.click(screen.getByRole('button', { name: new RegExp(i18n.t('referral.title')) }));
+
     expect(screen.getByText('ABC12345')).toBeInTheDocument();
+    expect(screen.getByText(i18n.t('referral.reward'), { exact: false })).toBeInTheDocument();
     expect(screen.getByText(i18n.t('referral.referredCount', { count: 2 }))).toBeInTheDocument();
   });
 
   it('redeems a code the user typed', async () => {
     const mutate = vi.fn();
-    useAuthMock.mockReturnValue({ user: { cloudEnabled: true } });
     useReferralStatusMock.mockReturnValue({ data: status, isPending: false, isError: false });
     useRedeemReferralMock.mockReturnValue(idleMutation(mutate));
     const user = userEvent.setup();
 
     render(<ReferralCard />);
+    await user.click(screen.getByRole('button', { name: new RegExp(i18n.t('referral.title')) }));
     await user.type(screen.getByLabelText(i18n.t('referral.redeemLabel')), 'friend01');
     await user.click(screen.getByRole('button', { name: i18n.t('referral.redeem') }));
 
@@ -74,12 +75,13 @@ describe('ReferralCard', () => {
     expect(mutate.mock.calls[0]?.[0]).toBe('friend01');
   });
 
-  it('hides the redeem form once the user already has a referrer', () => {
-    useAuthMock.mockReturnValue({ user: { cloudEnabled: true } });
+  it('hides the redeem form once the user already has a referrer', async () => {
     useReferralStatusMock.mockReturnValue({ data: { ...status, hasReferrer: true }, isPending: false, isError: false });
     useRedeemReferralMock.mockReturnValue(idleMutation());
+    const user = userEvent.setup();
 
     render(<ReferralCard />);
+    await user.click(screen.getByRole('button', { name: new RegExp(i18n.t('referral.title')) }));
     expect(screen.queryByLabelText(i18n.t('referral.redeemLabel'))).not.toBeInTheDocument();
   });
 });

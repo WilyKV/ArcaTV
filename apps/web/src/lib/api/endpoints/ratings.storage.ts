@@ -15,6 +15,7 @@ import {
 } from '../../storage/local/ratings-local-store.js';
 import {
   deleteRating as deleteCloudRating,
+  fetchRatingsCount as fetchCloudRatingsCount,
   getRatingByTarget as getCloudRatingByTarget,
   upsertRating as upsertCloudRating,
   type RatingTargetInput,
@@ -47,9 +48,8 @@ export function deleteRating(ratingId: string): Promise<void> {
 
 /**
  * Count of the caller's ratings, for gamification XP/badges. Local mode counts
- * the on-device store; cloud mode returns null (no cheap aggregate count
- * endpoint yet — the caller treats null as "unknown / 0").
+ * the on-device store; cloud mode reads the list endpoint's `totalItems`.
  */
 export function getRatingsCount(): Promise<number | null> {
-  return isLocal() ? Promise.resolve(countLocalRatings(currentUserId())) : Promise.resolve(null);
+  return isLocal() ? Promise.resolve(countLocalRatings(currentUserId())) : fetchCloudRatingsCount();
 }

@@ -2,11 +2,17 @@ import type { FavoriteResponse, ProfileBanner, UpdateProfile } from '@arcatv/sha
 import { useState, type FormEvent, type JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { AvatarBuilder } from '../gamification/AvatarBuilder.js';
+import type { AvatarConfig } from '../gamification/avatar-config.js';
+
 export interface ProfileEditFormProps {
   readonly displayName: string;
   readonly banner: ProfileBanner | null;
   readonly favorites: readonly FavoriteResponse[];
   readonly isSaving: boolean;
+  readonly avatarConfig: AvatarConfig;
+  readonly avatarLevel: number;
+  readonly onAvatarChange: (next: AvatarConfig) => void;
   readonly onSubmit: (update: UpdateProfile) => void;
   readonly onCancel: () => void;
 }
@@ -37,6 +43,9 @@ export function ProfileEditForm({
   banner,
   favorites,
   isSaving,
+  avatarConfig,
+  avatarLevel,
+  onAvatarChange,
   onSubmit,
   onCancel,
 }: ProfileEditFormProps): JSX.Element {
@@ -81,6 +90,8 @@ export function ProfileEditForm({
           ))}
         </select>
       </label>
+
+      <AvatarBuilder config={avatarConfig} level={avatarLevel} onChange={onAvatarChange} />
 
       <div className="flex gap-3">
         <button

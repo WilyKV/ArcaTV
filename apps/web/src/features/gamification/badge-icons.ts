@@ -9,4 +9,5 @@ export const BADGE_METRIC_ICON: Record<BadgeMetric, string> = {
   ratings: '⭐',
   comments: '💬',
   level: '🏆',
+  referrals: '🤝',
 };

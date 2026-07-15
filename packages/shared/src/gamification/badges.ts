@@ -17,7 +17,8 @@ export type BadgeMetric =
   | 'hours'
   | 'ratings'
   | 'comments'
-  | 'level';
+  | 'level'
+  | 'referrals';
 
 export interface BadgeDefinition {
   readonly id: string;
@@ -59,6 +60,10 @@ export const BADGES: readonly BadgeDefinition[] = [
   { id: 'level-5', metric: 'level', threshold: 5 },
   { id: 'level-10', metric: 'level', threshold: 10 },
   { id: 'level-25', metric: 'level', threshold: 25 },
+  // Referrals ("parrainage")
+  { id: 'referrals-1', metric: 'referrals', threshold: 1 },
+  { id: 'referrals-3', metric: 'referrals', threshold: 3 },
+  { id: 'referrals-10', metric: 'referrals', threshold: 10 },
 ];
 
 export interface BadgeInputs {
@@ -70,6 +75,7 @@ export interface BadgeInputs {
   readonly ratingsCount: number;
   readonly commentsCount: number;
   readonly level: number;
+  readonly referralsGiven: number;
 }
 
 export interface BadgeStatus {
@@ -99,6 +105,8 @@ function metricValue(inputs: BadgeInputs, metric: BadgeMetric): number {
       return Math.max(0, inputs.commentsCount);
     case 'level':
       return Math.max(1, inputs.level);
+    case 'referrals':
+      return Math.max(0, inputs.referralsGiven);
   }
 }
 

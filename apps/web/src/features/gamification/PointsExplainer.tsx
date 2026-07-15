@@ -9,6 +9,7 @@ const SOURCE_ICON: Record<XpSource, string> = {
   movies: '🎬',
   ratings: '⭐',
   comments: '💬',
+  referrals: '🤝',
 };
 
 /** The per-source XP weight shown in the "how points work" line. */
@@ -18,9 +19,10 @@ const SOURCE_WEIGHT: Record<XpSource, number> = {
   movies: XP_WEIGHTS.movie,
   ratings: XP_WEIGHTS.rating,
   comments: XP_WEIGHTS.comment,
+  referrals: XP_WEIGHTS.referral,
 };
 
-const SOURCES: readonly XpSource[] = ['runtime', 'episodes', 'movies', 'ratings', 'comments'];
+const SOURCES: readonly XpSource[] = ['runtime', 'episodes', 'movies', 'ratings', 'comments', 'referrals'];
 
 /**
  * Explains how XP is earned (the barème) AND shows the caller's own XP earned

@@ -53,6 +53,8 @@ export function useUpsertRating(): UseMutationResult<RatingResponse, Error, Upse
       void queryClient.invalidateQueries({
         queryKey: ['ratings', 'by-target', input.targetType, input.tmdbId],
       });
+      // Refresh the gamification rating count so the badge/XP update.
+      void queryClient.invalidateQueries({ queryKey: ['gamification', 'ratings-count'] });
     },
   });
 }

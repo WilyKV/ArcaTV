@@ -7,6 +7,7 @@ import { Button } from '../../components/ui/Button.js';
 import { Field } from '../../components/ui/Field.js';
 import { useAuth } from '../../context/AuthContext.js';
 import { useDebouncedValue } from '../../lib/hooks/use-debounced-value.js';
+import { AdminAvatarsSection } from './AdminAvatarsSection.js';
 import { useAdminOverview, useAdminUsers, useSetUserAdmin } from './hooks/use-admin.js';
 
 /**
@@ -27,6 +28,7 @@ export function AdminPage(): JSX.Element {
       <h1 className="text-2xl font-semibold text-slate-100">{t('admin.title')}</h1>
       <OverviewSection />
       <UsersSection currentUserId={user.id} />
+      <AdminAvatarsSection />
     </div>
   );
 }

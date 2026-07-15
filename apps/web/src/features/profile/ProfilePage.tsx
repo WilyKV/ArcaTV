@@ -251,6 +251,9 @@ export function ProfilePage(): JSX.Element {
           banner={profile.banner}
           favorites={favorites}
           isSaving={updateProfile.isPending}
+          avatarConfig={avatarConfig}
+          avatarLevel={level?.level ?? 1}
+          onAvatarChange={setAvatarConfig}
           onSubmit={(update) => {
             updateProfile.mutate(update, { onSuccess: () => setIsEditing(false) });
           }}
@@ -266,7 +269,7 @@ export function ProfilePage(): JSX.Element {
 
       {statsQuery.data !== undefined && <StatsCarousel stats={statsQuery.data} />}
 
-      <GamificationSection avatarConfig={avatarConfig} onAvatarChange={setAvatarConfig} />
+      <GamificationSection />
 
       <ReferralCard />
 

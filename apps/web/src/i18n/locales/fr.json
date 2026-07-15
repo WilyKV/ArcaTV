@@ -38,6 +38,16 @@
     "forbidden": "Accès réservé aux administrateurs.",
     "loading": "Chargement…",
     "error": "Impossible de charger les données.",
+    "avatars": {
+      "title": "Avatars",
+      "label": "Nom",
+      "image": "Image",
+      "add": "Ajouter",
+      "delete": "Supprimer",
+      "empty": "Aucun avatar personnalisé pour l'instant.",
+      "error": "L'ajout de l'avatar a échoué.",
+      "tooLarge": "Image trop lourde (max ~256 Ko)."
+    },
     "overview": {
       "users": "Utilisateurs",
       "usersTotal": "Total",
@@ -470,7 +480,8 @@
       "episodes": "{{xp}} XP par épisode terminé",
       "movies": "{{xp}} XP par film terminé",
       "ratings": "{{xp}} XP par note donnée",
-      "comments": "{{xp}} XP par commentaire écrit"
+      "comments": "{{xp}} XP par commentaire écrit",
+      "referrals": "{{xp}} XP par ami parrainé"
     },
     "avatarTitle": "Construis ton avatar",
     "avatarPreview": "Aperçu de l'avatar",
@@ -506,12 +517,17 @@
       "comments-25": { "name": "Chroniqueur", "desc": "25 commentaires écrits" },
       "level-5": { "name": "Niveau 5", "desc": "Atteindre le niveau 5" },
       "level-10": { "name": "Niveau 10", "desc": "Atteindre le niveau 10" },
-      "level-25": { "name": "Niveau 25", "desc": "Atteindre le niveau 25" }
+      "level-25": { "name": "Niveau 25", "desc": "Atteindre le niveau 25" },
+      "referrals-1": { "name": "Parrain", "desc": "Parrainer 1 ami" },
+      "referrals-3": { "name": "Ambassadeur", "desc": "Parrainer 3 amis" },
+      "referrals-10": { "name": "Recruteur d'or", "desc": "Parrainer 10 amis" }
     }
   },
   "referral": {
     "title": "Parrainage",
-    "intro": "Partagez votre code : vos amis le saisissent à l'inscription et vous êtes tous les deux récompensés.",
+    "intro": "Partagez votre code : vos amis le saisissent et vous êtes tous les deux récompensés.",
+    "reward": "Vous gagnez 250 XP par ami parrainé, et votre filleul reçoit 250 XP de bienvenue.",
+    "loading": "Chargement…",
     "copy": "Copier",
     "copied": "Copié !",
     "referredCount_one": "{{count}} personne parrainée",

@@ -1,14 +1,24 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { JSX, ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { BadgeStatus, ChallengeStatus, XpBreakdownEntry } from '@arcatv/shared';
+
+const getAvatarsMock = vi.hoisted(() => vi.fn(() => Promise.resolve([])));
+vi.mock('../../../src/lib/api/endpoints/avatars.api.js', () => ({ getAvatars: getAvatarsMock }));
 
 import i18n from '../../../src/i18n/index.js';
 import { BadgesGrid } from '../../../src/features/gamification/BadgesGrid.js';
 import { DailyChallenges } from '../../../src/features/gamification/DailyChallenges.js';
 import { PointsExplainer } from '../../../src/features/gamification/PointsExplainer.js';
 import { AvatarBuilder } from '../../../src/features/gamification/AvatarBuilder.js';
+import { DEFAULT_AVATARS, defaultAvatarSrc } from '../../../src/features/gamification/avatar-config.js';
+
+function withClient(node: ReactNode): JSX.Element {
+  return <QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>;
+}
 
 describe('BadgesGrid', () => {
   const badges: BadgeStatus[] = [
@@ -55,26 +65,22 @@ describe('PointsExplainer', () => {
 });
 
 describe('AvatarBuilder', () => {
-  const baseConfig = { style: 'avataaars', seed: 'seed1', backgroundColor: '0284c7' };
+  const first = DEFAULT_AVATARS[0]!;
+  const second = DEFAULT_AVATARS[1]!;
+  const baseConfig = { src: defaultAvatarSrc(first) };
 
-  it('calls onChange with the picked style', async () => {
-    const onChange = vi.fn();
-    const user = userEvent.setup();
-    render(<AvatarBuilder config={baseConfig} level={3} onChange={onChange} />);
-
-    await user.click(screen.getByRole('button', { name: 'bottts' }));
-    expect(onChange).toHaveBeenCalledWith({ ...baseConfig, style: 'bottts' });
+  it('renders the default avatar choices', () => {
+    render(withClient(<AvatarBuilder config={baseConfig} level={3} onChange={vi.fn()} />));
+    expect(screen.getByRole('button', { name: first.id })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: second.id })).toBeInTheDocument();
   });
 
-  it('rolls a new seed on randomize', async () => {
-    const onChange = vi.fn<(next: { style: string; seed: string; backgroundColor: string }) => void>();
+  it('calls onChange with the picked avatar src', async () => {
+    const onChange = vi.fn();
     const user = userEvent.setup();
-    render(<AvatarBuilder config={baseConfig} level={3} onChange={onChange} />);
+    render(withClient(<AvatarBuilder config={baseConfig} level={3} onChange={onChange} />));
 
-    await user.click(screen.getByRole('button', { name: new RegExp(i18n.t('gamification.avatarRandomize')) }));
-    expect(onChange).toHaveBeenCalledTimes(1);
-    const next = onChange.mock.calls[0]?.[0];
-    expect(next?.seed).not.toBe('seed1');
-    expect(next?.style).toBe('avataaars');
+    await user.click(screen.getByRole('button', { name: second.id }));
+    expect(onChange).toHaveBeenCalledWith({ src: defaultAvatarSrc(second) });
   });
 });
