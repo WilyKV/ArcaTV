@@ -16,6 +16,8 @@ export default [
       '**/node_modules/**',
       '**/generated/**',
       '**/dev-dist/**',
+      // Vendored third-party avataaars SVG library (kept verbatim, React-19 shimmed).
+      '**/features/gamification/avataaars/**',
       // CommonJS test-runner config files (not part of any package's TS project).
       '**/jest.config.cjs',
       '**/jest.integration.config.cjs',

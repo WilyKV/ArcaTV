@@ -6,15 +6,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { BadgeStatus, ChallengeStatus, XpBreakdownEntry } from '@arcatv/shared';
 
-const getAvatarsMock = vi.hoisted(() => vi.fn(() => Promise.resolve([])));
-vi.mock('../../../src/lib/api/endpoints/avatars.api.js', () => ({ getAvatars: getAvatarsMock }));
-
 import i18n from '../../../src/i18n/index.js';
 import { BadgesGrid } from '../../../src/features/gamification/BadgesGrid.js';
 import { DailyChallenges } from '../../../src/features/gamification/DailyChallenges.js';
 import { PointsExplainer } from '../../../src/features/gamification/PointsExplainer.js';
 import { AvatarBuilder } from '../../../src/features/gamification/AvatarBuilder.js';
-import { DEFAULT_AVATARS, defaultAvatarSrc } from '../../../src/features/gamification/avatar-config.js';
+import { AVATAR_CATEGORIES, DEFAULT_AVATAR } from '../../../src/features/gamification/avatar-config.js';
 
 function withClient(node: ReactNode): JSX.Element {
   return <QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>;
@@ -65,22 +62,37 @@ describe('PointsExplainer', () => {
 });
 
 describe('AvatarBuilder', () => {
-  const first = DEFAULT_AVATARS[0]!;
-  const second = DEFAULT_AVATARS[1]!;
-  const baseConfig = { src: defaultAvatarSrc(first) };
+  const topCategory = AVATAR_CATEGORIES[0]!;
+  const skinCategory = AVATAR_CATEGORIES.find((c) => c.key === 'skinColor')!;
 
-  it('renders the default avatar choices', () => {
-    render(withClient(<AvatarBuilder config={baseConfig} level={3} onChange={vi.fn()} />));
-    expect(screen.getByRole('button', { name: first.id })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: second.id })).toBeInTheDocument();
+  it('renders the first category choices as selectable buttons', () => {
+    render(withClient(<AvatarBuilder config={DEFAULT_AVATAR} level={3} onChange={vi.fn()} />));
+    const firstValue = topCategory.values[0]!;
+    expect(screen.getByRole('button', { name: firstValue })).toBeInTheDocument();
   });
 
-  it('calls onChange with the picked avatar src', async () => {
+  it('calls onChange merging the picked value into the config', async () => {
     const onChange = vi.fn();
     const user = userEvent.setup();
-    render(withClient(<AvatarBuilder config={baseConfig} level={3} onChange={onChange} />));
+    render(withClient(<AvatarBuilder config={DEFAULT_AVATAR} level={3} onChange={onChange} />));
 
-    await user.click(screen.getByRole('button', { name: second.id }));
-    expect(onChange).toHaveBeenCalledWith({ src: defaultAvatarSrc(second) });
+    const pick = topCategory.values.find((v) => v !== DEFAULT_AVATAR.topType)!;
+    await user.click(screen.getByRole('button', { name: pick }));
+    expect(onChange).toHaveBeenCalledWith({ ...DEFAULT_AVATAR, topType: pick });
+  });
+
+  it('switches category via the tab row and picks a colour swatch', async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(withClient(<AvatarBuilder config={DEFAULT_AVATAR} level={3} onChange={onChange} />));
+
+    await user.click(
+      screen.getByRole('button', {
+        name: new RegExp(i18n.t(`gamification.avatarCategory.${skinCategory.labelKey}`)),
+      }),
+    );
+    const pick = skinCategory.values.find((v) => v !== DEFAULT_AVATAR.skinColor)!;
+    await user.click(screen.getByRole('button', { name: pick }));
+    expect(onChange).toHaveBeenCalledWith({ ...DEFAULT_AVATAR, skinColor: pick });
   });
 });
