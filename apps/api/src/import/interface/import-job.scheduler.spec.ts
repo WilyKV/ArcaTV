@@ -314,5 +314,16 @@ describe('ImportJobScheduler', () => {
       expect(processImportJob.execute).not.toHaveBeenCalled();
       expect(errorSpy).not.toHaveBeenCalled();
     });
+
+    it('swallows and logs (no crash) when findAllRunnable rejects — e.g. the DB is unreachable at boot', async () => {
+      const { scheduler, processImportJob, jobRepository } = createScheduler();
+      jobRepository.findAllRunnable.mockRejectedValueOnce(new Error('DB down at boot'));
+
+      expect(() => scheduler.onApplicationBootstrap()).not.toThrow();
+      await flushMicrotasks();
+
+      expect(processImportJob.execute).not.toHaveBeenCalled();
+      expect(errorSpy).toHaveBeenCalled();
+    });
   });
 });
