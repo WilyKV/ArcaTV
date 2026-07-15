@@ -11,6 +11,13 @@ describe('Health (e2e)', () => {
   let httpServer: Parameters<typeof request>[0];
 
   beforeAll(async () => {
+    // This suite deliberately boots the app WITHOUT a database to prove the
+    // health/404 HTTP surface works DB-less. Prisma 5.22 nonetheless validates
+    // the datasource URL when PrismaClient is constructed (during module
+    // compile), so provide a syntactically-valid but never-connected dummy —
+    // no query is issued here, so no connection is ever attempted.
+    process.env['DATABASE_URL'] ??= 'postgresql://unused:unused@127.0.0.1:5432/unused';
+
     const moduleRef: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
