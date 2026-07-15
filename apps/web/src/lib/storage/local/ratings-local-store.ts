@@ -81,3 +81,8 @@ export function deleteLocalRating(userId: string, ratingId: string): Promise<voi
   writeAll(userId, readAll(userId).filter((rating) => rating.id !== ratingId));
   return Promise.resolve();
 }
+
+/** How many ratings the local user has given — feeds gamification XP/badges. */
+export function countLocalRatings(userId: string): number {
+  return readAll(userId).length;
+}

@@ -8,6 +8,7 @@ import type { RatingResponse } from '@arcatv/shared';
 
 import { storageModeStore } from '../../storage/storage-mode.js';
 import {
+  countLocalRatings,
   deleteLocalRating,
   getLocalRatingByTarget,
   upsertLocalRating,
@@ -42,4 +43,13 @@ export function upsertRating(input: UpsertRatingInput): Promise<RatingResponse> 
 
 export function deleteRating(ratingId: string): Promise<void> {
   return isLocal() ? deleteLocalRating(currentUserId(), ratingId) : deleteCloudRating(ratingId);
+}
+
+/**
+ * Count of the caller's ratings, for gamification XP/badges. Local mode counts
+ * the on-device store; cloud mode returns null (no cheap aggregate count
+ * endpoint yet — the caller treats null as "unknown / 0").
+ */
+export function getRatingsCount(): Promise<number | null> {
+  return isLocal() ? Promise.resolve(countLocalRatings(currentUserId())) : Promise.resolve(null);
 }

@@ -5,15 +5,29 @@ import request from 'supertest';
 
 import { AppModule } from '../src/app.module.js';
 import { ProblemDetailsFilter } from '../src/common/filters/problem-details.filter.js';
+import { ImportJobScheduler } from '../src/import/interface/import-job.scheduler.js';
 
 describe('Health (e2e)', () => {
   let app: INestApplication;
   let httpServer: Parameters<typeof request>[0];
 
   beforeAll(async () => {
+    // This suite deliberately boots the app WITHOUT a database to prove the
+    // health/404 HTTP surface works DB-less. Prisma 5.22 validates the
+    // datasource URL when PrismaClient is constructed (module compile), so
+    // provide a syntactically-valid but never-connected dummy URL.
+    process.env['DATABASE_URL'] ??= 'postgresql://unused:unused@127.0.0.1:5432/unused';
+
+    // Neutralize the boot-resume scheduler: it fires at onApplicationBootstrap
+    // and would open a (doomed, DB-less) Prisma connection, leaving an async
+    // handle that keeps the jest worker from exiting cleanly. This suite only
+    // exercises the HTTP surface, so a no-op scheduler keeps it hermetic.
     const moduleRef: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(ImportJobScheduler)
+      .useValue({ onApplicationBootstrap: () => undefined, enqueue: () => undefined })
+      .compile();
 
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api');

@@ -40,7 +40,19 @@ export class ImportJobScheduler implements OnApplicationBootstrap {
   }
 
   private async resumeAll(): Promise<void> {
-    const runnable = await this.jobRepository.findAllRunnable();
+    // Boot resume is fire-and-forget (`void this.resumeAll()`), so any rejection
+    // here — most importantly `findAllRunnable()` failing because the DB is
+    // unreachable at startup — would surface as an unhandled rejection and take
+    // the whole process down. The boot sweep must never crash the app (ADR-0011
+    // resilience): swallow and log the error class only (PII-safe, same as the
+    // per-job catch below); the jobs stay runnable and are retried next boot.
+    let runnable: Array<{ id: string; userId: string }>;
+    try {
+      runnable = await this.jobRepository.findAllRunnable();
+    } catch (err) {
+      this.logger.error({ phase: 'resumeAll', errorName: err instanceof Error ? err.constructor.name : 'UnknownError' });
+      return;
+    }
     for (const job of runnable) {
       await this.run(job.id, job.userId);
     }

@@ -336,6 +336,15 @@ vi.mock('../../../src/features/lists/components/AddToListButton.js', () => ({
   AddToListButton: (): JSX.Element => <div data-testid="add-to-list-button" />,
 }));
 
+// Comments addition: ShowFichePage renders the real CommentSection (a
+// cloud-only feature reading useAuth + comment hooks). Its own behaviour is
+// covered in isolation by tests/features/comments/comment-section.spec.tsx, so
+// it is stubbed here to keep this spec free of AuthProvider/comment-hook
+// mocking concerns.
+vi.mock('../../../src/features/comments/components/CommentSection.js', () => ({
+  CommentSection: (): JSX.Element => <div data-testid="comment-section" />,
+}));
+
 // Imported after the mocks above so ShowFichePage resolves the mocked hooks.
 import { ShowFichePage } from '../../../src/features/media/ShowFichePage.js';
 

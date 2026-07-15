@@ -6,6 +6,7 @@ import { LoggerModule } from 'nestjs-pino';
 
 import { AccountModule } from './account/interface/account.module.js';
 import { CatalogModule } from './catalog/interface/catalog.module.js';
+import { CommentsModule } from './comments/interface/comments.module.js';
 import { JwtAuthGuard } from './common/auth/jwt-auth.guard.js';
 import { validateEnv } from './common/config/env.schema.js';
 import { DefaultEmptyBodyMiddleware } from './common/http/default-empty-body.middleware.js';
@@ -16,6 +17,7 @@ import { ImportModule } from './import/interface/import.module.js';
 import { ListsModule } from './lists/interface/lists.module.js';
 import { ProfileModule } from './profile/interface/profile.module.js';
 import { RatingsModule } from './ratings/interface/ratings.module.js';
+import { ReferralsModule } from './referrals/interface/referrals.module.js';
 import { TrackingModule } from './tracking/interface/tracking.module.js';
 import { WaitlistModule } from './waitlist/interface/waitlist.module.js';
 
@@ -59,6 +61,8 @@ import { WaitlistModule } from './waitlist/interface/waitlist.module.js';
     FavoritesModule,
     ListsModule,
     RatingsModule,
+    CommentsModule,
+    ReferralsModule,
     ImportModule,
     AdminModule,
     ProfileModule,

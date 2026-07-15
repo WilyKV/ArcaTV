@@ -13,18 +13,65 @@ export interface XpInputs {
   readonly watchedMovieCount: number;
   readonly episodesRuntimeMinutes: number;
   readonly moviesRuntimeMinutes: number;
+  /**
+   * Optional engagement counts (ratings given, comments written). Absent for
+   * callers that only have the base watch stats (e.g. StatsResponse) — they
+   * default to 0 and contribute nothing, keeping XP backward-compatible.
+   */
+  readonly ratingsCount?: number;
+  readonly commentsCount?: number;
 }
 
-const XP_PER_RUNTIME_MINUTE = 1;
-const XP_PER_EPISODE = 5;
-const XP_PER_MOVIE = 10;
+/**
+ * The XP each activity is worth — the single source of truth the "how points
+ * work" UI reads so the explanation can never drift from the actual maths.
+ */
+export const XP_WEIGHTS = {
+  runtimeMinute: 1,
+  episode: 5,
+  movie: 10,
+  rating: 15,
+  comment: 25,
+} as const;
 
 /** Total XP for a set of activity counts. Monotonic: more activity → more XP. */
 export function computeXp(inputs: XpInputs): number {
   const runtime = Math.max(0, inputs.episodesRuntimeMinutes) + Math.max(0, inputs.moviesRuntimeMinutes);
   const episodes = Math.max(0, inputs.watchedEpisodeCount);
   const movies = Math.max(0, inputs.watchedMovieCount);
-  return Math.round(runtime * XP_PER_RUNTIME_MINUTE + episodes * XP_PER_EPISODE + movies * XP_PER_MOVIE);
+  const ratings = Math.max(0, inputs.ratingsCount ?? 0);
+  const comments = Math.max(0, inputs.commentsCount ?? 0);
+  return Math.round(
+    runtime * XP_WEIGHTS.runtimeMinute +
+      episodes * XP_WEIGHTS.episode +
+      movies * XP_WEIGHTS.movie +
+      ratings * XP_WEIGHTS.rating +
+      comments * XP_WEIGHTS.comment,
+  );
+}
+
+export type XpSource = 'runtime' | 'episodes' | 'movies' | 'ratings' | 'comments';
+
+export interface XpBreakdownEntry {
+  readonly source: XpSource;
+  /** XP earned from this source. */
+  readonly xp: number;
+}
+
+/**
+ * Per-source XP contribution, for the points-explainer UI. The sum of every
+ * entry's `xp` equals `computeXp(inputs)` (modulo the single final rounding),
+ * so the breakdown is always faithful to the total shown elsewhere.
+ */
+export function xpBreakdown(inputs: XpInputs): XpBreakdownEntry[] {
+  const runtime = Math.max(0, inputs.episodesRuntimeMinutes) + Math.max(0, inputs.moviesRuntimeMinutes);
+  return [
+    { source: 'runtime', xp: Math.round(runtime * XP_WEIGHTS.runtimeMinute) },
+    { source: 'episodes', xp: Math.max(0, inputs.watchedEpisodeCount) * XP_WEIGHTS.episode },
+    { source: 'movies', xp: Math.max(0, inputs.watchedMovieCount) * XP_WEIGHTS.movie },
+    { source: 'ratings', xp: Math.max(0, inputs.ratingsCount ?? 0) * XP_WEIGHTS.rating },
+    { source: 'comments', xp: Math.max(0, inputs.commentsCount ?? 0) * XP_WEIGHTS.comment },
+  ];
 }
 
 /** XP cost to go FROM `level` to `level + 1` — grows linearly so levels pace out. */

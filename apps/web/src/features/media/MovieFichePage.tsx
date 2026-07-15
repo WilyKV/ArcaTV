@@ -11,6 +11,7 @@ import { ExpandableOverview } from './components/ExpandableOverview.js';
 import { MediaActionBar } from './components/MediaActionBar.js';
 import { MediaFicheHeader } from './components/MediaFicheHeader.js';
 import { TmdbLink } from './components/TmdbLink.js';
+import { CommentSection } from '../comments/components/CommentSection.js';
 import { AddToListButton } from '../lists/components/AddToListButton.js';
 import { RatingWidget } from '../ratings/components/RatingWidget.js';
 import { ApiError } from '../../lib/api/errors.js';
@@ -101,6 +102,7 @@ export function MovieFichePage(): JSX.Element {
             isPending={watchProviders.isPending}
             isError={watchProviders.isError}
           />
+          <CommentSection mediaType="movie" tmdbId={tmdbId} />
         </>
       )}
       <footer className="text-xs text-slate-500">{t('media.tmdbAttribution')}</footer>

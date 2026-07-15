@@ -286,6 +286,14 @@
     "rateLabel": "Noter {{n}}/10",
     "remove": "Retirer ma note"
   },
+  "comments": {
+    "title": "Votre commentaire",
+    "placeholder": "Écrivez ce que vous avez pensé de ce titre…",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "edit": "Modifier",
+    "remove": "Supprimer"
+  },
   "lists": {
     "title": "Listes",
     "emptyTitle": "Vous n'avez aucune liste",
@@ -435,6 +443,75 @@
       "bannerNone": "Aucune",
       "save": "Enregistrer",
       "cancel": "Annuler"
+    }
+  },
+  "gamification": {
+    "earned": "Obtenu",
+    "badgesTitle": "Badges",
+    "badgesCount": "{{earned}}/{{total}} obtenus",
+    "challengesTitle": "Défis du jour",
+    "challengesDone": "{{done}}/{{total}} réussis",
+    "pointsTitle": "Comment gagner des points",
+    "pointsIntro": "Votre niveau vient de votre activité. Chaque action rapporte de l'XP :",
+    "pointsEarned": "{{xp}} XP",
+    "points": {
+      "runtime": "{{xp}} XP par minute regardée",
+      "episodes": "{{xp}} XP par épisode terminé",
+      "movies": "{{xp}} XP par film terminé",
+      "ratings": "{{xp}} XP par note donnée",
+      "comments": "{{xp}} XP par commentaire écrit"
+    },
+    "avatarTitle": "Construis ton avatar",
+    "avatarPreview": "Aperçu de l'avatar",
+    "avatarFrameHint": "Le contour évolue automatiquement avec ton niveau.",
+    "avatarBackground": "Fond",
+    "avatarFace": "Emblème",
+    "challenges": {
+      "watch-1-episode": "Regarder 1 épisode",
+      "watch-3-episodes": "Regarder 3 épisodes",
+      "watch-5-episodes": "Regarder 5 épisodes",
+      "watch-30-minutes": "Regarder 30 minutes",
+      "watch-90-minutes": "Regarder 90 minutes",
+      "watch-120-minutes": "Regarder 2 heures"
+    },
+    "badges": {
+      "first-episode": { "name": "Premier épisode", "desc": "Regarder son 1er épisode" },
+      "episodes-50": { "name": "Sérievore", "desc": "50 épisodes vus" },
+      "episodes-250": { "name": "Accro aux séries", "desc": "250 épisodes vus" },
+      "episodes-1000": { "name": "Légende du canapé", "desc": "1000 épisodes vus" },
+      "first-movie": { "name": "Première séance", "desc": "Regarder son 1er film" },
+      "movies-25": { "name": "Cinéphile", "desc": "25 films vus" },
+      "movies-100": { "name": "Critique de cinéma", "desc": "100 films vus" },
+      "shows-5": { "name": "Collectionneur", "desc": "5 séries suivies" },
+      "shows-25": { "name": "Bibliothèque vivante", "desc": "25 séries suivies" },
+      "hours-24": { "name": "Un jour entier", "desc": "24 heures de visionnage" },
+      "hours-100": { "name": "Marathonien", "desc": "100 heures de visionnage" },
+      "hours-500": { "name": "Maître du temps", "desc": "500 heures de visionnage" },
+      "first-rating": { "name": "Premier avis", "desc": "Donner sa 1re note" },
+      "ratings-25": { "name": "Juré", "desc": "25 notes données" },
+      "ratings-100": { "name": "Grand jury", "desc": "100 notes données" },
+      "first-comment": { "name": "Première plume", "desc": "Écrire son 1er commentaire" },
+      "comments-25": { "name": "Chroniqueur", "desc": "25 commentaires écrits" },
+      "level-5": { "name": "Niveau 5", "desc": "Atteindre le niveau 5" },
+      "level-10": { "name": "Niveau 10", "desc": "Atteindre le niveau 10" },
+      "level-25": { "name": "Niveau 25", "desc": "Atteindre le niveau 25" }
+    }
+  },
+  "referral": {
+    "title": "Parrainage",
+    "intro": "Partagez votre code : vos amis le saisissent à l'inscription et vous êtes tous les deux récompensés.",
+    "copy": "Copier",
+    "copied": "Copié !",
+    "referredCount_one": "{{count}} personne parrainée",
+    "referredCount_other": "{{count}} personnes parrainées",
+    "redeemLabel": "Vous avez un code de parrainage ?",
+    "redeemPlaceholder": "Saisir un code",
+    "redeem": "Valider",
+    "redeemed": "Parrainage validé, merci !",
+    "errors": {
+      "notFound": "Ce code de parrainage est introuvable.",
+      "self": "Vous ne pouvez pas utiliser votre propre code.",
+      "already": "Vous avez déjà utilisé un code de parrainage."
     }
   },
   "errors": {
