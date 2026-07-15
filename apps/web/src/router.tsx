@@ -7,6 +7,7 @@ import { RegisterPage } from './features/auth/RegisterPage.js';
 import { FavoritesPage } from './features/favorites/FavoritesPage.js';
 import { HomePage } from './features/home/HomePage.js';
 import { ImportPage } from './features/import/ImportPage.js';
+import { ConnectionsPage } from './features/connections/ConnectionsPage.js';
 import { LibraryPage } from './features/library/LibraryPage.js';
 import { ListDetailPage } from './features/lists/ListDetailPage.js';
 import { ListsPage } from './features/lists/ListsPage.js';
@@ -113,6 +114,12 @@ const importRoute = createRoute({
   component: ImportPage,
 });
 
+const connectionsRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: '/connexions',
+  component: ConnectionsPage,
+});
+
 const statsRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: '/stats',
@@ -211,6 +218,7 @@ export const routeTree = rootRoute.addChildren([
     favoritesRoute,
     listsRoute,
     importRoute,
+    connectionsRoute,
     statsRoute,
     calendarRoute,
     profileRoute,

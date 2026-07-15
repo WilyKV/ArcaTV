@@ -18,6 +18,7 @@
     "favorites": "Favoris",
     "lists": "Listes",
     "import": "Import",
+    "connections": "Connexions",
     "stats": "Statistiques",
     "calendar": "Calendrier",
     "logout": "Déconnexion",
@@ -29,6 +30,65 @@
     "settings": "Réglages",
     "admin": "Administration",
     "primary": "Navigation principale"
+  },
+  "connections": {
+    "title": "Connexions",
+    "intro": "Retrouve ce que tu as regardé ailleurs et rassemble-le dans ArcaTV. Importe ton historique Netflix, Prime Video, Disney+, Max ou Apple TV — la synchronisation automatique de tes comptes Trakt et Plex arrive bientôt.",
+    "soon": "Bientôt",
+    "openService": "Ouvrir {{name}}",
+    "privacy": "Ton fichier est lu directement dans ton navigateur : rien n'est envoyé tant que tu n'as pas confirmé les correspondances. ArcaTV ne stocke jamais tes identifiants des autres services.",
+    "import": {
+      "title": "Importer ton historique (fichier)",
+      "subtitle": "Dépose l'export de ton service : on retrouve chaque titre dans le catalogue et tu choisis ce qui rejoint ta bibliothèque, marqué comme « Terminé ».",
+      "howto": "Comment récupérer ton fichier"
+    },
+    "auto": {
+      "title": "Synchroniser un compte (à venir)",
+      "subtitle": "Connexion en un clic pour synchroniser automatiquement ton historique, en continu."
+    },
+    "csv": {
+      "selectFile": "Choisir un fichier .csv",
+      "resolving": "Recherche des titres dans le catalogue…",
+      "summary": "{{matched}} titre(s) trouvé(s), {{unmatched}} non reconnu(s).",
+      "truncated": "(limité aux {{max}} titres les plus récents, {{count}} ignorés)",
+      "import": "Importer {{count}} titre(s)",
+      "cancel": "Annuler",
+      "restart": "Recommencer",
+      "done": "{{added}} titre(s) ajouté(s) à ta bibliothèque. {{failed}} échec(s).",
+      "unmatchedTitle": "{{count}} titre(s) non reconnu(s)",
+      "from": "depuis « {{title}} »",
+      "type": {
+        "show": "Série",
+        "movie": "Film"
+      },
+      "error": {
+        "parse": "Impossible de lire ce fichier. Vérifie que c'est bien un export CSV.",
+        "empty": "Aucun titre trouvé dans ce fichier."
+      }
+    },
+    "services": {
+      "netflix": {
+        "how": "Ouvre ton profil Netflix → « Compte » → « Activité de visionnage », puis clique sur « Télécharger tout » en bas de la page pour obtenir le fichier NetflixViewingHistory.csv."
+      },
+      "prime": {
+        "how": "Amazon → « Vos données et votre vie privée » → demande une copie de tes données. L'archive reçue par e-mail contient ton historique Prime Video (fichier .csv)."
+      },
+      "disney": {
+        "how": "Disney+ → portail « Gérer mes données » → demande le téléchargement de tes données. Dépose ensuite ici le fichier d'historique de visionnage (.csv)."
+      },
+      "max": {
+        "how": "Depuis le centre de confidentialité de ton compte Max/HBO, demande l'export de tes données puis dépose ici le fichier d'historique au format CSV."
+      },
+      "apple": {
+        "how": "Sur privacy.apple.com, demande une copie de tes données Apple Media Services. Convertis/dépose l'historique au format CSV (Titre, Date)."
+      },
+      "trakt": {
+        "how": "Trakt centralise déjà l'historique de beaucoup d'apps (extensions Netflix, Plex, Kodi…). Bientôt : connecte ton compte Trakt en un clic et ArcaTV synchronisera automatiquement tes visionnages."
+      },
+      "plex": {
+        "how": "Si tu utilises un serveur Plex, tu pourras bientôt le connecter pour importer et synchroniser automatiquement ton historique de lecture."
+      }
+    }
   },
   "more": {
     "title": "Autre"
