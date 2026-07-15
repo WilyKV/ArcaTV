@@ -1,17 +1,9 @@
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { BadgeMetric, BadgeStatus } from '@arcatv/shared';
+import type { BadgeStatus } from '@arcatv/shared';
 
-const METRIC_ICON: Record<BadgeMetric, string> = {
-  episodes: '📺',
-  movies: '🎬',
-  shows: '🗂️',
-  hours: '⏱️',
-  ratings: '⭐',
-  comments: '💬',
-  level: '🏆',
-};
+import { BADGE_METRIC_ICON } from './badge-icons.js';
 
 function BadgeCard({ badge }: { readonly badge: BadgeStatus }): JSX.Element {
   const { t } = useTranslation();
@@ -24,7 +16,7 @@ function BadgeCard({ badge }: { readonly badge: BadgeStatus }): JSX.Element {
       }`}
     >
       <span className={`text-2xl ${badge.earned ? '' : 'grayscale'}`} aria-hidden="true">
-        {METRIC_ICON[badge.metric]}
+        {BADGE_METRIC_ICON[badge.metric]}
       </span>
       <span className="text-xs font-semibold text-slate-100">{name}</span>
       <span className="text-[11px] leading-tight text-slate-400">{desc}</span>

@@ -92,7 +92,11 @@
       "importButton": "Restaurer une sauvegarde",
       "importSuccess": "Restauration terminée — {{count}} élément(s) ajouté(s).",
       "importError": "Ce fichier n'est pas une sauvegarde ArcaTV valide.",
-      "cloudNote": "Vos données sont sauvegardées et synchronisées sur nos serveurs : aucune sauvegarde manuelle n'est nécessaire."
+      "cloudNote": "Vos données sont sauvegardées et synchronisées sur nos serveurs : aucune sauvegarde manuelle n'est nécessaire. Vous pouvez toutefois télécharger une copie de vos données à tout moment (RGPD).",
+      "cloudExportButton": "Télécharger mes données (.json)",
+      "cloudExporting": "Préparation…",
+      "cloudExportSuccess": "Vos données ont été téléchargées.",
+      "cloudExportError": "Le téléchargement de vos données a échoué. Réessayez."
     },
     "password": {
       "title": "Modifier le mot de passe",
@@ -446,7 +450,14 @@
     }
   },
   "gamification": {
+    "sectionTitle": "Ma progression",
+    "sectionSummary": "Niveau {{level}} · {{earned}}/{{total}} badges",
+    "show": "Afficher",
+    "hide": "Masquer",
     "earned": "Obtenu",
+    "celebrationTitle": "Félicitations !",
+    "celebrationBody": "Vous venez de débloquer un nouveau badge :",
+    "celebrationClose": "Génial !",
     "badgesTitle": "Badges",
     "badgesCount": "{{earned}}/{{total}} obtenus",
     "challengesTitle": "Défis du jour",
@@ -465,7 +476,8 @@
     "avatarPreview": "Aperçu de l'avatar",
     "avatarFrameHint": "Le contour évolue automatiquement avec ton niveau.",
     "avatarBackground": "Fond",
-    "avatarFace": "Emblème",
+    "avatarStyle": "Style",
+    "avatarRandomize": "Aléatoire",
     "challenges": {
       "watch-1-episode": "Regarder 1 épisode",
       "watch-3-episodes": "Regarder 3 épisodes",

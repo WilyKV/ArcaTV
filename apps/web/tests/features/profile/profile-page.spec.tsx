@@ -44,10 +44,13 @@ vi.mock('../../../src/features/stats/hooks/use-stats.js', () => ({ useStats: use
 // useAuth + storage facades; it has its own tests. Stub the avatar hook (so the
 // header avatar renders without an AuthProvider) and the section itself.
 vi.mock('../../../src/features/gamification/hooks/use-avatar.js', () => ({
-  useAvatar: () => ({ config: { background: 'sky', face: '🎬' }, setConfig: vi.fn() }),
+  useAvatar: () => ({ config: { style: 'avataaars', seed: 'test', backgroundColor: '0284c7' }, setConfig: vi.fn() }),
 }));
 vi.mock('../../../src/features/gamification/GamificationSection.js', () => ({
   GamificationSection: (): JSX.Element => <div data-testid="gamification-section" />,
+}));
+vi.mock('../../../src/features/gamification/BadgeCelebration.js', () => ({
+  BadgeCelebration: (): null => null,
 }));
 vi.mock('../../../src/features/referrals/ReferralCard.js', () => ({
   ReferralCard: (): JSX.Element => <div data-testid="referral-card" />,

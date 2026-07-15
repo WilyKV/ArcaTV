@@ -7,6 +7,7 @@ import { PrismaModule } from '../../common/prisma/prisma.module.js';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
 import { THROTTLER_CONFIG } from '../../common/throttler/throttler.config.js';
 import { CLOUD_STATUS } from '../application/ports/cloud-status.port.js';
+import { CountCommentsUseCase } from '../application/use-cases/count-comments.use-case.js';
 import { DeleteCommentUseCase } from '../application/use-cases/delete-comment.use-case.js';
 import { GetCommentByTargetUseCase } from '../application/use-cases/get-comment-by-target.use-case.js';
 import { UpsertCommentUseCase } from '../application/use-cases/upsert-comment.use-case.js';
@@ -76,6 +77,12 @@ function parseAllowedEmails(raw: string | undefined): string[] {
       inject: [PrismaCommentsRepository],
       useFactory: (repository: PrismaCommentsRepository): DeleteCommentUseCase =>
         new DeleteCommentUseCase({ commentRepository: repository }),
+    },
+    {
+      provide: CountCommentsUseCase,
+      inject: [PrismaCommentsRepository],
+      useFactory: (repository: PrismaCommentsRepository): CountCommentsUseCase =>
+        new CountCommentsUseCase({ commentRepository: repository }),
     },
   ],
 })

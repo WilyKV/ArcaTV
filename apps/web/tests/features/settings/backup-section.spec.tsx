@@ -14,9 +14,11 @@ const backupMocks = vi.hoisted(() => ({
   importBackup: vi.fn(() => ({ added: {}, total: 3 })),
 }));
 const downloadMock = vi.hoisted(() => vi.fn<(filename: string, content: string, mime?: string) => void>());
+const exportAccountDataMock = vi.hoisted(() => vi.fn(() => Promise.resolve({ account: { id: 'u1' } })));
 
 vi.mock('../../../src/lib/api/endpoints/backup.storage.js', () => backupMocks);
 vi.mock('../../../src/lib/browser/download-file.js', () => ({ downloadTextFile: downloadMock }));
+vi.mock('../../../src/lib/api/endpoints/account-export.api.js', () => ({ exportAccountData: exportAccountDataMock }));
 
 import i18n from '../../../src/i18n/index.js';
 import { BackupSection } from '../../../src/features/settings/BackupSection.js';
@@ -44,11 +46,26 @@ describe('BackupSection', () => {
     expect(mime).toBe('application/json');
   });
 
-  it('shows the cloud note (no actions) for cloud accounts', () => {
+  it('shows the cloud note + a cloud export button (no local restore) for cloud accounts', () => {
     backupMocks.isBackupAvailable.mockReturnValue(false);
     render(wrap(<BackupSection />));
 
     expect(screen.getByText(i18n.t('settings.backup.cloudNote'))).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: i18n.t('settings.backup.exportButton') })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: i18n.t('settings.backup.cloudExportButton') })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: i18n.t('settings.backup.importButton') })).not.toBeInTheDocument();
+  });
+
+  it('downloads the GDPR export JSON on cloud export', async () => {
+    backupMocks.isBackupAvailable.mockReturnValue(false);
+    const user = userEvent.setup();
+    render(wrap(<BackupSection />));
+
+    await user.click(screen.getByRole('button', { name: i18n.t('settings.backup.cloudExportButton') }));
+
+    expect(exportAccountDataMock).toHaveBeenCalledTimes(1);
+    expect(downloadMock).toHaveBeenCalledTimes(1);
+    const [filename, , mime] = downloadMock.mock.calls[0]!;
+    expect(filename).toMatch(/^arcatv-export-.*\.json$/);
+    expect(mime).toBe('application/json');
   });
 });

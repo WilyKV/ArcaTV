@@ -55,12 +55,26 @@ describe('PointsExplainer', () => {
 });
 
 describe('AvatarBuilder', () => {
-  it('calls onChange with the picked background', async () => {
+  const baseConfig = { style: 'avataaars', seed: 'seed1', backgroundColor: '0284c7' };
+
+  it('calls onChange with the picked style', async () => {
     const onChange = vi.fn();
     const user = userEvent.setup();
-    render(<AvatarBuilder config={{ background: 'sky', face: '🎬' }} level={3} onChange={onChange} />);
+    render(<AvatarBuilder config={baseConfig} level={3} onChange={onChange} />);
 
-    await user.click(screen.getByRole('button', { name: 'emerald' }));
-    expect(onChange).toHaveBeenCalledWith({ background: 'emerald', face: '🎬' });
+    await user.click(screen.getByRole('button', { name: 'bottts' }));
+    expect(onChange).toHaveBeenCalledWith({ ...baseConfig, style: 'bottts' });
+  });
+
+  it('rolls a new seed on randomize', async () => {
+    const onChange = vi.fn<(next: { style: string; seed: string; backgroundColor: string }) => void>();
+    const user = userEvent.setup();
+    render(<AvatarBuilder config={baseConfig} level={3} onChange={onChange} />);
+
+    await user.click(screen.getByRole('button', { name: new RegExp(i18n.t('gamification.avatarRandomize')) }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const next = onChange.mock.calls[0]?.[0];
+    expect(next?.seed).not.toBe('seed1');
+    expect(next?.style).toBe('avataaars');
   });
 });

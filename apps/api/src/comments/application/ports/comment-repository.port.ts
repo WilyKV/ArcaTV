@@ -26,5 +26,7 @@ export interface CommentRepositoryPort {
 
   findById(commentId: string, userId: string): Promise<CommentRecord | null>;
 
+  countByUser(userId: string): Promise<number>;
+
   delete(commentId: string): Promise<void>;
 }

@@ -20,6 +20,7 @@ import { useLists } from '../lists/hooks/use-lists.js';
 import { formatWatchDuration } from '../stats/format-watch-duration.js';
 import { useStats } from '../stats/hooks/use-stats.js';
 import { Avatar } from '../gamification/Avatar.js';
+import { BadgeCelebration } from '../gamification/BadgeCelebration.js';
 import { GamificationSection } from '../gamification/GamificationSection.js';
 import { ReferralCard } from '../referrals/ReferralCard.js';
 import { useAvatar } from '../gamification/hooks/use-avatar.js';
@@ -235,6 +236,7 @@ export function ProfilePage(): JSX.Element {
 
   return (
     <div className="flex flex-col gap-8">
+      <BadgeCelebration />
       <ProfileHeader
         profile={profile}
         bannerPoster={bannerPoster}
