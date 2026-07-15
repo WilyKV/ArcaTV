@@ -12,6 +12,7 @@ import {
 
 import { getCommentsCount } from '../../../lib/api/endpoints/comments.api.js';
 import { getRatingsCount } from '../../../lib/api/endpoints/ratings.storage.js';
+import { getReferralStatus } from '../../../lib/api/endpoints/referrals.api.js';
 import { getWatchPoints } from '../../../lib/api/endpoints/tracking.storage.js';
 import { useStats } from '../../stats/hooks/use-stats.js';
 
@@ -63,11 +64,15 @@ export function useGamification(): GamificationData | null {
   const ratingsCountQuery = useQuery({ queryKey: ['gamification', 'ratings-count'], queryFn: getRatingsCount });
   const watchPointsQuery = useQuery({ queryKey: ['gamification', 'watch-points'], queryFn: getWatchPoints });
   const commentsCountQuery = useQuery({ queryKey: ['gamification', 'comments-count'], queryFn: getCommentsCount });
+  // Shares the ReferralCard's cache key so the referral status is fetched once.
+  const referralQuery = useQuery({ queryKey: ['referrals', 'me'], queryFn: getReferralStatus });
 
   if (stats.data === undefined) return null;
 
   const ratingsCount = ratingsCountQuery.data ?? 0;
   const commentsCount = commentsCountQuery.data ?? 0;
+  const referralsGiven = referralQuery.data?.referredCount ?? 0;
+  const hasReferrer = referralQuery.data?.hasReferrer ?? false;
   const activity = {
     watchedEpisodeCount: stats.data.watchedEpisodeCount,
     watchedMovieCount: stats.data.watchedMovieCount,
@@ -75,9 +80,15 @@ export function useGamification(): GamificationData | null {
     moviesRuntimeMinutes: stats.data.moviesRuntimeMinutes,
     ratingsCount,
     commentsCount,
+    referralsGiven,
+    hasReferrer,
   };
   const level = levelForActivity(activity);
-  const badges = evaluateBadges({ ...activity, watchedShowCount: stats.data.watchedShowCount, level: level.level });
+  const badges = evaluateBadges({
+    ...activity,
+    watchedShowCount: stats.data.watchedShowCount,
+    level: level.level,
+  });
   const challenges = evaluateDailyChallenges(localDateKey(new Date()), todayProgress(watchPointsQuery.data ?? null));
 
   return {

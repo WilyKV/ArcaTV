@@ -1,69 +1,50 @@
-import {
-  adventurer,
-  avataaars,
-  bigSmile,
-  bottts,
-  funEmoji,
-  lorelei,
-  micah,
-  notionists,
-  thumbs,
-} from '@dicebear/collection';
-import { createAvatar, type Style } from '@dicebear/core';
-
 /**
- * Buildable avatar powered by DiceBear (a rich, highly-customizable SVG avatar
- * engine): the user picks an art STYLE, a BACKGROUND color, and rolls a SEED
- * (each seed yields a completely different face/character within the style).
- * The chosen config is persisted per user (avatar-local-store.ts) and rendered
- * deterministically — no server round-trip, works offline. The frame ring is a
- * gamification reward that upgrades automatically with the level.
+ * Image-based avatar system (no external library). An avatar is simply an image
+ * `src` (a data-URI or URL). The user picks one from a catalog made of:
+ *   - built-in DEFAULT avatars, generated here as small SVG data-URIs
+ *     (coloured tile + emoji) so there's always something to choose, and
+ *   - admin-managed avatars fetched from the backend catalog (characters the
+ *     admin uploads over time — see features/admin + GET /avatars).
+ * The chosen `src` is stored directly in the config so rendering never needs a
+ * lookup. The frame ring is a gamification reward that upgrades with the level.
  */
 
-export interface AvatarStyleOption {
-  readonly id: string;
-  // DiceBear style objects have per-style option generics; `Style<Record<string, unknown>>`
-  // is the common shape `createAvatar` accepts across all of them.
-  readonly style: Style<Record<string, unknown>>;
-}
-
-/** The default/fallback style — a concrete object so lookups never index-out to `undefined`. */
-export const DEFAULT_STYLE_OPTION: AvatarStyleOption = {
-  id: 'avataaars',
-  style: avataaars,
-};
-
-/** The offered DiceBear styles (imported individually so bundlers tree-shake the rest). */
-export const AVATAR_STYLES: readonly AvatarStyleOption[] = [
-  DEFAULT_STYLE_OPTION,
-  { id: 'adventurer', style: adventurer },
-  { id: 'big-smile', style: bigSmile },
-  { id: 'fun-emoji', style: funEmoji },
-  { id: 'bottts', style: bottts },
-  { id: 'thumbs', style: thumbs },
-  { id: 'micah', style: micah },
-  { id: 'notionists', style: notionists },
-  { id: 'lorelei', style: lorelei },
-];
-
-/** Background colours (hex WITHOUT the leading '#', DiceBear's expected form). */
-export const AVATAR_BACKGROUND_COLORS: readonly string[] = [
-  '0284c7',
-  '059669',
-  'd97706',
-  'e11d48',
-  '7c3aed',
-  '0f172a',
-  '64748b',
-];
-
 export interface AvatarConfig {
-  readonly style: string;
-  readonly seed: string;
-  readonly backgroundColor: string;
+  /** The chosen avatar image (data-URI or URL). */
+  readonly src: string;
 }
 
-export const DEFAULT_AVATAR: AvatarConfig = { style: 'avataaars', seed: 'arcatv', backgroundColor: '0284c7' };
+export interface DefaultAvatar {
+  readonly id: string;
+  readonly bg: string; // hex without '#'
+  readonly emoji: string;
+}
+
+/** Built-in starter avatars — colourful tiles the user can pick out of the box. */
+export const DEFAULT_AVATARS: readonly DefaultAvatar[] = [
+  { id: 'clap', bg: '0284c7', emoji: '🎬' },
+  { id: 'popcorn', bg: 'd97706', emoji: '🍿' },
+  { id: 'tv', bg: '7c3aed', emoji: '📺' },
+  { id: 'star', bg: '059669', emoji: '⭐' },
+  { id: 'mask', bg: 'e11d48', emoji: '🎭' },
+  { id: 'alien', bg: '0f766e', emoji: '👾' },
+  { id: 'rocket', bg: '2563eb', emoji: '🚀' },
+  { id: 'owl', bg: '9333ea', emoji: '🦉' },
+  { id: 'cat', bg: 'db2777', emoji: '🐱' },
+  { id: 'ghost', bg: '475569', emoji: '👻' },
+  { id: 'robot', bg: '0891b2', emoji: '🤖' },
+  { id: 'crown', bg: 'ca8a04', emoji: '👑' },
+];
+
+/** Render a default avatar (coloured tile + emoji) to an inline SVG data-URI. */
+export function defaultAvatarSrc(avatar: DefaultAvatar): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" rx="20" fill="#${avatar.bg}"/><text x="48" y="50" font-size="52" dominant-baseline="central" text-anchor="middle">${avatar.emoji}</text></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+const FIRST_DEFAULT = DEFAULT_AVATARS[0] as DefaultAvatar;
+
+export const DEFAULT_AVATAR: AvatarConfig = { src: defaultAvatarSrc(FIRST_DEFAULT) };
 
 export interface AvatarFrame {
   readonly id: 'none' | 'bronze' | 'silver' | 'gold' | 'diamond';
@@ -88,17 +69,4 @@ export function frameForLevel(level: number): AvatarFrame {
     if (level >= frame.minLevel) earned = frame;
   }
   return earned;
-}
-
-function resolveStyle(styleId: string): Style<Record<string, unknown>> {
-  return (AVATAR_STYLES.find((s) => s.id === styleId) ?? DEFAULT_STYLE_OPTION).style;
-}
-
-/** Render the avatar to a `data:` SVG URI usable directly as an <img> src. */
-export function buildAvatarDataUri(config: AvatarConfig): string {
-  return createAvatar(resolveStyle(config.style), {
-    seed: config.seed,
-    backgroundColor: [config.backgroundColor],
-    radius: 50,
-  }).toDataUri();
 }

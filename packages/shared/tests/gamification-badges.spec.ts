@@ -11,6 +11,7 @@ const ZERO: BadgeInputs = {
   ratingsCount: 0,
   commentsCount: 0,
   level: 1,
+  referralsGiven: 0,
 };
 
 describe('evaluateBadges', () => {

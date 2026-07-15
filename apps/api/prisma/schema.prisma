@@ -423,6 +423,19 @@ model ImportRecord {
   @@map("import_records")
 }
 
+/// Admin-managed avatar catalog: character images the admin uploads (stored as
+/// a data-URI in `image` so no object storage is needed). Every user can list
+/// and pick one; only admins create/delete them. Built-in default avatars are
+/// generated client-side and are not stored here.
+model Avatar {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  label     String
+  image     String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("avatars")
+}
+
 /// Cloud-launch waiting list: a public, unauthenticated e-mail capture from the
 /// welcome page ("prévenez-moi quand le cloud arrive"). Not linked to a User —
 /// interested visitors may not have an account yet. Unique on email so

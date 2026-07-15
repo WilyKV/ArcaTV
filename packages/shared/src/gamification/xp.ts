@@ -20,6 +20,9 @@ export interface XpInputs {
    */
   readonly ratingsCount?: number;
   readonly commentsCount?: number;
+  /** Referral rewards: how many friends the user referred, and whether they were referred. */
+  readonly referralsGiven?: number;
+  readonly hasReferrer?: boolean;
 }
 
 /**
@@ -32,6 +35,10 @@ export const XP_WEIGHTS = {
   movie: 10,
   rating: 15,
   comment: 25,
+  /** Per friend the user referred (parrain reward). */
+  referral: 250,
+  /** One-time bonus for having been referred (filleul reward). */
+  referralWelcome: 250,
 } as const;
 
 /** Total XP for a set of activity counts. Monotonic: more activity → more XP. */
@@ -46,11 +53,17 @@ export function computeXp(inputs: XpInputs): number {
       episodes * XP_WEIGHTS.episode +
       movies * XP_WEIGHTS.movie +
       ratings * XP_WEIGHTS.rating +
-      comments * XP_WEIGHTS.comment,
+      comments * XP_WEIGHTS.comment +
+      referralXp(inputs),
   );
 }
 
-export type XpSource = 'runtime' | 'episodes' | 'movies' | 'ratings' | 'comments';
+/** XP from referrals: per-friend reward + a one-time welcome bonus for being referred. */
+function referralXp(inputs: XpInputs): number {
+  return Math.max(0, inputs.referralsGiven ?? 0) * XP_WEIGHTS.referral + (inputs.hasReferrer ? XP_WEIGHTS.referralWelcome : 0);
+}
+
+export type XpSource = 'runtime' | 'episodes' | 'movies' | 'ratings' | 'comments' | 'referrals';
 
 export interface XpBreakdownEntry {
   readonly source: XpSource;
@@ -71,6 +84,7 @@ export function xpBreakdown(inputs: XpInputs): XpBreakdownEntry[] {
     { source: 'movies', xp: Math.max(0, inputs.watchedMovieCount) * XP_WEIGHTS.movie },
     { source: 'ratings', xp: Math.max(0, inputs.ratingsCount ?? 0) * XP_WEIGHTS.rating },
     { source: 'comments', xp: Math.max(0, inputs.commentsCount ?? 0) * XP_WEIGHTS.comment },
+    { source: 'referrals', xp: referralXp(inputs) },
   ];
 }
 

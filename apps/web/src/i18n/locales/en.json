@@ -38,6 +38,16 @@
     "forbidden": "Administrators only.",
     "loading": "Loading…",
     "error": "Could not load data.",
+    "avatars": {
+      "title": "Avatars",
+      "label": "Name",
+      "image": "Image",
+      "add": "Add",
+      "delete": "Delete",
+      "empty": "No custom avatars yet.",
+      "error": "Adding the avatar failed.",
+      "tooLarge": "Image too large (max ~256 KB)."
+    },
     "overview": {
       "users": "Users",
       "usersTotal": "Total",
@@ -470,7 +480,8 @@
       "episodes": "{{xp}} XP per episode finished",
       "movies": "{{xp}} XP per movie finished",
       "ratings": "{{xp}} XP per rating given",
-      "comments": "{{xp}} XP per comment written"
+      "comments": "{{xp}} XP per comment written",
+      "referrals": "{{xp}} XP per friend referred"
     },
     "avatarTitle": "Build your avatar",
     "avatarPreview": "Avatar preview",
@@ -506,12 +517,17 @@
       "comments-25": { "name": "Columnist", "desc": "25 comments written" },
       "level-5": { "name": "Level 5", "desc": "Reach level 5" },
       "level-10": { "name": "Level 10", "desc": "Reach level 10" },
-      "level-25": { "name": "Level 25", "desc": "Reach level 25" }
+      "level-25": { "name": "Level 25", "desc": "Reach level 25" },
+      "referrals-1": { "name": "Referrer", "desc": "Refer 1 friend" },
+      "referrals-3": { "name": "Ambassador", "desc": "Refer 3 friends" },
+      "referrals-10": { "name": "Golden recruiter", "desc": "Refer 10 friends" }
     }
   },
   "referral": {
     "title": "Referrals",
     "intro": "Share your code: friends enter it and you both get rewarded.",
+    "reward": "You earn 250 XP per friend referred, and your friend gets 250 XP welcome bonus.",
+    "loading": "Loading…",
     "copy": "Copy",
     "copied": "Copied!",
     "referredCount_one": "{{count}} person referred",

@@ -13,6 +13,7 @@ import { DefaultEmptyBodyMiddleware } from './common/http/default-empty-body.mid
 import { FavoritesModule } from './favorites/interface/favorites.module.js';
 import { HealthModule } from './health/health.module.js';
 import { AdminModule } from './admin/interface/admin.module.js';
+import { AvatarsModule } from './avatars/interface/avatars.module.js';
 import { ImportModule } from './import/interface/import.module.js';
 import { ListsModule } from './lists/interface/lists.module.js';
 import { ProfileModule } from './profile/interface/profile.module.js';
@@ -65,6 +66,7 @@ import { WaitlistModule } from './waitlist/interface/waitlist.module.js';
     ReferralsModule,
     ImportModule,
     AdminModule,
+    AvatarsModule,
     ProfileModule,
     WaitlistModule,
   ],

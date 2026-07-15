@@ -1,8 +1,6 @@
 import { useState, type JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { AvatarConfig } from './avatar-config.js';
-import { AvatarBuilder } from './AvatarBuilder.js';
 import { BadgesGrid } from './BadgesGrid.js';
 import { DailyChallenges } from './DailyChallenges.js';
 import { PointsExplainer } from './PointsExplainer.js';
@@ -11,18 +9,11 @@ import { useGamification } from './hooks/use-gamification.js';
 /**
  * The profile's gamification block, COLLAPSED by default behind a summary
  * toggle (level + badge count) — clicking reveals daily challenges, the points
- * explainer, the badges grid and the avatar builder. Renders nothing until the
- * gamification read-model (derived from stats) is ready. The avatar
- * config/setter is lifted to the page so the header avatar and the builder stay
- * in sync.
+ * explainer and the badges grid. (The avatar is edited from "Modifier le
+ * profil", not here.) Renders nothing until the gamification read-model
+ * (derived from stats) is ready.
  */
-export function GamificationSection({
-  avatarConfig,
-  onAvatarChange,
-}: {
-  readonly avatarConfig: AvatarConfig;
-  readonly onAvatarChange: (next: AvatarConfig) => void;
-}): JSX.Element | null {
+export function GamificationSection(): JSX.Element | null {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const data = useGamification();
@@ -56,7 +47,6 @@ export function GamificationSection({
           <DailyChallenges challenges={data.challenges} />
           <PointsExplainer breakdown={data.breakdown} />
           <BadgesGrid badges={data.badges} earnedCount={data.earnedBadges} />
-          <AvatarBuilder config={avatarConfig} level={data.level.level} onChange={onAvatarChange} />
         </div>
       )}
     </section>

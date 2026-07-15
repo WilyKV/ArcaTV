@@ -1,4 +1,4 @@
-import { ratingResponseSchema, type RatingResponse } from '@arcatv/shared';
+import { listRatingsResponseSchema, ratingResponseSchema, type RatingResponse } from '@arcatv/shared';
 
 import { apiRequest, apiRequestParsed } from '../client.js';
 
@@ -53,6 +53,19 @@ export async function upsertRating(input: UpsertRatingInput): Promise<RatingResp
     method: 'POST',
     body: buildUpsertRatingBody(input),
   });
+}
+
+/**
+ * Total number of ratings the caller has, from the cloud list endpoint's
+ * `totalItems` (fetches a single-item page — we only need the count). Feeds
+ * gamification XP/badges for cloud accounts.
+ */
+export async function fetchRatingsCount(): Promise<number> {
+  const page = await apiRequestParsed(listRatingsResponseSchema, '/ratings', {
+    auth: true,
+    query: { page: 1, pageSize: 1 },
+  });
+  return page.totalItems;
 }
 
 export async function deleteRating(ratingId: string): Promise<void> {
