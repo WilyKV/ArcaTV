@@ -92,7 +92,11 @@
       "importButton": "Restore a backup",
       "importSuccess": "Restore complete — {{count}} new item(s) added.",
       "importError": "This file is not a valid ArcaTV backup.",
-      "cloudNote": "Your data is saved and synced on our servers, so no manual backup is needed."
+      "cloudNote": "Your data is saved and synced on our servers, so no manual backup is needed. You can still download a copy of your data any time (GDPR).",
+      "cloudExportButton": "Download my data (.json)",
+      "cloudExporting": "Preparing…",
+      "cloudExportSuccess": "Your data has been downloaded.",
+      "cloudExportError": "Downloading your data failed. Please try again."
     },
     "password": {
       "title": "Change password",

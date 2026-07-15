@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Button } from '../../components/ui/Button.js';
 import { ErrorBanner } from '../../components/ui/ErrorBanner.js';
+import { exportAccountData } from '../../lib/api/endpoints/account-export.api.js';
 import { exportBackup, importBackup, isBackupAvailable } from '../../lib/api/endpoints/backup.storage.js';
 import { downloadTextFile } from '../../lib/browser/download-file.js';
 
@@ -24,8 +25,24 @@ export function BackupSection(): JSX.Element {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [cloudExporting, setCloudExporting] = useState(false);
 
   const available = isBackupAvailable();
+
+  async function handleCloudExport(): Promise<void> {
+    setError(null);
+    setStatus(null);
+    setCloudExporting(true);
+    try {
+      const data = await exportAccountData();
+      downloadTextFile(`arcatv-export-${todayStamp()}.json`, JSON.stringify(data, null, 2), 'application/json');
+      setStatus(t('settings.backup.cloudExportSuccess'));
+    } catch {
+      setError(t('settings.backup.cloudExportError'));
+    } finally {
+      setCloudExporting(false);
+    }
+  }
 
   function handleExport(): void {
     setError(null);
@@ -81,7 +98,20 @@ export function BackupSection(): JSX.Element {
           </div>
         </div>
       ) : (
-        <p className="text-sm text-slate-400">{t('settings.backup.cloudNote')}</p>
+        <div className="flex flex-col gap-3">
+          <p className="text-sm text-slate-400">{t('settings.backup.cloudNote')}</p>
+          <ErrorBanner message={error ?? undefined} />
+          {status !== null && (
+            <p role="status" className="text-sm text-emerald-400">
+              {status}
+            </p>
+          )}
+          <div>
+            <Button type="button" disabled={cloudExporting} onClick={() => void handleCloudExport()}>
+              {cloudExporting ? t('settings.backup.cloudExporting') : t('settings.backup.cloudExportButton')}
+            </Button>
+          </div>
+        </div>
       )}
     </section>
   );
