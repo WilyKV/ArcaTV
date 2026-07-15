@@ -1,11 +1,12 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Query, Res, UseFilters, UseGuards } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
-import { commentResponseSchema, type CommentResponse } from '@arcatv/shared';
+import { commentCountResponseSchema, commentResponseSchema, type CommentCountResponse, type CommentResponse } from '@arcatv/shared';
 import type { Response } from 'express';
 
 import { CurrentUser } from '../../common/auth/current-user.decorator.js';
 import type { CommentRecord } from '../application/comment-record.js';
+import { CountCommentsUseCase } from '../application/use-cases/count-comments.use-case.js';
 import { DeleteCommentUseCase } from '../application/use-cases/delete-comment.use-case.js';
 import { GetCommentByTargetUseCase } from '../application/use-cases/get-comment-by-target.use-case.js';
 import { UpsertCommentUseCase } from '../application/use-cases/upsert-comment.use-case.js';
@@ -62,7 +63,15 @@ export class CommentsController {
     private readonly upsertCommentUseCase: UpsertCommentUseCase,
     private readonly getCommentByTargetUseCase: GetCommentByTargetUseCase,
     private readonly deleteCommentUseCase: DeleteCommentUseCase,
+    private readonly countCommentsUseCase: CountCommentsUseCase,
   ) {}
+
+  @Get('count')
+  @ApiResponse({ status: 200, description: 'How many comments the caller has written.' })
+  async count(@CurrentUser() userId: string): Promise<CommentCountResponse> {
+    const count = await this.countCommentsUseCase.execute(userId);
+    return commentCountResponseSchema.parse({ count });
+  }
 
   @Post()
   @UseGuards(ThrottlerGuard)

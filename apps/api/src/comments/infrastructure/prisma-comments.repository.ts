@@ -71,6 +71,10 @@ export class PrismaCommentsRepository implements CommentRepositoryPort {
     return row === null ? null : toCommentRecord(row);
   }
 
+  async countByUser(userId: string): Promise<number> {
+    return this.prisma.comment.count({ where: { userId } });
+  }
+
   async delete(commentId: string): Promise<void> {
     await this.prisma.comment.delete({ where: { id: commentId } });
   }

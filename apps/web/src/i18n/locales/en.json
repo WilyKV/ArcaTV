@@ -450,7 +450,14 @@
     }
   },
   "gamification": {
+    "sectionTitle": "My progress",
+    "sectionSummary": "Level {{level}} · {{earned}}/{{total}} badges",
+    "show": "Show",
+    "hide": "Hide",
     "earned": "Earned",
+    "celebrationTitle": "Congratulations!",
+    "celebrationBody": "You just unlocked a new badge:",
+    "celebrationClose": "Awesome!",
     "badgesTitle": "Badges",
     "badgesCount": "{{earned}}/{{total}} earned",
     "challengesTitle": "Daily challenges",
@@ -469,7 +476,8 @@
     "avatarPreview": "Avatar preview",
     "avatarFrameHint": "The frame upgrades automatically as you level up.",
     "avatarBackground": "Background",
-    "avatarFace": "Emblem",
+    "avatarStyle": "Style",
+    "avatarRandomize": "Randomize",
     "challenges": {
       "watch-1-episode": "Watch 1 episode",
       "watch-3-episodes": "Watch 3 episodes",

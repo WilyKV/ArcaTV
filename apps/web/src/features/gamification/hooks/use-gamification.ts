@@ -10,6 +10,7 @@ import {
   type XpBreakdownEntry,
 } from '@arcatv/shared';
 
+import { getCommentsCount } from '../../../lib/api/endpoints/comments.api.js';
 import { getRatingsCount } from '../../../lib/api/endpoints/ratings.storage.js';
 import { getWatchPoints } from '../../../lib/api/endpoints/tracking.storage.js';
 import { useStats } from '../../stats/hooks/use-stats.js';
@@ -61,11 +62,12 @@ export function useGamification(): GamificationData | null {
   const stats = useStats();
   const ratingsCountQuery = useQuery({ queryKey: ['gamification', 'ratings-count'], queryFn: getRatingsCount });
   const watchPointsQuery = useQuery({ queryKey: ['gamification', 'watch-points'], queryFn: getWatchPoints });
+  const commentsCountQuery = useQuery({ queryKey: ['gamification', 'comments-count'], queryFn: getCommentsCount });
 
   if (stats.data === undefined) return null;
 
   const ratingsCount = ratingsCountQuery.data ?? 0;
-  const commentsCount = 0; // cloud comments have no cheap aggregate count yet
+  const commentsCount = commentsCountQuery.data ?? 0;
   const activity = {
     watchedEpisodeCount: stats.data.watchedEpisodeCount,
     watchedMovieCount: stats.data.watchedMovieCount,

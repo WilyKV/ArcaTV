@@ -1,5 +1,6 @@
-import { commentResponseSchema, type CommentMediaType, type CommentResponse } from '@arcatv/shared';
+import { commentCountResponseSchema, commentResponseSchema, type CommentMediaType, type CommentResponse } from '@arcatv/shared';
 
+import { storageModeStore } from '../../storage/storage-mode.js';
 import { apiRequest, apiRequestParsed } from '../client.js';
 
 /**
@@ -39,4 +40,17 @@ export async function upsertComment(input: UpsertCommentInput): Promise<CommentR
 
 export async function deleteComment(commentId: string): Promise<void> {
   await apiRequest(`/comments/${commentId}`, { auth: true, method: 'DELETE' });
+}
+
+/**
+ * How many comments the caller has written — feeds gamification XP/badges.
+ * Comments are cloud-only, so local-first accounts always have 0 (no network
+ * call); cloud accounts fetch the server count.
+ */
+export async function getCommentsCount(): Promise<number> {
+  if (storageModeStore.get().mode !== 'cloud') {
+    return 0;
+  }
+  const { count } = await apiRequestParsed(commentCountResponseSchema, '/comments/count', { auth: true });
+  return count;
 }

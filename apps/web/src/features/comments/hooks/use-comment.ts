@@ -55,6 +55,8 @@ export function useUpsertComment(): UseMutationResult<CommentResponse, Error, Up
       void queryClient.invalidateQueries({
         queryKey: ['comments', 'by-target', input.mediaType, input.tmdbId],
       });
+      // Refresh the gamification comment count so the badge/XP update.
+      void queryClient.invalidateQueries({ queryKey: ['gamification', 'comments-count'] });
     },
   });
 }

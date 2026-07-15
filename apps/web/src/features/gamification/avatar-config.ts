@@ -1,53 +1,78 @@
+import {
+  adventurer,
+  avataaars,
+  bigSmile,
+  bottts,
+  funEmoji,
+  lorelei,
+  micah,
+  notionists,
+  thumbs,
+} from '@dicebear/collection';
+import { createAvatar, type Style } from '@dicebear/core';
+
 /**
- * Buildable avatar — a small, offline "construis ton avatar" system. An avatar
- * is a background gradient + a face emoji, wrapped in a frame that upgrades
- * automatically with the user's level (a gamification reward you cannot pick,
- * only earn). All options are pure data so the picker, the renderer and the
- * tests share one source of truth; the chosen config is persisted per user
- * (avatar-local-store.ts).
+ * Buildable avatar powered by DiceBear (a rich, highly-customizable SVG avatar
+ * engine): the user picks an art STYLE, a BACKGROUND color, and rolls a SEED
+ * (each seed yields a completely different face/character within the style).
+ * The chosen config is persisted per user (avatar-local-store.ts) and rendered
+ * deterministically — no server round-trip, works offline. The frame ring is a
+ * gamification reward that upgrades automatically with the level.
  */
 
-export interface AvatarBackground {
+export interface AvatarStyleOption {
   readonly id: string;
-  /** Tailwind gradient classes for the disc. */
-  readonly className: string;
+  // DiceBear style objects have per-style option generics; `Style<Record<string, unknown>>`
+  // is the common shape `createAvatar` accepts across all of them.
+  readonly style: Style<Record<string, unknown>>;
 }
 
-/** The first/fallback background — a concrete object so fallbacks never index-out to `undefined`. */
-export const DEFAULT_BACKGROUND: AvatarBackground = { id: 'sky', className: 'bg-gradient-to-br from-sky-400 to-sky-700' };
+/** The default/fallback style — a concrete object so lookups never index-out to `undefined`. */
+export const DEFAULT_STYLE_OPTION: AvatarStyleOption = {
+  id: 'avataaars',
+  style: avataaars,
+};
 
-export const AVATAR_BACKGROUNDS: readonly AvatarBackground[] = [
-  DEFAULT_BACKGROUND,
-  { id: 'emerald', className: 'bg-gradient-to-br from-emerald-400 to-emerald-700' },
-  { id: 'amber', className: 'bg-gradient-to-br from-amber-400 to-orange-600' },
-  { id: 'rose', className: 'bg-gradient-to-br from-rose-400 to-rose-700' },
-  { id: 'violet', className: 'bg-gradient-to-br from-violet-400 to-violet-700' },
-  { id: 'slate', className: 'bg-gradient-to-br from-slate-500 to-slate-800' },
+/** The offered DiceBear styles (imported individually so bundlers tree-shake the rest). */
+export const AVATAR_STYLES: readonly AvatarStyleOption[] = [
+  DEFAULT_STYLE_OPTION,
+  { id: 'adventurer', style: adventurer },
+  { id: 'big-smile', style: bigSmile },
+  { id: 'fun-emoji', style: funEmoji },
+  { id: 'bottts', style: bottts },
+  { id: 'thumbs', style: thumbs },
+  { id: 'micah', style: micah },
+  { id: 'notionists', style: notionists },
+  { id: 'lorelei', style: lorelei },
 ];
 
-export const DEFAULT_FACE = '🎬';
-
-export const AVATAR_FACES: readonly string[] = [DEFAULT_FACE, '🍿', '📺', '⭐', '🎭', '👾', '🚀', '🦉', '🐙', '🎧'];
+/** Background colours (hex WITHOUT the leading '#', DiceBear's expected form). */
+export const AVATAR_BACKGROUND_COLORS: readonly string[] = [
+  '0284c7',
+  '059669',
+  'd97706',
+  'e11d48',
+  '7c3aed',
+  '0f172a',
+  '64748b',
+];
 
 export interface AvatarConfig {
-  readonly background: string;
-  readonly face: string;
+  readonly style: string;
+  readonly seed: string;
+  readonly backgroundColor: string;
 }
 
-export const DEFAULT_AVATAR: AvatarConfig = { background: DEFAULT_BACKGROUND.id, face: DEFAULT_FACE };
+export const DEFAULT_AVATAR: AvatarConfig = { style: 'avataaars', seed: 'arcatv', backgroundColor: '0284c7' };
 
 export interface AvatarFrame {
   readonly id: 'none' | 'bronze' | 'silver' | 'gold' | 'diamond';
-  /** Minimum level to earn this frame. */
   readonly minLevel: number;
-  /** Tailwind ring classes applied around the avatar disc. */
   readonly ringClassName: string;
 }
 
-/** The base/fallback frame (unlocked from level 1). */
 export const DEFAULT_FRAME: AvatarFrame = { id: 'none', minLevel: 1, ringClassName: 'ring-2 ring-slate-700' };
 
-/** Frame tiers, ascending by the level they unlock at. */
 export const AVATAR_FRAMES: readonly AvatarFrame[] = [
   DEFAULT_FRAME,
   { id: 'bronze', minLevel: 3, ringClassName: 'ring-2 ring-amber-700' },
@@ -65,9 +90,15 @@ export function frameForLevel(level: number): AvatarFrame {
   return earned;
 }
 
-/** Resolve a (possibly partial/unknown) stored config to concrete option objects. */
-export function resolveAvatar(config: AvatarConfig): { background: AvatarBackground; face: string } {
-  const background = AVATAR_BACKGROUNDS.find((b) => b.id === config.background) ?? DEFAULT_BACKGROUND;
-  const face = AVATAR_FACES.includes(config.face) ? config.face : DEFAULT_FACE;
-  return { background, face };
+function resolveStyle(styleId: string): Style<Record<string, unknown>> {
+  return (AVATAR_STYLES.find((s) => s.id === styleId) ?? DEFAULT_STYLE_OPTION).style;
+}
+
+/** Render the avatar to a `data:` SVG URI usable directly as an <img> src. */
+export function buildAvatarDataUri(config: AvatarConfig): string {
+  return createAvatar(resolveStyle(config.style), {
+    seed: config.seed,
+    backgroundColor: [config.backgroundColor],
+    radius: 50,
+  }).toDataUri();
 }

@@ -20,12 +20,14 @@ export function readAvatar(userId: string): AvatarConfig {
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed === 'object' && parsed !== null) {
       const record = parsed as Record<string, unknown>;
-      const background = typeof record['background'] === 'string' ? record['background'] : DEFAULT_AVATAR.background;
-      const face = typeof record['face'] === 'string' ? record['face'] : DEFAULT_AVATAR.face;
-      return { background, face };
+      const style = typeof record['style'] === 'string' ? record['style'] : DEFAULT_AVATAR.style;
+      const seed = typeof record['seed'] === 'string' ? record['seed'] : DEFAULT_AVATAR.seed;
+      const backgroundColor =
+        typeof record['backgroundColor'] === 'string' ? record['backgroundColor'] : DEFAULT_AVATAR.backgroundColor;
+      return { style, seed, backgroundColor };
     }
   } catch {
-    // fall through to default
+    // fall through to default (also covers legacy {background,face} configs)
   }
   return DEFAULT_AVATAR;
 }

@@ -89,6 +89,19 @@ export const commentByTargetQuerySchema = z
 export type CommentByTargetQuery = z.infer<typeof commentByTargetQuerySchema>;
 
 // ---------------------------------------------------------------------------
+// GET /api/v1/comments/count — how many comments the caller has written
+// (feeds gamification XP/badges). Cloud-gated like the rest of the module.
+// ---------------------------------------------------------------------------
+
+export const commentCountResponseSchema = z
+  .object({
+    count: z.number().int().nonnegative(),
+  })
+  .strict();
+
+export type CommentCountResponse = z.infer<typeof commentCountResponseSchema>;
+
+// ---------------------------------------------------------------------------
 // DELETE /api/v1/comments/:commentId
 // ---------------------------------------------------------------------------
 
