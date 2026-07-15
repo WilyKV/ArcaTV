@@ -30,6 +30,7 @@ export function useShowWatchActions(tmdbId: number, tracked: LibraryItem | null)
   function invalidate(): void {
     void queryClient.invalidateQueries({ queryKey: ['tracking'] });
     void queryClient.invalidateQueries({ queryKey: ['library'] });
+    void queryClient.invalidateQueries({ queryKey: ['gamification'] });
   }
 
   async function ensureTracked(): Promise<string> {

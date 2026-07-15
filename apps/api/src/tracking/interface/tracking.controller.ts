@@ -9,6 +9,7 @@ import {
   progressResponseSchema,
   showEpisodesViewResponseSchema,
   statsResponseSchema,
+  todayActivityResponseSchema,
   trackedItemResponseSchema,
   upcomingEpisodesResponseSchema,
   watchedEpisodesResponseSchema,
@@ -19,6 +20,7 @@ import {
   type ProgressResponse,
   type ShowEpisodesViewResponse,
   type StatsResponse,
+  type TodayActivityResponse,
   type TrackedItemResponse,
   type UpcomingEpisodesResponse,
   type WatchedEpisodesResponse,
@@ -42,6 +44,7 @@ import { MarkShowWatchedUseCase } from '../application/use-cases/mark-show-watch
 import { UnmarkShowWatchedUseCase } from '../application/use-cases/unmark-show-watched.use-case.js';
 import { MarkUpToEpisodeUseCase } from '../application/use-cases/mark-up-to-episode.use-case.js';
 import { GetStatsUseCase } from '../application/use-cases/get-stats.use-case.js';
+import { GetTodayActivityUseCase } from '../application/use-cases/get-today-activity.use-case.js';
 import { UnmarkEpisodeWatchedUseCase } from '../application/use-cases/unmark-episode-watched.use-case.js';
 import { UpdateTrackedItemStatusUseCase } from '../application/use-cases/update-tracked-item-status.use-case.js';
 import { toDateOnlyString } from './date.util.js';
@@ -60,6 +63,8 @@ import { TrackedItemIdParamDto } from './dto/tracked-item-id-param.dto.js';
 import { ShowEpisodesViewResponseDto } from './dto/show-episodes-view-response.dto.js';
 import { ShowTmdbIdParamDto } from './dto/show-tmdb-id-param.dto.js';
 import { StatsResponseDto } from './dto/stats-response.dto.js';
+import { TodayActivityQueryDto } from './dto/today-activity-query.dto.js';
+import { TodayActivityResponseDto } from './dto/today-activity-response.dto.js';
 import { UpcomingEpisodesResponseDto } from './dto/upcoming-episodes-response.dto.js';
 import { UpcomingQueryDto } from './dto/upcoming-query.dto.js';
 import { TrackedItemResponseDto } from './dto/tracked-item-response.dto.js';
@@ -106,6 +111,7 @@ export class TrackingController {
     private readonly markUpToEpisodeUseCase: MarkUpToEpisodeUseCase,
     private readonly listLibraryUseCase: ListLibraryUseCase,
     private readonly getStatsUseCase: GetStatsUseCase,
+    private readonly getTodayActivityUseCase: GetTodayActivityUseCase,
     private readonly getUpcomingEpisodesUseCase: GetUpcomingEpisodesUseCase,
   ) {}
 
@@ -641,6 +647,24 @@ export class TrackingController {
   async getStats(@CurrentUser() userId: string): Promise<StatsResponse> {
     const stats = await this.getStatsUseCase.execute({ userId });
     return statsResponseSchema.parse(stats);
+  }
+
+  @Get('today-activity')
+  @ApiOkResponse({
+    type: TodayActivityResponseDto,
+    description: "The caller's episode-watch count and summed runtime since the given instant (daily challenges).",
+  })
+  @ApiResponse({
+    status: 400,
+    type: TrackingProblemDetailsDto,
+    description: 'Invalid or missing `since` (must be an ISO 8601 date-time).',
+  })
+  async getTodayActivity(
+    @CurrentUser() userId: string,
+    @Query() query: TodayActivityQueryDto,
+  ): Promise<TodayActivityResponse> {
+    const activity = await this.getTodayActivityUseCase.execute({ userId, since: new Date(query.since) });
+    return todayActivityResponseSchema.parse(activity);
   }
 
   @Get('upcoming')

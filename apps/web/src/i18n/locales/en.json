@@ -504,9 +504,12 @@
     },
     "challenges": {
       "watch-1-episode": "Watch 1 episode",
+      "watch-2-episodes": "Watch 2 episodes",
       "watch-3-episodes": "Watch 3 episodes",
       "watch-5-episodes": "Watch 5 episodes",
       "watch-30-minutes": "Watch 30 minutes",
+      "watch-45-minutes": "Watch 45 minutes",
+      "watch-60-minutes": "Watch 1 hour",
       "watch-90-minutes": "Watch 90 minutes",
       "watch-120-minutes": "Watch 2 hours"
     },

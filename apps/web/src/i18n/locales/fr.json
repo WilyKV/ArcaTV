@@ -504,9 +504,12 @@
     },
     "challenges": {
       "watch-1-episode": "Regarder 1 épisode",
+      "watch-2-episodes": "Regarder 2 épisodes",
       "watch-3-episodes": "Regarder 3 épisodes",
       "watch-5-episodes": "Regarder 5 épisodes",
       "watch-30-minutes": "Regarder 30 minutes",
+      "watch-45-minutes": "Regarder 45 minutes",
+      "watch-60-minutes": "Regarder 1 heure",
       "watch-90-minutes": "Regarder 90 minutes",
       "watch-120-minutes": "Regarder 2 heures"
     },

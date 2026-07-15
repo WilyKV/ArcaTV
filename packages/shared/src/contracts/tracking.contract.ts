@@ -489,6 +489,31 @@ export const statsResponseSchema = z
 export type StatsResponse = z.infer<typeof statsResponseSchema>;
 
 // ---------------------------------------------------------------------------
+// GET /api/v1/tracking/today-activity — the caller's watch activity SINCE a
+// client-supplied instant (`since`, ISO 8601). Backs the daily-challenges
+// progress for cloud-backed users, whose watches live server-side. The client
+// passes the start of its LOCAL day so "today" matches the user's timezone,
+// never the server's. userId is always the JWT subject (ADR-0009).
+// ---------------------------------------------------------------------------
+
+export const todayActivityQuerySchema = z
+  .object({
+    since: z.string().datetime({ offset: true }),
+  })
+  .strict();
+
+export type TodayActivityQuery = z.infer<typeof todayActivityQuerySchema>;
+
+export const todayActivityResponseSchema = z
+  .object({
+    episodesToday: z.number().int().nonnegative(),
+    minutesToday: z.number().int().nonnegative(),
+  })
+  .strict();
+
+export type TodayActivityResponse = z.infer<typeof todayActivityResponseSchema>;
+
+// ---------------------------------------------------------------------------
 // GET /api/v1/tracking/upcoming — the "À venir" release calendar (E4).
 //
 // Upcoming (today-or-later `airDate`) episodes of the caller's tracked shows,

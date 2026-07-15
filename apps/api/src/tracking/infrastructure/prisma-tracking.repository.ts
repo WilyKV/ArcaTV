@@ -308,6 +308,24 @@ export class PrismaTrackingRepository {
   }
 
   /**
+   * Daily-challenges source: this user's episode-watch count and summed runtime
+   * SINCE `since` (the start of their local day, supplied by the client so
+   * "today" is timezone-correct). One indexed query over `episode_watches`
+   * (user_id + watched_at), joined to `episodes` only for the runtime sum.
+   */
+  async readTodayActivity(userId: string, since: Date): Promise<{ episodesToday: number; minutesToday: number }> {
+    const rows = await this.prisma.$queryRaw<Array<{ episodesToday: number; minutesToday: number }>>(Prisma.sql`
+      SELECT
+        COUNT(*)::int AS "episodesToday",
+        COALESCE(SUM(COALESCE(e.runtime_minutes, 0)), 0)::int AS "minutesToday"
+      FROM episode_watches ew
+      JOIN episodes e ON e.id = ew.episode_id
+      WHERE ew.user_id = ${userId}::uuid AND ew.watched_at >= ${since}
+    `);
+    return rows[0] ?? { episodesToday: 0, minutesToday: 0 };
+  }
+
+  /**
    * Library overhaul v2 (L3): a single WITH-CTE computes, per tracked item —
    * in ONE place, reused by both the COUNT and the paged SELECT below — the
    * derived episode totals/watched counts (`show_totals`/`show_watched`,

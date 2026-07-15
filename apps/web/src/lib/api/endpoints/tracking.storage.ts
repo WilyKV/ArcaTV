@@ -20,6 +20,7 @@ import type {
   ProgressResponse,
   ShowEpisodesViewResponse,
   StatsResponse,
+  TodayProgress,
   TrackStatus,
   TrackedItemResponse,
   UpcomingEpisodesResponse,
@@ -165,4 +166,45 @@ export function getUpcoming(limit?: number): Promise<UpcomingEpisodesResponse> {
  */
 export function getWatchPoints(): Promise<Array<{ watchedAt: string; minutes: number }> | null> {
   return isLocal() ? local.getWatchPoints(currentUserId()) : Promise.resolve(null);
+}
+
+/** `YYYY-MM-DD` for a Date in local time (matches the user's "today"). */
+function localDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/** Midnight at the start of the caller's local day, as an ISO instant. */
+function startOfLocalDayIso(): string {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).toISOString();
+}
+
+/**
+ * Today's watch activity (episodes + minutes since local midnight) for the
+ * daily-challenges progress, in BOTH storage modes:
+ *   - local: derived from the on-device watch points (real timestamps),
+ *   - cloud: a single `GET /tracking/today-activity` scoped server-side.
+ * `moviesToday` is always 0 today (no movie-based challenge in the pool).
+ */
+export async function getTodayActivity(): Promise<TodayProgress> {
+  if (isLocal()) {
+    const points = await local.getWatchPoints(currentUserId());
+    const todayKey = localDateKey(new Date());
+    let episodesToday = 0;
+    let minutesToday = 0;
+    for (const point of points) {
+      const when = new Date(point.watchedAt);
+      if (Number.isNaN(when.getTime())) continue;
+      if (localDateKey(when) === todayKey) {
+        episodesToday += 1;
+        minutesToday += Math.max(0, point.minutes);
+      }
+    }
+    return { episodesToday, minutesToday, moviesToday: 0 };
+  }
+  const activity = await cloud.getTodayActivity(startOfLocalDayIso());
+  return { episodesToday: activity.episodesToday, minutesToday: activity.minutesToday, moviesToday: 0 };
 }

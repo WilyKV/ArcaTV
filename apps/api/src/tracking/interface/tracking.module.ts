@@ -14,6 +14,7 @@ import { GetProgressUseCase } from '../application/use-cases/get-progress.use-ca
 import { GetShowEpisodesViewUseCase } from '../application/use-cases/get-show-episodes-view.use-case.js';
 import { GetShowEpisodesViewByTmdbUseCase } from '../application/use-cases/get-show-episodes-view-by-tmdb.use-case.js';
 import { GetStatsUseCase } from '../application/use-cases/get-stats.use-case.js';
+import { GetTodayActivityUseCase } from '../application/use-cases/get-today-activity.use-case.js';
 import { GetUpcomingEpisodesUseCase } from '../application/use-cases/get-upcoming-episodes.use-case.js';
 import { GetWatchedEpisodesUseCase } from '../application/use-cases/get-watched-episodes.use-case.js';
 import { ListLibraryUseCase } from '../application/use-cases/list-library.use-case.js';
@@ -275,6 +276,14 @@ function trackedItemReader(
       inject: [PrismaTrackingRepository],
       useFactory: (repository: PrismaTrackingRepository): GetStatsUseCase =>
         new GetStatsUseCase({ statsReader: { readStats: (userId) => repository.readStats(userId) } }),
+    },
+    {
+      provide: GetTodayActivityUseCase,
+      inject: [PrismaTrackingRepository],
+      useFactory: (repository: PrismaTrackingRepository): GetTodayActivityUseCase =>
+        new GetTodayActivityUseCase({
+          activityReader: { readTodayActivity: (userId, since) => repository.readTodayActivity(userId, since) },
+        }),
     },
     {
       provide: GetUpcomingEpisodesUseCase,
