@@ -117,10 +117,10 @@ describe('MorePage', () => {
     expect(link).toHaveAttribute('href', '/settings');
   });
 
-  it('should render exactly 8 links', () => {
+  it('should render exactly 9 links', () => {
     render(<MorePage />);
 
-    expect(screen.getAllByRole('link')).toHaveLength(8);
+    expect(screen.getAllByRole('link')).toHaveLength(9);
   });
 
   // RED — PWA install visibility. Green wires <InstallButton /> into
