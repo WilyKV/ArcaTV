@@ -21,6 +21,7 @@ import { formatWatchDuration } from '../stats/format-watch-duration.js';
 import { useStats } from '../stats/hooks/use-stats.js';
 import { Avatar } from '../gamification/Avatar.js';
 import { GamificationSection } from '../gamification/GamificationSection.js';
+import { ReferralCard } from '../referrals/ReferralCard.js';
 import { useAvatar } from '../gamification/hooks/use-avatar.js';
 import type { AvatarConfig } from '../gamification/avatar-config.js';
 import { LevelRing } from './LevelRing.js';
@@ -264,6 +265,8 @@ export function ProfilePage(): JSX.Element {
       {statsQuery.data !== undefined && <StatsCarousel stats={statsQuery.data} />}
 
       <GamificationSection avatarConfig={avatarConfig} onAvatarChange={setAvatarConfig} />
+
+      <ReferralCard />
 
       <ListsCarousel lists={listsQuery.data?.items ?? []} />
 

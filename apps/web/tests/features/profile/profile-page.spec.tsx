@@ -49,6 +49,9 @@ vi.mock('../../../src/features/gamification/hooks/use-avatar.js', () => ({
 vi.mock('../../../src/features/gamification/GamificationSection.js', () => ({
   GamificationSection: (): JSX.Element => <div data-testid="gamification-section" />,
 }));
+vi.mock('../../../src/features/referrals/ReferralCard.js', () => ({
+  ReferralCard: (): JSX.Element => <div data-testid="referral-card" />,
+}));
 
 import { ProfilePage } from '../../../src/features/profile/ProfilePage.js';
 

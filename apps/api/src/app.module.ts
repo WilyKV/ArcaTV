@@ -17,6 +17,7 @@ import { ImportModule } from './import/interface/import.module.js';
 import { ListsModule } from './lists/interface/lists.module.js';
 import { ProfileModule } from './profile/interface/profile.module.js';
 import { RatingsModule } from './ratings/interface/ratings.module.js';
+import { ReferralsModule } from './referrals/interface/referrals.module.js';
 import { TrackingModule } from './tracking/interface/tracking.module.js';
 import { WaitlistModule } from './waitlist/interface/waitlist.module.js';
 
@@ -61,6 +62,7 @@ import { WaitlistModule } from './waitlist/interface/waitlist.module.js';
     ListsModule,
     RatingsModule,
     CommentsModule,
+    ReferralsModule,
     ImportModule,
     AdminModule,
     ProfileModule,

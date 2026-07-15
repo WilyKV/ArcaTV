@@ -82,6 +82,13 @@ model User {
   twoFactorSecret  String?  @map("two_factor_secret")
   twoFactorEnabled Boolean  @default(false) @map("two_factor_enabled")
 
+  /// Referral ("parrainage"): each user has a unique, shareable code (generated
+  /// lazily on first read). `referredById` records who referred this user — set
+  /// once, at most, when they redeem someone's code. Self-referral is rejected
+  /// in the use-case.
+  referralCode String? @unique @map("referral_code")
+  referredById String? @map("referred_by_id") @db.Uuid
+
   refreshTokens  RefreshToken[]
   trackedItems   TrackedItem[]
   episodeWatches EpisodeWatch[]
@@ -92,7 +99,10 @@ model User {
   comments       Comment[]
   following      Follow[]       @relation("follower")
   followers      Follow[]       @relation("following")
+  referredBy     User?          @relation("referral", fields: [referredById], references: [id], onDelete: SetNull)
+  referred       User[]         @relation("referral")
 
+  @@index([referredById])
   @@map("users")
 }
 

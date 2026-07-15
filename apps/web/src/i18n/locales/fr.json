@@ -497,6 +497,23 @@
       "level-25": { "name": "Niveau 25", "desc": "Atteindre le niveau 25" }
     }
   },
+  "referral": {
+    "title": "Parrainage",
+    "intro": "Partagez votre code : vos amis le saisissent à l'inscription et vous êtes tous les deux récompensés.",
+    "copy": "Copier",
+    "copied": "Copié !",
+    "referredCount_one": "{{count}} personne parrainée",
+    "referredCount_other": "{{count}} personnes parrainées",
+    "redeemLabel": "Vous avez un code de parrainage ?",
+    "redeemPlaceholder": "Saisir un code",
+    "redeem": "Valider",
+    "redeemed": "Parrainage validé, merci !",
+    "errors": {
+      "notFound": "Ce code de parrainage est introuvable.",
+      "self": "Vous ne pouvez pas utiliser votre propre code.",
+      "already": "Vous avez déjà utilisé un code de parrainage."
+    }
+  },
   "errors": {
     "generic": "Une erreur est survenue. Réessayez.",
     "auth": {

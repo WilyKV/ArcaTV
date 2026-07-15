@@ -8,3 +8,4 @@ export * from './favorites-error-code.enum.js';
 export * from './lists-error-code.enum.js';
 export * from './rating-error-code.enum.js';
 export * from './comment-error-code.enum.js';
+export * from './referral-error-code.enum.js';

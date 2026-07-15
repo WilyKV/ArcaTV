@@ -497,6 +497,23 @@
       "level-25": { "name": "Level 25", "desc": "Reach level 25" }
     }
   },
+  "referral": {
+    "title": "Referrals",
+    "intro": "Share your code: friends enter it and you both get rewarded.",
+    "copy": "Copy",
+    "copied": "Copied!",
+    "referredCount_one": "{{count}} person referred",
+    "referredCount_other": "{{count}} people referred",
+    "redeemLabel": "Have a referral code?",
+    "redeemPlaceholder": "Enter a code",
+    "redeem": "Redeem",
+    "redeemed": "Referral applied, thanks!",
+    "errors": {
+      "notFound": "That referral code was not found.",
+      "self": "You cannot use your own code.",
+      "already": "You have already used a referral code."
+    }
+  },
   "errors": {
     "generic": "Something went wrong. Please try again.",
     "auth": {
