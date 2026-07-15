@@ -24,9 +24,12 @@ export interface ChallengeDefinition {
  */
 export const CHALLENGE_POOL: readonly ChallengeDefinition[] = [
   { id: 'watch-1-episode', metric: 'episodesToday', target: 1 },
+  { id: 'watch-2-episodes', metric: 'episodesToday', target: 2 },
   { id: 'watch-3-episodes', metric: 'episodesToday', target: 3 },
   { id: 'watch-5-episodes', metric: 'episodesToday', target: 5 },
   { id: 'watch-30-minutes', metric: 'minutesToday', target: 30 },
+  { id: 'watch-45-minutes', metric: 'minutesToday', target: 45 },
+  { id: 'watch-60-minutes', metric: 'minutesToday', target: 60 },
   { id: 'watch-90-minutes', metric: 'minutesToday', target: 90 },
   { id: 'watch-120-minutes', metric: 'minutesToday', target: 120 },
 ];

@@ -13,7 +13,7 @@ import {
 import { getCommentsCount } from '../../../lib/api/endpoints/comments.api.js';
 import { getRatingsCount } from '../../../lib/api/endpoints/ratings.storage.js';
 import { getReferralStatus } from '../../../lib/api/endpoints/referrals.api.js';
-import { getWatchPoints } from '../../../lib/api/endpoints/tracking.storage.js';
+import { getTodayActivity } from '../../../lib/api/endpoints/tracking.storage.js';
 import { useStats } from '../../stats/hooks/use-stats.js';
 
 export interface GamificationData {
@@ -34,25 +34,7 @@ function localDateKey(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-function todayProgress(points: ReadonlyArray<{ watchedAt: string; minutes: number }> | null): {
-  episodesToday: number;
-  minutesToday: number;
-  moviesToday: number;
-} {
-  if (points === null) return { episodesToday: 0, minutesToday: 0, moviesToday: 0 };
-  const todayKey = localDateKey(new Date());
-  let episodesToday = 0;
-  let minutesToday = 0;
-  for (const point of points) {
-    const when = new Date(point.watchedAt);
-    if (Number.isNaN(when.getTime())) continue;
-    if (localDateKey(when) === todayKey) {
-      episodesToday += 1;
-      minutesToday += Math.max(0, point.minutes);
-    }
-  }
-  return { episodesToday, minutesToday, moviesToday: 0 };
-}
+const NO_ACTIVITY = { episodesToday: 0, minutesToday: 0, moviesToday: 0 };
 
 /**
  * Aggregates the gamification read-model from existing local/cloud data: watch
@@ -62,7 +44,7 @@ function todayProgress(points: ReadonlyArray<{ watchedAt: string; minutes: numbe
 export function useGamification(): GamificationData | null {
   const stats = useStats();
   const ratingsCountQuery = useQuery({ queryKey: ['gamification', 'ratings-count'], queryFn: getRatingsCount });
-  const watchPointsQuery = useQuery({ queryKey: ['gamification', 'watch-points'], queryFn: getWatchPoints });
+  const todayActivityQuery = useQuery({ queryKey: ['gamification', 'today-activity'], queryFn: getTodayActivity });
   const commentsCountQuery = useQuery({ queryKey: ['gamification', 'comments-count'], queryFn: getCommentsCount });
   // Shares the ReferralCard's cache key so the referral status is fetched once.
   const referralQuery = useQuery({ queryKey: ['referrals', 'me'], queryFn: getReferralStatus });
@@ -89,7 +71,7 @@ export function useGamification(): GamificationData | null {
     watchedShowCount: stats.data.watchedShowCount,
     level: level.level,
   });
-  const challenges = evaluateDailyChallenges(localDateKey(new Date()), todayProgress(watchPointsQuery.data ?? null));
+  const challenges = evaluateDailyChallenges(localDateKey(new Date()), todayActivityQuery.data ?? NO_ACTIVITY);
 
   return {
     level,

@@ -7,6 +7,7 @@ import {
   bulkMarkWatchedResponseSchema,
   showEpisodesViewResponseSchema,
   statsResponseSchema,
+  todayActivityResponseSchema,
   upcomingEpisodesResponseSchema,
   type LibraryQuery,
   type LibraryResponse,
@@ -19,6 +20,7 @@ import {
   type BulkMarkWatchedResponse,
   type ShowEpisodesViewResponse,
   type StatsResponse,
+  type TodayActivityResponse,
   type UpcomingEpisodesResponse,
 } from '@arcatv/shared';
 
@@ -169,6 +171,17 @@ export async function unmarkSeasonWatched(
 
 export async function getStats(): Promise<StatsResponse> {
   return apiRequestParsed(statsResponseSchema, '/tracking/stats', { auth: true });
+}
+
+/**
+ * The caller's episode-watch activity since `sinceIso` (the start of their
+ * local day), used to evaluate daily-challenge progress for cloud-backed users.
+ */
+export async function getTodayActivity(sinceIso: string): Promise<TodayActivityResponse> {
+  return apiRequestParsed(todayActivityResponseSchema, '/tracking/today-activity', {
+    auth: true,
+    query: { since: sinceIso },
+  });
 }
 
 export async function getUpcoming(limit?: number): Promise<UpcomingEpisodesResponse> {

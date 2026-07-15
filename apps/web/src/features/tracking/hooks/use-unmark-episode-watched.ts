@@ -12,6 +12,7 @@ export function useUnmarkEpisodeWatched(trackedItemId: string): UseMutationResul
       void queryClient.invalidateQueries({ queryKey: ['tracking', 'next-episode', trackedItemId] });
       void queryClient.invalidateQueries({ queryKey: ['tracking', 'episodes-view', trackedItemId] });
       void queryClient.invalidateQueries({ queryKey: ['library'] });
+      void queryClient.invalidateQueries({ queryKey: ['gamification'] });
     },
   });
 }

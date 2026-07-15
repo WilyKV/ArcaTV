@@ -9,18 +9,26 @@ const cloudMocks = vi.hoisted(() => ({
   getLibrary: vi.fn(),
   getStats: vi.fn(),
   markSeasonWatched: vi.fn(),
+  getTodayActivity: vi.fn(),
 }));
 const localMocks = vi.hoisted(() => ({
   getLibrary: vi.fn(),
   getStats: vi.fn(),
   markSeasonWatched: vi.fn(),
   getTrackedItemByTmdb: vi.fn(),
+  getWatchPoints: vi.fn(),
 }));
 
 vi.mock('../../../src/lib/api/endpoints/tracking.api.js', () => cloudMocks);
 vi.mock('../../../src/lib/storage/local/tracking/tracking-local.js', () => localMocks);
 
-import { getLibrary, getStats, getTrackedItemByTmdb, markSeasonWatched } from '../../../src/lib/api/endpoints/tracking.storage.js';
+import {
+  getLibrary,
+  getStats,
+  getTodayActivity,
+  getTrackedItemByTmdb,
+  markSeasonWatched,
+} from '../../../src/lib/api/endpoints/tracking.storage.js';
 import { storageModeStore } from '../../../src/lib/storage/storage-mode.js';
 
 const emptyLibrary: LibraryResponse = { page: 1, pageSize: 20, totalItems: 0, totalPages: 0, items: [] };
@@ -137,6 +145,43 @@ describe('tracking.storage facade', () => {
       cloudMocks.getLibrary.mockResolvedValue(libraryPage([libraryItem({ tmdbId: 42, trackedItemId: 'x' })]));
 
       await expect(getTrackedItemByTmdb(1399, 'show')).resolves.toBeNull();
+    });
+  });
+
+  describe('getTodayActivity (daily challenges source)', () => {
+    it('in cloud mode calls the today-activity endpoint with the start of the local day', async () => {
+      storageModeStore.set('cloud', 'u1');
+      cloudMocks.getTodayActivity.mockResolvedValue({ episodesToday: 4, minutesToday: 176 });
+
+      const result = await getTodayActivity();
+
+      expect(result).toEqual({ episodesToday: 4, minutesToday: 176, moviesToday: 0 });
+      expect(cloudMocks.getTodayActivity).toHaveBeenCalledTimes(1);
+      const since = cloudMocks.getTodayActivity.mock.calls[0]?.[0] as string;
+      // Start of the caller's local day → midnight local, valid ISO instant.
+      const parsed = new Date(since);
+      expect(Number.isNaN(parsed.getTime())).toBe(false);
+      expect(parsed.getHours()).toBe(0);
+      expect(parsed.getMinutes()).toBe(0);
+      expect(localMocks.getWatchPoints).not.toHaveBeenCalled();
+    });
+
+    it('in local mode derives today counts from on-device watch points', async () => {
+      storageModeStore.set('local', 'user-42');
+      const now = new Date();
+      const todayIso = now.toISOString();
+      const yesterdayIso = new Date(now.getTime() - 26 * 60 * 60 * 1000).toISOString();
+      localMocks.getWatchPoints.mockResolvedValue([
+        { watchedAt: todayIso, minutes: 42 },
+        { watchedAt: todayIso, minutes: 20 },
+        { watchedAt: yesterdayIso, minutes: 100 },
+      ]);
+
+      const result = await getTodayActivity();
+
+      expect(result).toEqual({ episodesToday: 2, minutesToday: 62, moviesToday: 0 });
+      expect(localMocks.getWatchPoints).toHaveBeenCalledWith('user-42');
+      expect(cloudMocks.getTodayActivity).not.toHaveBeenCalled();
     });
   });
 });
