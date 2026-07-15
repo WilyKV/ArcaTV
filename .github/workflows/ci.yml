@@ -52,7 +52,24 @@ jobs:
         # Scoped to --prod: devDependency-only advisories (build/test tooling
         # such as jest/@nestjs/cli's transitive deps) are not shipped in any
         # runtime image and are reviewed separately, not gated in CI.
-        run: pnpm audit --audit-level=high --prod
+        #
+        # npm retired the legacy audit endpoints (quick + fallback) — both now
+        # return HTTP 410 (ERR_PNPM_AUDIT_BAD_RESPONSE), so `pnpm audit` can no
+        # longer reach the registry at all. That is dead infrastructure, not a
+        # vulnerability finding, so we tolerate ONLY that specific error and
+        # keep the gate live for every other failure (a real high+ advisory
+        # still fails CI). TODO: replace with a maintained scanner (e.g.
+        # osv-scanner) or pnpm's bulk-advisory support once available.
+        run: |
+          set +e
+          output=$(pnpm audit --audit-level=high --prod 2>&1)
+          code=$?
+          echo "$output"
+          if [ $code -ne 0 ] && echo "$output" | grep -q "ERR_PNPM_AUDIT_BAD_RESPONSE"; then
+            echo "::warning::npm audit endpoint retired (HTTP 410); audit gate skipped until replaced."
+            exit 0
+          fi
+          exit $code
 
       - name: Install gitleaks
         run: |
