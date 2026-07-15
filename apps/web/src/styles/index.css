@@ -1,1 +1,11 @@
 @import 'tailwindcss';
+
+/* Indeterminate progress bar used by the boot splash (SplashScreen.tsx). */
+@keyframes splash-slide {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
