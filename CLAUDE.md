@@ -157,13 +157,26 @@ Voir `docs/adr/` :
 
 ## Import GDPR TV Time
 
-**Phase 0 complete** : inspection de l'export réel → `docs/import-schema.md` (source de vérité)
+**Milestone M1 COMPLÈTE** (backend + frontend) : upload ZIP → résolution séries / épisodes / films / favoris / notes / listes → traitement async (202 + polling) → reprise au boot → UI de suivi + rapport. Voir `docs/import-schema.md` (source de vérité du schéma d'export) et `todo.md` pour le détail.
 
-Tranches TDD en cours (`feat/front-m2`) :
-- **T-a** : Parseurs domaine
-- **T-b** → **T-g** : Upload, résolution (series+episodes), films+favoris, notes+listes, rapport+progression, UI
+## Fonctionnalités livrées (post-MVP)
 
-Voir `todo.md` pour l'avancement détaillé et `docs/import-schema.md` pour le schéma d'export.
+Résumé des grands chantiers livrés sur `main` (détail + commits dans `todo.md`) :
+
+- **Import GDPR TV Time (M1)** — le cœur, complet de bout en bout.
+- **Connexions** (`/connexions`) — import de l'historique de streaming par fichier CSV (Netflix, Prime Video, Disney+, Max, Apple TV) : parsing 100 % navigateur, résolution catalogue, revue utilisateur, ajout en « Terminé ». Synchro compte **Trakt / Plex en OAuth = à venir** (nécessite `client_id`/`client_secret` Trakt + egress réseau). Réutilise `searchCatalog` + `addTrackedItem` (aucun backend dédié).
+- **Profil riche + social** — page profil (landing), bannière (favori TMDB), suivis (Follow), 3 cartes sociales.
+- **Gamification** (frontend, dérivée des stats existantes) — XP/niveaux, badges, défis quotidiens, popup de félicitations, explication des points. Défis quotidiens : rotation déterministe par jour (shuffle seedé) + progression via endpoint `GET /tracking/today-activity?since=<ISO>` (cloud) ou watch-points locaux ; invalidation `['gamification']` sur chaque visionnage.
+- **Avatars « avataaars »** — créateur de personnage SVG (lib vendored, React 19, sans dépendance externe : voir `apps/web/src/features/gamification/avataaars/README-VENDOR.md`). Config sérialisable + `sanitizeAvatarConfig`. Remplace l'ancien système d'images.
+- **Parrainage** (`/referrals`) — code + redeem, récompenses XP + badges, entrée discrète.
+- **Commentaires cloud** — commentaire par show/movie pour les comptes cloud (`CloudGuard`).
+- **Export RGPD compte** + réouverture inscription + icônes PWA pleine-taille.
+- **Splash de chargement** — `index.html` peint un splash statique avant le bundle JS ; `<SplashScreen>` identique pendant le bootstrap auth (fini la page blanche).
+- **Calendrier « À venir »** (`/calendar`).
+
+## Local-first / storage-mode (rappel archi)
+
+Les hooks domaine passent par des façades `*.storage.ts` qui dispatchent **cloud vs local** selon `storageModeStore` (dérivé de `me.cloudEnabled`). Toute nouvelle opération de données doit passer par la façade (jamais `*.api` directement depuis un hook).
 
 ## Références
 
@@ -174,4 +187,4 @@ Voir `todo.md` pour l'avancement détaillé et `docs/import-schema.md` pour le s
 
 ---
 
-**Dernière mise à jour** : juillet 2026 | Branche : `feat/front-m2`
+**Dernière mise à jour** : 16 juillet 2026 — M1 import complet + Connexions (import streaming CSV) + gamification (défis quotidiens corrigés) + avatars avataaars + splash de chargement + profil social + calendrier. | Branche : `main`

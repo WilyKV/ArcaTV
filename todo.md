@@ -665,7 +665,56 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 
 ---
 
+## ✅ TERMINÉE — Connexions : import de l'historique de streaming (PR #6)
+
+> **Espace `/connexions`** pour rapatrier dans ArcaTV ce qu'on a regardé ailleurs. Livré côté frontend uniquement (aucun backend ajouté, aucun identifiant stocké).
+
+- [x] **Import par fichier CSV** — Netflix + services « exporter mes données » (Prime Video, Disney+, Max, Apple TV). Fichier lu **dans le navigateur**, épisodes Netflix regroupés par série (`baseTitle`, garde les titres à `:` légitimes type « Mission: Impossible »), dédup + date la plus récente.
+- [x] Résolution via `searchCatalog` (top hit, concurrence bornée, cap `MAX_TITLES=80`), **revue/décoche** utilisateur, puis `addTrackedItem({status: COMPLETED})` via la façade `tracking.storage` (compatible cloud **et** local).
+- [x] Belle page responsive : intro, importeur, instructions dépliables par service, section « connecter un compte (à venir) » Trakt/Plex (badge « Bientôt »). Route `/connexions` + nav ; i18n fr/en.
+- [x] Tests : parseur CSV pur (`streaming-csv.spec`) + flux d'import (`csv-import-flow.spec`).
+- [ ] **À venir** : synchro OAuth **Trakt** (nécessite app API → `client_id`/`client_secret` en env) puis **Plex** (PIN auth) — egress réseau `api.trakt.tv`/`plex.tv` à confirmer.
+
+## ✅ TERMINÉE — Splash de chargement + fix avatar mobile (PR #6)
+
+- [x] **Splash de chargement ArcaTV** : `index.html` peint un splash statique (logo + wordmark + barre indéterminée) dès le 1er rendu, avant le bundle JS → plus de page blanche ; composant `<SplashScreen>` identique pendant le bootstrap auth. Respecte `prefers-reduced-motion`.
+- [x] **Fix** : bouton « Aléatoire » du créateur d'avatar débordait sur mobile (`flex-wrap` + `min-w-0` + `ml-auto`).
+
+## ✅ TERMINÉE — Avatars « avataaars » (créateur de personnage) (PR #4)
+
+> Remplace l'ancien système d'avatars par images par un **créateur de personnage SVG** (bibliothèque avataaars vendored, MIT, rendue React 19, sans dépendance externe — revue sécurité : 100 % rendu SVG client, `README-VENDOR.md`).
+
+- [x] Lib vendored `apps/web/src/features/gamification/avataaars/` (context legacy → `createContext`, `lodash`/`prop-types` supprimés, `@ts-nocheck` + ignore ESLint).
+- [x] `AvatarConfig` sérialisable (cheveux, yeux, sourcils, bouche, nez, peau, barbe, vêtement, couleurs, lunettes) + `sanitizeAvatarConfig` (écarte l'ancien format `{ src }`) + `randomAvatarConfig`.
+- [x] `AvatarBuilder` à onglets (aperçu live, mini-avatars / pastilles de couleur, bouton aléatoire), wrapper `AvataaarsAvatar` (crop rond), contour lié au niveau conservé. Persistance locale ; i18n ; tests.
+
+## ✅ TERMINÉE — Gamification (PR #2/#3/#5)
+
+> Couche gamification **dérivée des stats existantes** (aucune donnée nouvelle côté serveur, sauf l'endpoint today-activity).
+
+- [x] **XP / niveaux / badges** (`@arcatv/shared/gamification`), explication des points (`PointsExplainer`), popup de félicitations (`BadgeCelebration`).
+- [x] **Défis quotidiens** : sélection déterministe par jour calendaire (shuffle Fisher-Yates seedé — plus d'ancienne boucle infinie), pool élargi à 9 objectifs.
+- [x] **Fix défis quotidiens (PR #5)** : ne progressaient pas en cloud (`getWatchPoints` = null) et ne se rafraîchissaient pas en direct. → nouvel endpoint `GET /tracking/today-activity?since=<ISO>` (use-case + repo SQL indexée + DTOs + contrat shared, fuseau-correct), façade unifiée `getTodayActivity()` (local dérivé des watch-points / cloud via endpoint), invalidation `['gamification']` sur chaque visionnage (mark épisode/saison/série + dé-marquage).
+- [x] Badges de notation comptés pour le cloud ; avatar éditable dans « Modifier le profil ».
+
+## ✅ TERMINÉE — Parrainage, commentaires cloud, export RGPD, inscription (PR #1→#3)
+
+- [x] **Parrainage** (`/referrals`) : `GET /referrals/me`, `POST /referrals/redeem` ; `User.referralCode` + `referredById` (auto-relation) ; récompenses XP (parrain + filleul) + badges ; entrée **discrète** dans le profil.
+- [x] **Commentaires cloud** : commentaire par show/movie pour les comptes cloud (module `comments`, `CloudGuard`, `GET /comments/count`).
+- [x] **Export RGPD du compte** (`account-export`) + **réouverture des inscriptions** + **icônes PWA** pleine-taille (apple-touch sans bande blanche).
+
+## ✅ TERMINÉE — Réparation CI complète
+
+- [x] 5 causes racines corrigées (ordre build turbo/lint, postinstall Prisma gardé sur présence du schéma, tolérance audit 410, `resumeAll` try/catch, e2e health hermétique). CI verte sur les 3 jobs (lint/typecheck/unit/audit/secret-scan, intégration Postgres, build Docker).
+
 ## 🎯 Reste à faire
+
+### Connexions — synchro automatique de comptes (suite)
+
+- **Trakt** (OAuth) : nécessite une app API Trakt enregistrée → `client_id`/`client_secret` en env + egress réseau `api.trakt.tv`. Le plus proche du « connecter et ça se remplit tout seul ».
+- **Plex** : PIN auth (pas d'app à enregistrer) + egress `plex.tv` ; historique via l'API serveur.
+- Optionnel : extension navigateur scrobbler Netflix/Prime (maintenance élevée, web only).
+- ⚠️ À éviter : connexion directe par identifiants Netflix/Prime (pas d'API, CGU, sécurité).
 
 ### Aide install iOS
 
@@ -690,4 +739,4 @@ Voir `docs/adr/0011-import-scheduler-fire-forget.md` pour détails.
 
 ---
 
-**Dernière mise à jour** : 13 juillet 2026 — Fiches : barre d'actions ronde (favori/à voir/déjà regardé) + « déjà regardé » série/saison/épisode + accordéon épisodes embelli (fond série) ; Correctifs UX (fiche responsive, favori visible, import : vrais titres + recherche auto) ; Page Profil riche + backend social (suivis) ; E4 Calendrier « À venir » ; ArcaTV rebrand + déploiement Coolify | Branche : `main`
+**Dernière mise à jour** : 16 juillet 2026 — Connexions (import historique streaming CSV : Netflix/Prime/Disney+/Max/Apple) + splash de chargement + fix avatar mobile (PR #6) ; avatars « avataaars » (PR #4) ; gamification (XP/badges/défis quotidiens) + **fix défis quotidiens** avec endpoint `today-activity` (PR #5) ; parrainage, commentaires cloud, export RGPD, réouverture inscription, icônes PWA (PR #1→#3) ; réparation CI complète. | Branche : `main`
