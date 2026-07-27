@@ -14,6 +14,7 @@
   "nav": {
     "home": "Home",
     "library": "Library",
+    "media": "Media",
     "search": "Search",
     "favorites": "Favorites",
     "lists": "Lists",
@@ -404,6 +405,19 @@
     "recommendationsHint": "Based on your favorites."
   },
   "media": {
+    "title": "Media library",
+    "searchLabel": "Search a show or movie",
+    "mineHeading": "My library",
+    "mineEmptySearch": "None of your tracked titles match your search.",
+    "discoverHeading": "Discover elsewhere",
+    "discoverHint": "Catalog results you don't track yet.",
+    "discoverEmpty": "No other catalog results.",
+    "filter": {
+      "label": "Content type",
+      "all": "All",
+      "shows": "Shows",
+      "movies": "Movies"
+    },
     "type": {
       "show": "Show",
       "movie": "Movie"

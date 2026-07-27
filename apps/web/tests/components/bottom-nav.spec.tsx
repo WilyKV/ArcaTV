@@ -1,37 +1,20 @@
 /**
- * RED phase — mobile bottom navigation bar (TV Time style, 5 tabs).
+ * Mobile bottom navigation bar (5 tabs). The former Séries / Films / Explorer
+ * tabs are unified into a single "Médiathèque" tab (/library).
  *
- * Production code under test does not exist yet:
- *   - src/components/BottomNav.tsx (new: fixed bottom-of-viewport tab bar,
- *     visible on mobile only, hidden on desktop — `fixed bottom-0 ... md:hidden`)
- *   - the `nav.shows` / `nav.movies` / `nav.explore` / `nav.profile` /
- *     `nav.more` / `nav.primary` i18n keys (fr/en)
- *
- * Markup contract assumed by these tests (a Green implementation must
- * satisfy it, but stays free to choose everything else — inline SVG icons,
- * exact classes, etc.):
+ * Markup contract:
  *   - A single <nav> landmark labelled via aria-label={t('nav.primary')}.
- *   - Exactly 5 <a href> children, each with an icon marked `aria-hidden`
- *     (so it never contributes to the accessible name) plus a visible i18n
- *     text label that IS the accessible name:
- *       "Séries"   -> /shows   (nav.shows)
- *       "Films"    -> /movies  (nav.movies)
- *       "Explorer" -> /search  (nav.explore)
- *       "Profil"   -> /profile    (nav.profile)
- *       "Autre"    -> /more    (nav.more)
- *   - `aria-current="page"` is set on the <a> whose href matches the
- *     current route pathname (derived from TanStack Router's location), and
- *     is absent on every other tab.
+ *   - Exactly 5 <a href> children, each with an aria-hidden icon plus a visible
+ *     i18n label that IS the accessible name:
+ *       "Médiathèque" -> /library    (nav.media)
+ *       "Favoris"     -> /favorites  (nav.favorites)
+ *       "Calendrier"  -> /calendar   (nav.calendar)
+ *       "Profil"      -> /profile    (nav.profile)
+ *       "Autre"       -> /more       (nav.more)
+ *   - `aria-current="page"` on the <a> whose href matches the current route.
  *
- * Route mounting: a local TanStack memory router with 5 leaf routes (one per
- * tab target), each simply rendering <BottomNav /> — mirrors the
- * "page-local router" convention used across this suite (see
- * library-page.spec.tsx, favorites-page.spec.tsx) rather than importing the
- * real src/router.tsx, so this spec stays independent from route-tree
- * wiring (covered separately by tests/router/*.spec.tsx).
- *
- * IMPORTANT: RouterProvider resolves the initial route asynchronously, so
- * the first DOM query in every test uses `findBy*`.
+ * IMPORTANT: RouterProvider resolves the initial route asynchronously, so the
+ * first DOM query in every test uses `findBy*`.
  */
 import {
   Outlet,
@@ -47,11 +30,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import i18n from '../../src/i18n/index.js';
 
-// Imported directly: BottomNav has no data dependency, only TanStack
-// Router's location — nothing needs mocking here.
 import { BottomNav } from '../../src/components/BottomNav.js';
 
-const TAB_PATHS = ['/shows', '/movies', '/search', '/profile', '/more'];
+const TAB_PATHS = ['/library', '/favorites', '/calendar', '/profile', '/more'];
 
 function createTestRouter(initialPath: string): ReturnType<typeof createRouter> {
   const rootRoute = createRootRoute({ component: (): JSX.Element => <Outlet /> });
@@ -74,73 +55,66 @@ describe('BottomNav', () => {
 
   it('should render a nav landmark labelled via nav.primary', async () => {
     renderBottomNavAt('/profile');
-
     expect(await screen.findByRole('navigation', { name: i18n.t('nav.primary') })).toBeInTheDocument();
   });
 
-  it('should render a link to /shows labelled nav.shows', async () => {
+  it('should render a link to /library labelled nav.media', async () => {
     renderBottomNavAt('/profile');
-
-    const link = await screen.findByRole('link', { name: i18n.t('nav.shows') });
-    expect(link).toHaveAttribute('href', '/shows');
+    const link = await screen.findByRole('link', { name: i18n.t('nav.media') });
+    expect(link).toHaveAttribute('href', '/library');
   });
 
-  it('should render a link to /movies labelled nav.movies', async () => {
+  it('should render a link to /favorites labelled nav.favorites', async () => {
     renderBottomNavAt('/profile');
-
-    const link = await screen.findByRole('link', { name: i18n.t('nav.movies') });
-    expect(link).toHaveAttribute('href', '/movies');
+    const link = await screen.findByRole('link', { name: i18n.t('nav.favorites') });
+    expect(link).toHaveAttribute('href', '/favorites');
   });
 
-  it('should render a link to /search labelled nav.explore', async () => {
+  it('should render a link to /calendar labelled nav.calendar', async () => {
     renderBottomNavAt('/profile');
-
-    const link = await screen.findByRole('link', { name: i18n.t('nav.explore') });
-    expect(link).toHaveAttribute('href', '/search');
+    const link = await screen.findByRole('link', { name: i18n.t('nav.calendar') });
+    expect(link).toHaveAttribute('href', '/calendar');
   });
 
   it('should render a link to /profile labelled nav.profile', async () => {
-    renderBottomNavAt('/shows');
-
+    renderBottomNavAt('/library');
     const link = await screen.findByRole('link', { name: i18n.t('nav.profile') });
     expect(link).toHaveAttribute('href', '/profile');
   });
 
   it('should render a link to /more labelled nav.more', async () => {
     renderBottomNavAt('/profile');
-
     const link = await screen.findByRole('link', { name: i18n.t('nav.more') });
     expect(link).toHaveAttribute('href', '/more');
   });
 
   it('should render exactly 5 tab links', async () => {
     renderBottomNavAt('/profile');
-
-    await screen.findByRole('link', { name: i18n.t('nav.shows') });
+    await screen.findByRole('link', { name: i18n.t('nav.media') });
     expect(screen.getAllByRole('link')).toHaveLength(5);
   });
 
-  it('should mark the "Séries" tab as the current page when rendered at /shows, and no other tab', async () => {
-    renderBottomNavAt('/shows');
+  it('should mark the "Médiathèque" tab as current at /library, and no other tab', async () => {
+    renderBottomNavAt('/library');
 
-    const showsLink = await screen.findByRole('link', { name: i18n.t('nav.shows') });
-    expect(showsLink).toHaveAttribute('aria-current', 'page');
+    const mediaLink = await screen.findByRole('link', { name: i18n.t('nav.media') });
+    expect(mediaLink).toHaveAttribute('aria-current', 'page');
 
-    expect(screen.getByRole('link', { name: i18n.t('nav.movies') })).not.toHaveAttribute('aria-current');
-    expect(screen.getByRole('link', { name: i18n.t('nav.explore') })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: i18n.t('nav.favorites') })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: i18n.t('nav.calendar') })).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('link', { name: i18n.t('nav.profile') })).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('link', { name: i18n.t('nav.more') })).not.toHaveAttribute('aria-current');
   });
 
-  it('should mark the "Profil" tab as the current page when rendered at /profile, and no other tab', async () => {
+  it('should mark the "Profil" tab as current at /profile, and no other tab', async () => {
     renderBottomNavAt('/profile');
 
     const profileLink = await screen.findByRole('link', { name: i18n.t('nav.profile') });
     expect(profileLink).toHaveAttribute('aria-current', 'page');
 
-    expect(screen.getByRole('link', { name: i18n.t('nav.shows') })).not.toHaveAttribute('aria-current');
-    expect(screen.getByRole('link', { name: i18n.t('nav.movies') })).not.toHaveAttribute('aria-current');
-    expect(screen.getByRole('link', { name: i18n.t('nav.explore') })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: i18n.t('nav.media') })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: i18n.t('nav.favorites') })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: i18n.t('nav.calendar') })).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('link', { name: i18n.t('nav.more') })).not.toHaveAttribute('aria-current');
   });
 });

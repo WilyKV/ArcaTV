@@ -8,29 +8,29 @@ interface BottomNavTab {
   readonly icon: JSX.Element;
 }
 
-function ShowsIcon(): JSX.Element {
+function MediaIcon(): JSX.Element {
   return (
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <rect x="3" y="5" width="18" height="12" rx="1" />
-      <path d="M8 21h8M12 17v4" />
+      <rect x="3" y="4" width="18" height="13" rx="2" />
+      <path d="M10 8.5v4l3.5-2z" fill="currentColor" stroke="none" />
+      <path d="M7 21h10" />
     </svg>
   );
 }
 
-function MoviesIcon(): JSX.Element {
+function FavoritesIcon(): JSX.Element {
   return (
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M3 8h18M3 8l2-4h3l-2 4M8 8l2-4h3l-2 4M13 8l2-4h3l-2 4" />
-      <rect x="3" y="8" width="18" height="12" rx="1" />
+      <path d="M12 20s-7-4.4-9.2-8.2C1.3 9 2.4 5.6 5.6 5.1 7.6 4.8 9.3 6 12 8.3 14.7 6 16.4 4.8 18.4 5.1c3.2.5 4.3 3.9 2.8 6.7C19 15.6 12 20 12 20z" />
     </svg>
   );
 }
 
-function ExploreIcon(): JSX.Element {
+function CalendarIcon(): JSX.Element {
   return (
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <circle cx="11" cy="11" r="7" />
-      <path d="M20 20l-4.5-4.5" />
+      <rect x="3" y="4" width="18" height="17" rx="2" />
+      <path d="M3 9h18M8 2v4M16 2v4" />
     </svg>
   );
 }
@@ -55,16 +55,17 @@ function MoreIcon(): JSX.Element {
 }
 
 const TABS: readonly BottomNavTab[] = [
-  { href: '/shows', labelKey: 'nav.shows', icon: <ShowsIcon /> },
-  { href: '/movies', labelKey: 'nav.movies', icon: <MoviesIcon /> },
-  { href: '/search', labelKey: 'nav.explore', icon: <ExploreIcon /> },
+  { href: '/library', labelKey: 'nav.media', icon: <MediaIcon /> },
+  { href: '/favorites', labelKey: 'nav.favorites', icon: <FavoritesIcon /> },
+  { href: '/calendar', labelKey: 'nav.calendar', icon: <CalendarIcon /> },
   { href: '/profile', labelKey: 'nav.profile', icon: <ProfileIcon /> },
   { href: '/more', labelKey: 'nav.more', icon: <MoreIcon /> },
 ];
 
 /**
- * Mobile-only fixed bottom tab bar (TV Time style, 5 tabs). Hidden on
- * desktop (`md:hidden`) where the header nav takes over.
+ * Mobile-only fixed bottom tab bar (5 tabs). The former Séries / Films /
+ * Explorer tabs are unified into a single "Médiathèque" tab (/library).
+ * Hidden on desktop (`md:hidden`) where the header nav takes over.
  */
 export function BottomNav(): JSX.Element {
   const { t } = useTranslation();

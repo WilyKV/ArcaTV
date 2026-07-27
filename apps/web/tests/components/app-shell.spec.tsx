@@ -122,18 +122,19 @@ describe('AppShell', () => {
     expect(await screen.findByText('Jane Doe')).toBeInTheDocument();
   });
 
-  it('should render a nav link to the library screen', async () => {
+  it('should render a nav link to the unified media library screen', async () => {
     renderAppShell();
 
-    const link = await screen.findByRole('link', { name: i18n.t('nav.library') });
-    expect(link).toHaveAttribute('href', '/library');
+    // "Médiathèque" appears in both the header nav and the mobile bottom nav.
+    const links = await screen.findAllByRole('link', { name: i18n.t('nav.media') });
+    expect(links.some((link) => link.getAttribute('href') === '/library')).toBe(true);
   });
 
-  it('should render a nav link to the search screen', async () => {
+  it('should render a nav link to the favorites screen', async () => {
     renderAppShell();
 
-    const link = await screen.findByRole('link', { name: i18n.t('nav.search') });
-    expect(link).toHaveAttribute('href', '/search');
+    const links = await screen.findAllByRole('link', { name: i18n.t('nav.favorites') });
+    expect(links.some((link) => link.getAttribute('href') === '/favorites')).toBe(true);
   });
 
   // RED — M1 import T-g.7: AppShell must gain a nav link to the /import

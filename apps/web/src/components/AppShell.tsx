@@ -32,10 +32,7 @@ export function AppShell(): JSX.Element {
               {t('nav.home')}
             </a>
             <a href="/library" className="text-slate-300 hover:text-white">
-              {t('nav.library')}
-            </a>
-            <a href="/search" className="text-slate-300 hover:text-white">
-              {t('nav.search')}
+              {t('nav.media')}
             </a>
             <a href="/favorites" className="text-slate-300 hover:text-white">
               {t('nav.favorites')}

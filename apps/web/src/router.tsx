@@ -8,7 +8,7 @@ import { FavoritesPage } from './features/favorites/FavoritesPage.js';
 import { HomePage } from './features/home/HomePage.js';
 import { ImportPage } from './features/import/ImportPage.js';
 import { ConnectionsPage } from './features/connections/ConnectionsPage.js';
-import { LibraryPage } from './features/library/LibraryPage.js';
+import { MediaLibraryPage } from './features/library/MediaLibraryPage.js';
 import { ListDetailPage } from './features/lists/ListDetailPage.js';
 import { ListsPage } from './features/lists/ListsPage.js';
 import { MovieFichePage } from './features/media/MovieFichePage.js';
@@ -17,7 +17,6 @@ import { MorePage } from './features/more/MorePage.js';
 import { SettingsPage } from './features/settings/SettingsPage.js';
 import { AdminPage } from './features/admin/AdminPage.js';
 import { ProfilePage } from './features/profile/ProfilePage.js';
-import { SearchPage } from './features/search/SearchPage.js';
 import type { CatalogSearchType } from '@arcatv/shared';
 import { StatsPage } from './features/stats/StatsPage.js';
 
@@ -70,7 +69,7 @@ const homeRoute = createRoute({
 const libraryRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: '/library',
-  component: LibraryPage,
+  component: MediaLibraryPage,
 });
 
 interface CatalogSearchParams {
@@ -92,7 +91,7 @@ const searchRoute = createRoute({
   validateSearch: parseCatalogSearch,
   component: () => {
     const { q, type } = searchRoute.useSearch();
-    return <SearchPage initialQuery={q} initialType={type} />;
+    return <MediaLibraryPage initialQuery={q} initialType={type} />;
   },
 });
 
@@ -159,13 +158,13 @@ const movieFicheRoute = createRoute({
 const showsRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: '/shows',
-  component: () => <LibraryPage initialMediaType="show" />,
+  component: () => <MediaLibraryPage initialMediaType="show" />,
 });
 
 const moviesRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: '/movies',
-  component: () => <LibraryPage initialMediaType="movie" />,
+  component: () => <MediaLibraryPage initialMediaType="movie" />,
 });
 
 const moreRoute = createRoute({

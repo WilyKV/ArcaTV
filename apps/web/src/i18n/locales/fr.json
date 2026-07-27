@@ -14,6 +14,7 @@
   "nav": {
     "home": "Accueil",
     "library": "Bibliothèque",
+    "media": "Médiathèque",
     "search": "Recherche",
     "favorites": "Favoris",
     "lists": "Listes",
@@ -404,6 +405,19 @@
     "recommendationsHint": "D'après vos favoris."
   },
   "media": {
+    "title": "Médiathèque",
+    "searchLabel": "Rechercher une série ou un film",
+    "mineHeading": "Ma médiathèque",
+    "mineEmptySearch": "Aucun titre suivi ne correspond à ta recherche.",
+    "discoverHeading": "À découvrir ailleurs",
+    "discoverHint": "Résultats du catalogue que tu ne suis pas encore.",
+    "discoverEmpty": "Aucun autre résultat dans le catalogue.",
+    "filter": {
+      "label": "Type de contenu",
+      "all": "Tous",
+      "shows": "Séries",
+      "movies": "Films"
+    },
     "type": {
       "show": "Série",
       "movie": "Film"
