@@ -1,0 +1,59 @@
+{
+  "name": "arcatv",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ArcaTV — suivi de séries et films, PWA installable, import GDPR depuis TV Time.",
+  "license": "AGPL-3.0-only",
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "packageManager": "pnpm@10.33.4",
+  "type": "module",
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev --parallel",
+    "test": "turbo run test",
+    "test:integration": "turbo run test:integration",
+    "lint": "turbo run lint",
+    "lint:fix": "turbo run lint -- --fix",
+    "typecheck": "turbo run typecheck",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "prepare": "husky || true",
+    "secrets:scan": "gitleaks detect --source . --config .gitleaks.toml --no-git -v"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^19.5.0",
+    "@commitlint/config-conventional": "^19.5.0",
+    "@eslint/js": "^9.13.0",
+    "eslint": "^9.13.0",
+    "eslint-config-prettier": "^9.1.0",
+    "husky": "^9.1.7",
+    "prettier": "^3.3.3",
+    "prettier-plugin-tailwindcss": "^0.6.8",
+    "turbo": "^2.1.3",
+    "typescript": "^5.6.3",
+    "typescript-eslint": "^8.11.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@nestjs/core",
+      "@prisma/client",
+      "@prisma/engines",
+      "argon2",
+      "esbuild",
+      "prisma"
+    ],
+    "overrides": {
+      "multer": "2.5.0",
+      "lodash": "^4.18.1",
+      "qs": "6.17.2",
+      "js-yaml": "4.3.2",
+      "file-type": "^21.3.4",
+      "body-parser": "2.4.0",
+      "proxy-addr": "2.0.8",
+      "seroval": "1.9.2"
+    }
+  }
+}

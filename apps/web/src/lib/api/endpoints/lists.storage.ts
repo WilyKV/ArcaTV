@@ -1,0 +1,71 @@
+/**
+ * Lists storage facade — Strategy switch between the cloud lists API and the
+ * local-first store, mirroring favorites.storage / tracking.storage. The lists
+ * hooks import from here; the active strategy comes from storageModeStore.
+ */
+import type {
+  AddListItem,
+  CreateList,
+  ListDetailResponse,
+  ListItemResponse,
+  ListListsResponse,
+  ListResponse,
+  RenameList,
+} from '@arcatv/shared';
+
+import { storageModeStore } from '../../storage/storage-mode.js';
+import {
+  addLocalListItem,
+  createLocalList,
+  deleteLocalList,
+  getLocalList,
+  listLocalLists,
+  removeLocalListItem,
+  renameLocalList,
+  reorderLocalListItems,
+} from '../../storage/local/lists-local-store.js';
+import * as cloud from './lists.api.js';
+
+const ANONYMOUS_USER_ID = 'anonymous';
+
+function isLocal(): boolean {
+  return storageModeStore.get().mode === 'local';
+}
+
+function currentUserId(): string {
+  return storageModeStore.get().userId ?? ANONYMOUS_USER_ID;
+}
+
+export function createList(input: CreateList): Promise<ListResponse> {
+  return isLocal() ? createLocalList(currentUserId(), input) : cloud.createList(input);
+}
+
+export function listLists(): Promise<ListListsResponse> {
+  return isLocal() ? listLocalLists(currentUserId()) : cloud.listLists();
+}
+
+export function getList(listId: string): Promise<ListDetailResponse> {
+  return isLocal() ? getLocalList(currentUserId(), listId) : cloud.getList(listId);
+}
+
+export function renameList(listId: string, input: RenameList): Promise<ListResponse> {
+  return isLocal() ? renameLocalList(currentUserId(), listId, input) : cloud.renameList(listId, input);
+}
+
+export function deleteList(listId: string): Promise<void> {
+  return isLocal() ? deleteLocalList(currentUserId(), listId) : cloud.deleteList(listId);
+}
+
+export function addListItem(listId: string, input: AddListItem): Promise<ListItemResponse> {
+  return isLocal() ? addLocalListItem(currentUserId(), listId, input) : cloud.addListItem(listId, input);
+}
+
+export function removeListItem(listId: string, itemId: string): Promise<void> {
+  return isLocal() ? removeLocalListItem(currentUserId(), listId, itemId) : cloud.removeListItem(listId, itemId);
+}
+
+export function reorderListItems(listId: string, orderedItemIds: string[]): Promise<ListDetailResponse> {
+  return isLocal()
+    ? reorderLocalListItems(currentUserId(), listId, orderedItemIds)
+    : cloud.reorderListItems(listId, orderedItemIds);
+}

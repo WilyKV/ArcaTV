@@ -1,0 +1,111 @@
+import type { MatchResult } from '../../../catalog/application/match-result.js';
+import type { GetMovieDetailsResult } from '../../../catalog/application/use-cases/get-movie-details.use-case.js';
+import type { MovieResolution, MovieResolverPort } from '../ports/movie-resolver.port.js';
+
+/**
+ * Structural (not nominal) dependency interfaces — mirrors
+ * resolve-series.use-case.ts's `ExternalIdSeriesMatcherDependency`/
+ * `ShowSyncerDependency`. `ResolveMediaByTitleUseCase` and
+ * `GetMovieDetailsUseCase` both hold a `private readonly deps` field, which
+ * makes them nominally typed classes — a plain object literal cannot
+ * satisfy them directly in a spec's mocks. These narrow interfaces only
+ * require the public `execute` method, which the real catalog classes
+ * structurally satisfy, so passing the actual singletons in production
+ * needs no reshaping.
+ */
+export interface TitleMovieMatcherDependency {
+  execute(query: { title: string; year: number | null; mediaType: 'MOVIE' }): Promise<MatchResult>;
+}
+
+export interface MovieSyncerDependency {
+  execute(tmdbId: number): Promise<GetMovieDetailsResult>;
+}
+
+export interface ResolveMovieUseCaseDeps {
+  resolveMediaByTitle: TitleMovieMatcherDependency;
+  getMovieDetails: MovieSyncerDependency;
+}
+
+function cacheKey(title: string, year: number | null): string {
+  return JSON.stringify([title, year]);
+}
+
+// Generic, non-leaking reason used when a catalog dependency throws/rejects
+// with something that is NOT a modeled MatchResult/GetMovieDetailsResult
+// variant (e.g. an unexpected ZodError). Never echoes the caught error's
+// own message — only the (already non-sensitive) title is interpolated.
+function unexpectedFailureReason(title: string): string {
+  return `Unexpected error while resolving title "${title}".`;
+}
+
+/**
+ * Chains `ResolveMediaByTitleUseCase` then `GetMovieDetailsUseCase` to turn
+ * a TV Time movie title (+optional year) into an internal `movieId`,
+ * translating every catalog result into a `MovieResolution` (the ACL
+ * boundary — see movie-resolver.port.ts). `resolved`/`unresolved` outcomes
+ * are memoized per instance, keyed by (title, year), so the same movie is
+ * not re-queried for every favorite/rating row referencing it in an import
+ * file. `transient` outcomes are deliberately never memoized, so a later
+ * call in the same run can retry after a network blip.
+ */
+export class ResolveMovieUseCase implements MovieResolverPort {
+  private readonly cache = new Map<string, MovieResolution>();
+
+  constructor(private readonly deps: ResolveMovieUseCaseDeps) {}
+
+  async resolveByTitle(title: string, year: number | null): Promise<MovieResolution> {
+    const key = cacheKey(title, year);
+    const cached = this.cache.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
+
+    const resolution = await this.resolve(title, year);
+    if (resolution.outcome !== 'transient') {
+      this.cache.set(key, resolution);
+    }
+    return resolution;
+  }
+
+  private async resolve(title: string, year: number | null): Promise<MovieResolution> {
+    let match: MatchResult;
+    try {
+      match = await this.deps.resolveMediaByTitle.execute({ title, year, mediaType: 'MOVIE' });
+    } catch {
+      return { outcome: 'unresolved', reason: unexpectedFailureReason(title) };
+    }
+    if (match.status === 'not_found') {
+      return { outcome: 'unresolved', reason: `No TMDB match found for title "${title}".` };
+    }
+    if (match.status === 'ambiguous') {
+      return { outcome: 'unresolved', reason: `Ambiguous TMDB match for title "${title}".` };
+    }
+    if (match.status === 'provider_error') {
+      return this.mapProviderError(match.retryable, title, 'match');
+    }
+    return this.syncMatchedMovie(match.tmdbId, title);
+  }
+
+  private async syncMatchedMovie(tmdbId: number, title: string): Promise<MovieResolution> {
+    let synced: GetMovieDetailsResult;
+    try {
+      synced = await this.deps.getMovieDetails.execute(tmdbId);
+    } catch {
+      return { outcome: 'unresolved', reason: unexpectedFailureReason(title) };
+    }
+    if (synced.status === 'synced') {
+      return { outcome: 'resolved', movieId: synced.movieId, movieTmdbId: tmdbId };
+    }
+    if (synced.status === 'not_found') {
+      return { outcome: 'unresolved', reason: `TMDB movie ${tmdbId} (title "${title}") could not be synced.` };
+    }
+    return this.mapProviderError(synced.retryable, title, 'sync');
+  }
+
+  private mapProviderError(retryable: boolean, title: string, step: 'match' | 'sync'): MovieResolution {
+    if (retryable) {
+      return { outcome: 'transient', reason: `TMDB provider error during ${step} for title "${title}".` };
+    }
+    return { outcome: 'unresolved', reason: `Permanent TMDB provider error during ${step} for title "${title}".` };
+  }
+}

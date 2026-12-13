@@ -1,0 +1,6 @@
+# syntax=docker/dockerfile:1
+FROM nginx:1.31.11-alpine
+RUN apk upgrade --no-cache
+ENV NGINX_ENVSUBST_FILTER="^PUBLIC_ORIGIN$"
+COPY deploy/proxy/arcatv.conf.template /etc/nginx/templates/default.conf.template
+COPY --chmod=755 deploy/proxy/15-arcatv-edge.sh /docker-entrypoint.d/15-arcatv-edge.sh

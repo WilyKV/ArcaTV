@@ -1,0 +1,223 @@
+/**
+ * Local-first lists strategy — the `'local'` counterpart of lists.api. Named,
+ * ORDERED per-user collections in localStorage, namespaced per userId. Items
+ * are enriched with the catalog title/posterPath at add time (like favorites),
+ * so reads never hit the network.
+ *
+ * Server semantics mirrored (see apps/api/src/lists/**):
+ *   - Case-insensitive unique list name per user → 409 DUPLICATE_LIST_NAME.
+ *   - Unknown list / item → 404 LIST_NOT_FOUND / LIST_ITEM_NOT_FOUND.
+ *   - addListItem is idempotent per (mediaType, tmdbId): re-adding returns the
+ *     existing item at its ORIGINAL position (ADR-0010).
+ *   - reorder is a full replacement of the ordering (positions 0..n-1).
+ * Errors are thrown as ApiError so the consuming hooks branch on status/code
+ * identically to the cloud path.
+ */
+import type {
+  AddListItem,
+  CreateList,
+  ListDetailResponse,
+  ListItemResponse,
+  ListListsResponse,
+  ListResponse,
+  RenameList,
+} from '@arcatv/shared';
+
+import { ApiError } from '../../api/errors.js';
+import { getMovie, getShow } from '../../api/endpoints/catalog.api.js';
+
+interface LocalList {
+  id: string;
+  name: string;
+  description: string | null;
+  createdAt: string;
+  updatedAt: string;
+  items: ListItemResponse[];
+}
+
+const STORAGE_PREFIX = 'arcatv:lists:';
+
+function storageKey(userId: string): string {
+  return `${STORAGE_PREFIX}${userId}`;
+}
+
+function readAll(userId: string): LocalList[] {
+  const raw = localStorage.getItem(storageKey(userId));
+  if (raw === null) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as LocalList[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeAll(userId: string, lists: LocalList[]): void {
+  localStorage.setItem(storageKey(userId), JSON.stringify(lists));
+}
+
+function listNotFound(): ApiError {
+  return new ApiError({ type: 'about:blank', title: 'Not Found', status: 404, code: 'LIST_NOT_FOUND' });
+}
+
+function listItemNotFound(): ApiError {
+  return new ApiError({ type: 'about:blank', title: 'Not Found', status: 404, code: 'LIST_ITEM_NOT_FOUND' });
+}
+
+function duplicateName(): ApiError {
+  return new ApiError({ type: 'about:blank', title: 'Conflict', status: 409, code: 'DUPLICATE_LIST_NAME' });
+}
+
+function nameTakenBy(lists: LocalList[], name: string, exceptId?: string): boolean {
+  const normalized = name.trim().toLowerCase();
+  return lists.some((list) => list.id !== exceptId && list.name.trim().toLowerCase() === normalized);
+}
+
+function toSummary(list: LocalList): ListResponse {
+  return {
+    id: list.id,
+    name: list.name,
+    description: list.description,
+    itemCount: list.items.length,
+    createdAt: list.createdAt,
+    updatedAt: list.updatedAt,
+  };
+}
+
+function toDetail(list: LocalList): ListDetailResponse {
+  return {
+    id: list.id,
+    name: list.name,
+    description: list.description,
+    createdAt: list.createdAt,
+    updatedAt: list.updatedAt,
+    items: [...list.items].sort((a, b) => a.position - b.position),
+  };
+}
+
+function requireList(lists: LocalList[], listId: string): LocalList {
+  const list = lists.find((l) => l.id === listId);
+  if (list === undefined) throw listNotFound();
+  return list;
+}
+
+// eslint-disable-next-line @typescript-eslint/require-await -- async so a synchronous throw surfaces as a rejected promise, matching the cloud client
+export async function listLocalLists(userId: string): Promise<ListListsResponse> {
+  return { items: readAll(userId).map(toSummary) };
+}
+
+// eslint-disable-next-line @typescript-eslint/require-await -- async so requireList's throw surfaces as a rejected promise
+export async function getLocalList(userId: string, listId: string): Promise<ListDetailResponse> {
+  return toDetail(requireList(readAll(userId), listId));
+}
+
+// eslint-disable-next-line @typescript-eslint/require-await -- async so the duplicate-name throw surfaces as a rejected promise
+export async function createLocalList(userId: string, input: CreateList): Promise<ListResponse> {
+  const lists = readAll(userId);
+  if (nameTakenBy(lists, input.name)) throw duplicateName();
+  const now = new Date().toISOString();
+  const list: LocalList = {
+    id: crypto.randomUUID(),
+    name: input.name,
+    description: input.description ?? null,
+    createdAt: now,
+    updatedAt: now,
+    items: [],
+  };
+  writeAll(userId, [...lists, list]);
+  return toSummary(list);
+}
+
+// eslint-disable-next-line @typescript-eslint/require-await -- async so not-found / duplicate-name throws surface as rejected promises
+export async function renameLocalList(userId: string, listId: string, input: RenameList): Promise<ListResponse> {
+  const lists = readAll(userId);
+  const list = requireList(lists, listId);
+  if (nameTakenBy(lists, input.name, listId)) throw duplicateName();
+  const updated: LocalList = {
+    ...list,
+    name: input.name,
+    description: input.description ?? null,
+    updatedAt: new Date().toISOString(),
+  };
+  writeAll(userId, lists.map((l) => (l.id === listId ? updated : l)));
+  return toSummary(updated);
+}
+
+// eslint-disable-next-line @typescript-eslint/require-await -- async so requireList's throw surfaces as a rejected promise
+export async function deleteLocalList(userId: string, listId: string): Promise<void> {
+  const lists = readAll(userId);
+  requireList(lists, listId);
+  writeAll(userId, lists.filter((l) => l.id !== listId));
+}
+
+async function resolveTitleAndPoster(input: AddListItem): Promise<{ title: string; posterPath: string | null }> {
+  if (input.mediaType === 'show') {
+    const { show } = await getShow(input.tmdbId);
+    return { title: show.title, posterPath: show.posterPath };
+  }
+  const { movie } = await getMovie(input.tmdbId);
+  return { title: movie.title, posterPath: movie.posterPath };
+}
+
+export async function addLocalListItem(
+  userId: string,
+  listId: string,
+  input: AddListItem,
+): Promise<ListItemResponse> {
+  const lists = readAll(userId);
+  const list = requireList(lists, listId);
+
+  const existing = list.items.find((item) => item.mediaType === input.mediaType && item.tmdbId === input.tmdbId);
+  if (existing !== undefined) return existing;
+
+  const { title, posterPath } = await resolveTitleAndPoster(input);
+  const nextPosition = list.items.reduce((max, item) => Math.max(max, item.position + 1), 0);
+  const item: ListItemResponse = {
+    id: crypto.randomUUID(),
+    mediaType: input.mediaType,
+    tmdbId: input.tmdbId,
+    title,
+    posterPath,
+    position: nextPosition,
+    addedAt: new Date().toISOString(),
+  };
+  const updated: LocalList = { ...list, items: [...list.items, item], updatedAt: new Date().toISOString() };
+  writeAll(userId, lists.map((l) => (l.id === listId ? updated : l)));
+  return item;
+}
+
+// eslint-disable-next-line @typescript-eslint/require-await -- async so not-found throws surface as rejected promises
+export async function removeLocalListItem(userId: string, listId: string, itemId: string): Promise<void> {
+  const lists = readAll(userId);
+  const list = requireList(lists, listId);
+  if (!list.items.some((item) => item.id === itemId)) throw listItemNotFound();
+  const updated: LocalList = {
+    ...list,
+    items: list.items.filter((item) => item.id !== itemId),
+    updatedAt: new Date().toISOString(),
+  };
+  writeAll(userId, lists.map((l) => (l.id === listId ? updated : l)));
+}
+
+// eslint-disable-next-line @typescript-eslint/require-await -- async so requireList's throw surfaces as a rejected promise
+export async function reorderLocalListItems(
+  userId: string,
+  listId: string,
+  orderedItemIds: readonly string[],
+): Promise<ListDetailResponse> {
+  const lists = readAll(userId);
+  const list = requireList(lists, listId);
+
+  const positionById = new Map(orderedItemIds.map((id, index) => [id, index]));
+  const fallbackBase = orderedItemIds.length;
+  const reordered = list.items
+    .map((item, index) => ({
+      item: { ...item, position: positionById.get(item.id) ?? fallbackBase + index },
+    }))
+    .map(({ item }) => item)
+    .sort((a, b) => a.position - b.position);
+
+  const updated: LocalList = { ...list, items: reordered, updatedAt: new Date().toISOString() };
+  writeAll(userId, lists.map((l) => (l.id === listId ? updated : l)));
+  return toDetail(updated);
+}

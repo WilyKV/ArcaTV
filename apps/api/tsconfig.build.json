@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    // Keep the incremental build cache INSIDE outDir so nest-cli's
+    // `deleteOutDir: true` purges it together with the emitted files. If the
+    // cache lived outside dist (its default location, the package root), a
+    // `deleteOutDir` would wipe dist/main.js while the stale cache still
+    // claimed it was up to date — tsc would then skip re-emitting it and Nest
+    // would crash at startup with `Cannot find module dist/main`.
+    "tsBuildInfoFile": "./dist/tsconfig.build.tsbuildinfo"
+  },
+  "include": ["src"],
+  "exclude": ["**/*.spec.ts", "**/*.test.ts", "test", "prisma"]
+}

@@ -1,0 +1,825 @@
+{
+  "app": {
+    "name": "ArcaTV",
+    "loading": "Chargement de l'application…"
+  },
+  "landing": {
+    "privateLabel": "Projet personnel sur invitation",
+    "title": "Ton suivi de films et séries",
+    "description": "ArcaTV rassemble ta liste à voir, tes films regardés et ta progression par épisode. Tu peux aussi importer ton historique de visionnage.",
+    "access": "Cette instance est privée et le restera. Elle est réservée aux personnes déjà invitées.",
+    "signIn": "Se connecter",
+    "source": "Consulter le code source",
+    "preview": "Aperçu de la médiathèque",
+    "fictional": "Exemple fictif",
+    "previewSeries": "Les Veilleurs d’Astrée",
+    "previewEpisodes": "{{watched}} épisodes vus sur {{total}}",
+    "previewMovie": "Une nuit sur l’estuaire",
+    "previewSignal": "Le Dernier Signal",
+    "previewDunes": "Par-delà les dunes",
+    "licenseTitle": "Code sous licence libre",
+    "licenseDescription": "Le code d’ArcaTV est sous licence GNU AGPL 3.0. Cette licence permet à chacun de réutiliser le code et d’héberger sa propre instance.",
+    "contact": "Contacter l’équipe ArcaTV",
+    "thirdPartyLicenses": "Licences tierces"
+  },
+  "common": {
+    "loading": "Chargement…",
+    "pagination": {
+      "previous": "Précédent",
+      "next": "Suivant",
+      "pageIndicator": "Page {{page}} / {{total}}"
+    }
+  },
+  "nav": {
+    "home": "Accueil",
+    "library": "Bibliothèque",
+    "media": "Médiathèque",
+    "search": "Recherche",
+    "favorites": "Favoris",
+    "lists": "Listes",
+    "import": "Import",
+    "connections": "Importer un historique",
+    "stats": "Statistiques",
+    "calendar": "Calendrier",
+    "blindTest": "Blind test",
+    "logout": "Déconnexion",
+    "shows": "Séries",
+    "movies": "Films",
+    "explore": "Explorer",
+    "profile": "Profil",
+    "more": "Autre",
+    "settings": "Réglages",
+    "admin": "Administration",
+    "primary": "Navigation principale"
+  },
+  "blindTest": {
+    "title": "Blind test",
+    "setup": {
+      "intro": "Génère une partie à partir de tes propres séries et films. Choisis le nombre de titres, le mode et la difficulté, puis lance !",
+      "available": "{{count}} disponibles",
+      "sectionSelection": "Ma sélection",
+      "sectionGame": "Le jeu",
+      "suddenDeath": "Mort subite",
+      "suddenDeathHint": "La partie s'arrête à la première erreur.",
+      "challengeBanner": "On t'a défié ! Mêmes réglages, à toi de jouer.",
+      "acceptChallenge": "Relever le défi",
+      "badgeCount": "{{earned}}/{{total}} badges",
+      "source": "Puiser dans",
+      "sources": {
+        "watched": "Ce que j'ai vu",
+        "completed": "Terminés uniquement",
+        "all": "Toute ma bibliothèque"
+      },
+      "mediaFilter": "Type",
+      "mediaFilters": {
+        "both": "Séries + Films",
+        "show": "Séries",
+        "movie": "Films"
+      },
+      "showCount": "Nombre de séries",
+      "movieCount": "Nombre de films",
+      "visualModes": "Mode de devinette",
+      "visualModeOptions": {
+        "poster": "Affiche floutée",
+        "synopsis": "Synopsis caviardé",
+        "audio": "Extrait audio"
+      },
+      "players": "Joueurs (passe-le-téléphone)",
+      "playersHint": "Chacun son tour : le téléphone passe de main en main.",
+      "historyTitle": "Historique",
+      "answerMode": "Réponse",
+      "answerModes": {
+        "mcq": "QCM (4 choix)",
+        "free": "Saisie libre",
+        "selfEval": "Auto-évaluation"
+      },
+      "difficulty": "Difficulté",
+      "difficulties": {
+        "easy": "Facile",
+        "normal": "Normal",
+        "hard": "Difficile"
+      },
+      "timer": "Chrono : {{seconds}} s",
+      "ratingMin": "Note minimale",
+      "ratingAny": "Toutes",
+      "start": "Lancer ({{count}} manches)",
+      "daily": "Défi du jour",
+      "notEnough": "Pas assez de titres pour ces réglages.",
+      "bestScore": "Meilleur score : {{score}}",
+      "gamesPlayed": "{{count}} partie(s) jouée(s)",
+      "emptyTitle": "Aucun titre à deviner",
+      "emptyDescription": "Ajoute des séries et des films vus à ta bibliothèque pour lancer un blind test.",
+      "emptyCta": "Aller à ma bibliothèque"
+    },
+    "play": {
+      "roundProgress": "Manche {{current}} / {{total}}",
+      "score": "Score : {{score}}",
+      "combo": "Combo ×{{count}}",
+      "quit": "Quitter",
+      "guessPrompt": "Devine le titre avant la fin du chrono !",
+      "emptyPlaylist": "Cette playlist est vide.",
+      "back": "Retour",
+      "player": "Joueur {{number}}",
+      "ready": "Prépare-toi…",
+      "begin": "Commencer",
+      "continue": "Suivant"
+    },
+    "player": {
+      "synopsisLabel": "Synopsis",
+      "play": "Écouter",
+      "pause": "Pause",
+      "correct": "Bonne réponse !",
+      "wrong": "Raté !",
+      "skipped": "Passé",
+      "timeout": "Temps écoulé",
+      "next": "Manche suivante",
+      "selfEvalQuestion": "Avais-tu trouvé ?",
+      "iGotIt": "J'avais trouvé ✓",
+      "iMissedIt": "Raté ✗",
+      "guessPlaceholder": "Titre de la série ou du film…",
+      "validate": "Valider",
+      "reveal": "Révéler la réponse",
+      "skip": "Passer"
+    },
+    "results": {
+      "title": "Partie terminée",
+      "newBest": "Nouveau record !",
+      "score": "Score",
+      "accuracy": "Réussite",
+      "correct": "Bonnes réponses",
+      "bestCombo": "Meilleur combo",
+      "replaySame": "Rejouer cette partie",
+      "replayMissed": "Rejouer les {{count}} ratées",
+      "newGame": "Nouvelle partie",
+      "share": "Partager le défi",
+      "shareCopied": "Lien copié !",
+      "shareFallback": "Copie ce lien pour défier un ami :",
+      "badgesUnlocked": "Badges débloqués !",
+      "rankingTitle": "Classement",
+      "playerCorrect": "{{correct}}/{{rounds}} bonnes",
+      "missedTitle": "Manches ratées"
+    },
+    "badges": {
+      "bt-first-game": "Première manche",
+      "bt-games-10": "Habitué (10 parties)",
+      "bt-games-50": "Vétéran (50 parties)",
+      "bt-score-500": "500 points",
+      "bt-score-2000": "2000 points",
+      "bt-combo-5": "Combo ×5",
+      "bt-combo-10": "Combo ×10",
+      "bt-correct-100": "100 bonnes réponses",
+      "bt-perfect": "Sans faute"
+    },
+    "challenge": {
+      "title": "Un ami te défie",
+      "rounds": "{{count}} manches identiques",
+      "scoreToBeat": "Score à battre : {{score}}",
+      "decline": "Non merci, configurer ma partie",
+      "won": "Gagné ! {{score}} contre {{target}} 🏆",
+      "lost": "Perdu… {{score}} contre {{target}}"
+    }
+  },
+  "connections": {
+    "title": "Importer un historique",
+    "intro": "Ajoute à ta bibliothèque les titres que tu as regardés sur tes plateformes à partir d’un fichier CSV.",
+    "openService": "Ouvrir {{name}}",
+    "privacy": "Le fichier, les noms de profils et les dates restent sur ton appareil. Si tu continues, seuls les titres de la sélection sont recherchés via ArcaTV et TMDB.",
+    "import": {
+      "title": "Choisis le service où récupérer ton historique",
+      "subtitle": "Une fois le fichier obtenu, sélectionne-le puis vérifie les résultats avant de les ajouter.",
+      "provider": "Plateforme d’origine",
+      "other": "Autre source CSV"
+    },
+    "csv": {
+      "selectFile": "Choisir un fichier .csv",
+      "resolving": "Recherche des titres dans le catalogue…",
+      "summary": "{{matched}} titre(s) trouvé(s), {{unmatched}} non reconnu(s).",
+      "batch": "{{count}} titre(s) à rechercher maintenant sur {{remaining}} restant(s).",
+      "profile": "Profil Netflix à importer",
+      "chooseProfile": "Choisis le profil autorisé",
+      "useProfile": "Continuer avec ce profil",
+      "profilePermission": "Je confirme que cet historique est le mien ou que la personne concernée m’a autorisé à l’importer.",
+      "statusExplanation": "Les titres confirmés sont ajoutés en cours de visionnage. Tu peux ensuite les marquer comme terminés dans ta bibliothèque.",
+      "match": "Correspondance dans le catalogue",
+      "next": "Titres suivants",
+      "skip": "Passer aux titres suivants",
+      "import": "Importer {{count}} titre(s)",
+      "cancel": "Annuler",
+      "restart": "Recommencer",
+      "done": "{{added}} titre(s) dans ta bibliothèque, y compris les titres déjà présents. {{failed}} échec(s).",
+      "unmatchedTitle": "{{count}} titre(s) non reconnu(s)",
+      "from": "depuis « {{title}} »",
+      "type": {
+        "show": "Série",
+        "movie": "Film"
+      },
+      "error": {
+        "parse": "Ce format n’est pas reconnu. Sélectionne le CSV d’activité Netflix ou un fichier contenant uniquement les colonnes Titre et Date, selon la plateforme choisie.",
+        "empty": "Aucun titre trouvé dans ce fichier.",
+        "size": "Choisis un fichier CSV de 5 Mo maximum.",
+        "catalog": "La recherche a été interrompue. Vérifie ta connexion ou réessaie dans une minute. Les titres restants sont conservés sur cette page."
+      },
+      "search": "Rechercher les titres",
+      "reading": "Lecture du fichier…"
+    },
+    "services": {
+      "netflix": {
+        "how": "Dans ton profil Netflix, ouvre « Activité de visionnage », puis « Télécharger tout ». Si tu as demandé une copie de tes données à Netflix, extrais uniquement ViewingActivity.csv et sélectionne ton profil à l’étape suivante."
+      },
+      "prime": {
+        "how": "Demande tes données Amazon et vérifie si le dossier Prime Video contient un historique. Si les colonnes diffèrent, prépare un CSV Titre,Date avec les données de visionnage que tu veux importer."
+      },
+      "canal": {
+        "how": "Demande une copie de tes données en précisant que tu recherches les programmes regardés. Si tu obtiens un fichier exploitable, prépare les seules colonnes Titre et Date pour ArcaTV."
+      },
+      "ocs": {
+        "how": "Si ton ancien compte OCS a migré chez CANAL+, commence par le parcours CANAL+. Sinon, demande ton historique au distributeur qui gère ton abonnement. Si tu récupères des titres et des dates, prépare un CSV avec les colonnes Titre et Date."
+      },
+      "other": {
+        "how": "Prépare deux colonnes dans ton fichier CSV. En-tête : Titre,Date. Exemple de ligne : Exemple,2026-12-01. Garde uniquement les données du profil autorisé."
+      }
+    }
+  },
+  "more": {
+    "title": "Autre"
+  },
+  "admin": {
+    "invite": {
+      "title": "Inviter un proche",
+      "hint": "Le lien expire après 48 heures et fonctionne avec l’adresse renseignée. Ajoute d’abord cette adresse à la liste privée de l’instance.",
+      "generate": "Générer le lien",
+      "share": "Lien à transmettre en privé",
+      "error": "Impossible de créer le lien. Vérifie que cette adresse figure sur la liste privée."
+    },
+    "title": "Espace administrateur",
+    "forbidden": "Accès réservé aux administrateurs.",
+    "loading": "Chargement…",
+    "error": "Impossible de charger les données.",
+    "avatars": {
+      "title": "Avatars",
+      "label": "Nom",
+      "image": "Image",
+      "add": "Ajouter",
+      "delete": "Supprimer",
+      "empty": "Aucun avatar personnalisé pour l'instant.",
+      "error": "L'ajout de l'avatar a échoué.",
+      "tooLarge": "Image trop lourde (max ~256 Ko)."
+    },
+    "overview": {
+      "users": "Utilisateurs",
+      "usersTotal": "Total",
+      "usersActive": "Actifs",
+      "usersAdmins": "Admins",
+      "users2fa": "Avec 2FA",
+      "usersNew": "Nouveaux (30 j)",
+      "usersDeleted": "Supprimés",
+      "content": "Contenu",
+      "trackedItems": "Éléments suivis",
+      "episodeWatches": "Épisodes vus",
+      "ratings": "Notes",
+      "lists": "Listes",
+      "favorites": "Favoris",
+      "imports": "Imports",
+      "importsTotal": "Total",
+      "importsCompleted": "Terminés",
+      "importsErrors": "Avec erreurs",
+      "importsPending": "En attente",
+      "importsProcessing": "En cours",
+      "importsFailed": "Échoués"
+    },
+    "users": {
+      "title": "Gestion des utilisateurs",
+      "search": "Rechercher (email ou nom)",
+      "colUser": "Utilisateur",
+      "colContent": "Contenu",
+      "colRole": "Rôle",
+      "colActions": "Actions",
+      "roleAdmin": "Admin",
+      "roleUser": "Utilisateur",
+      "promote": "Promouvoir admin",
+      "demote": "Retirer admin",
+      "deleted": "Compte supprimé",
+      "total": "{{count}} utilisateur(s)",
+      "prev": "Précédent",
+      "next": "Suivant"
+    }
+  },
+  "settings": {
+    "title": "Réglages du compte",
+    "storage": {
+      "cloudTitle": "Stockage cloud activé",
+      "cloudBody": "Vos données sont sauvegardées en toute sécurité sur nos serveurs et synchronisées sur tous vos appareils.",
+      "localTitle": "Stockage local (100 % sur cet appareil)",
+      "localBody": "ArcaTV est gratuit et « local-first » : votre bibliothèque, votre suivi, vos notes et vos listes sont enregistrés uniquement dans ce navigateur. Pensez à exporter vos données régulièrement — vider le cache du navigateur ou changer d'appareil effacerait ces informations."
+    },
+    "backup": {
+      "title": "Sauvegarde & restauration",
+      "localBody": "Votre bibliothèque vit uniquement dans ce navigateur. Exportez-la régulièrement comme sauvegarde — vous pourrez la restaurer ici ou sur un autre appareil.",
+      "exportButton": "Exporter mes données (.json)",
+      "importButton": "Restaurer une sauvegarde",
+      "importSuccess": "Restauration terminée — {{count}} élément(s) ajouté(s).",
+      "importError": "Ce fichier n'est pas une sauvegarde ArcaTV valide.",
+      "cloudNote": "Vos données sont sauvegardées et synchronisées sur nos serveurs : aucune sauvegarde manuelle n'est nécessaire. Vous pouvez toutefois télécharger une copie de vos données à tout moment (RGPD).",
+      "cloudExportButton": "Télécharger mes données (.json)",
+      "cloudExporting": "Préparation…",
+      "cloudExportSuccess": "Vos données ont été téléchargées.",
+      "cloudExportError": "Le téléchargement de vos données a échoué. Réessayez."
+    },
+    "password": {
+      "title": "Modifier le mot de passe",
+      "currentLabel": "Mot de passe actuel",
+      "newLabel": "Nouveau mot de passe",
+      "confirmLabel": "Confirmer le nouveau mot de passe",
+      "submit": "Mettre à jour le mot de passe",
+      "success": "Mot de passe mis à jour.",
+      "errorCurrentRequired": "Veuillez saisir votre mot de passe actuel.",
+      "errorWeak": "Le nouveau mot de passe ne respecte pas les critères de sécurité (12+ caractères, majuscule, minuscule, chiffre et caractère spécial).",
+      "errorMismatch": "Les deux nouveaux mots de passe ne correspondent pas."
+    },
+    "twoFactor": {
+      "title": "Double authentification (2FA)",
+      "description": "Une confirmation réussie ferme les sessions ouvertes. Reconnecte-toi ensuite avec le facteur actif.",
+      "enabled": "La double authentification est activée sur votre compte.",
+      "disabled": "La double authentification est désactivée.",
+      "enable": "Activer la 2FA",
+      "disable": "Désactiver la 2FA",
+      "scan": "Scannez ce QR code (ou saisissez la clé) dans votre application d'authentification, puis entrez le code à 6 chiffres pour confirmer.",
+      "secretLabel": "Clé secrète",
+      "codeLabel": "Code à 6 chiffres",
+      "confirm": "Confirmer et activer",
+      "errorInvalidCode": "Code invalide. Réessayez.",
+      "enableSuccess": "Double authentification activée.",
+      "disableSuccess": "Double authentification désactivée.",
+      "currentPasswordLabel": "Mot de passe (pour confirmer)",
+      "currentCodeLabel": "Code de ton application actuelle",
+      "replace": "Remplacer mon application 2FA"
+    }
+  },
+  "pwa": {
+    "install": "Installer l'application"
+  },
+  "home": {
+    "title": "Bienvenue sur ArcaTV",
+    "subtitle": "Votre bibliothèque de séries et de films, bientôt ici.",
+    "status": "Statut de l'API",
+    "shows": "Séries",
+    "favoriteShows": "Séries préférées",
+    "movies": "Films",
+    "seeMore": "Voir plus",
+    "emptyTitle": "Votre séance vous attend",
+    "emptyDescription": "Importez vos données ou recherchez une série ou un film pour commencer à suivre votre progression.",
+    "welcome": {
+      "eyebrow": "Bienvenue sur ArcaTV",
+      "title": "Votre bibliothèque de séries et films, rien qu'à vous.",
+      "subtitle": "Suivez ce que vous regardez, notez, listez, et retrouvez vos prochains épisodes — sans pub, sans compte à rallonge. Vos données restent chez vous.",
+      "ctaImport": "Importer mes données ↓",
+      "ctaExplore": "Explorer le catalogue",
+      "freeTag": "Gratuit & 100 % local — aucune donnée envoyée",
+      "local": {
+        "title": "Stockage local",
+        "body": "Votre bibliothèque, votre progression, vos notes et vos listes sont enregistrées uniquement dans ce navigateur : rapide, privé, gratuit. Pensez à exporter une sauvegarde régulièrement."
+      },
+      "import": {
+        "title": "Importez vos données",
+        "body": "Récupérez votre historique TV Time via l'export RGPD (.zip) — séries, films, favoris, notes et listes. D'autres sources arriveront.",
+        "cta": "Importer maintenant"
+      },
+      "start": "Commencer"
+    }
+  },
+  "health": {
+    "loading": "Vérification de la connexion à l'API…",
+    "ok": "API opérationnelle",
+    "error": "API indisponible"
+  },
+  "tracking": {
+    "status": {
+      "PLANNED": "À voir",
+      "WATCHING": "En cours",
+      "PAUSED": "En pause",
+      "COMPLETED": "Terminé",
+      "DROPPED": "Abandonné"
+    },
+    "episodeCode": "S{{s}}E{{e}}",
+    "nextEpisode": "Prochain épisode : {{code}} — {{title}}",
+    "untitledEpisode": "Épisode sans titre",
+    "markWatched": "J'ai regardé",
+    "upToDate": "Vous êtes à jour !",
+    "markSeasonWatched": "Marquer la saison {{number}} vue",
+    "inLibrary": "Dans votre bibliothèque"
+  },
+  "library": {
+    "title": "Bibliothèque",
+    "filtersToggle": "Filtres et tri",
+    "resetFilters": "Réinitialiser",
+    "filterLabel": "Statut",
+    "filterAll": "Tous",
+    "emptyTitle": "Votre bibliothèque est vide",
+    "emptyDescription": "Ajoutez des séries ou des films depuis la recherche pour commencer à suivre votre progression.",
+    "emptyCta": "Rechercher un titre",
+    "mediaTypeFilterLabel": "Type",
+    "mediaTypeAll": "Tous",
+    "ratingFilterLabel": "Note minimale",
+    "ratingFilterAny": "Toutes",
+    "sortLabel": "Trier par",
+    "sort": {
+      "default": "Par défaut",
+      "title": "Titre",
+      "rating": "Note",
+      "progress": "Progression",
+      "updatedAt": "Dernière activité",
+      "addedAt": "Date d'ajout"
+    },
+    "orderLabel": "Ordre",
+    "order": {
+      "default": "Par défaut",
+      "asc": "Croissant",
+      "desc": "Décroissant"
+    },
+    "searchLabel": "Rechercher dans ma bibliothèque",
+    "viewGrid": "Grille",
+    "viewList": "Liste",
+    "viewToggleLabel": "Affichage"
+  },
+  "favorites": {
+    "add": "Ajouter aux favoris",
+    "remove": "Retirer des favoris",
+    "title": "Favoris",
+    "emptyTitle": "Vous n'avez aucun favori",
+    "emptyDescription": "Ajoutez des séries ou des films depuis la recherche pour les retrouver ici.",
+    "emptyCta": "Rechercher un titre"
+  },
+  "import": {
+    "title": "Importer vos données",
+    "intro": "Importez l'export de vos données personnelles TV Time (archive .zip) pour retrouver vos séries, films, favoris, notes et listes.",
+    "selectFile": "Fichier d'export (.zip)",
+    "upload": "Importer",
+    "uploadDisabledActive": "Un import est en cours. Patientez qu'il se termine avant d'en lancer un nouveau.",
+    "empty": "Aucun import pour le moment.",
+    "history": {
+      "title": "Historique des imports"
+    },
+    "errors": {
+      "invalidType": "Le fichier doit être une archive .zip.",
+      "fileTooLarge": "Le fichier est trop volumineux (maximum {{maxMb}} Mo)."
+    },
+    "status": {
+      "PENDING": "En attente",
+      "PROCESSING": "En cours",
+      "COMPLETED": "Terminé",
+      "COMPLETED_WITH_ERRORS": "Terminé avec des erreurs",
+      "FAILED": "Échoué"
+    },
+    "progress": {
+      "records": "{{done}} / {{total}} enregistrements traités",
+      "label": "Progression de l'import",
+      "processedOnly": "{{done}} enregistrements traités"
+    },
+    "report": {
+      "success": "Import terminé avec succès.",
+      "withErrors": "Import terminé, mais certains éléments n'ont pas pu être résolus.",
+      "failed": "L'import a échoué.",
+      "processed": "{{count}} enregistrements traités",
+      "unresolved": "{{count}} enregistrements non résolus",
+      "summary": {
+        "shows": "Séries",
+        "episodes": "Épisodes vus",
+        "movies": "Films",
+        "favorites": "Favoris",
+        "ratings": "Notes",
+        "lists": "Listes"
+      }
+    },
+    "unresolved": {
+      "title": "{{count}} enregistrements à vérifier",
+      "download": "Télécharger (CSV)",
+      "retry": "Réessayer",
+      "retrying": "Nouvel essai…",
+      "markResolved": "Marquer comme résolu",
+      "column": {
+        "row": "Ligne",
+        "file": "Fichier",
+        "reason": "Raison"
+      },
+      "search": "Rechercher ce titre",
+      "unknownTitle": "Titre inconnu",
+      "empty": "Aucun enregistrement non résolu."
+    }
+  },
+  "ratings": {
+    "title": "Votre note",
+    "rateLabel": "Noter {{n}}/10",
+    "remove": "Retirer ma note"
+  },
+  "comments": {
+    "title": "Votre commentaire",
+    "placeholder": "Écrivez ce que vous avez pensé de ce titre…",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "edit": "Modifier",
+    "remove": "Supprimer"
+  },
+  "lists": {
+    "title": "Listes",
+    "emptyTitle": "Vous n'avez aucune liste",
+    "emptyDescription": "Créez une liste pour regrouper des séries ou des films.",
+    "itemCount_one": "{{count}} élément",
+    "itemCount_other": "{{count}} éléments",
+    "delete": "Supprimer",
+    "create": "Créer",
+    "nameLabel": "Nom de la liste",
+    "descriptionLabel": "Description (optionnelle)",
+    "notFound": "Cette liste est introuvable.",
+    "removeItem": "Retirer",
+    "moveUp": "Monter",
+    "moveDown": "Descendre",
+    "rename": "Renommer",
+    "emptyItems": "Cette liste ne contient aucun élément.",
+    "chooseList": "Choisir une liste",
+    "addToList": "Ajouter à la liste",
+    "noListsYet": "Vous n'avez aucune liste. Créez-en une pour pouvoir y ajouter des éléments.",
+    "added": "Ajouté à la liste."
+  },
+  "login": {
+    "title": "Connexion"
+  },
+  "register": {
+    "title": "Inscription"
+  },
+  "search": {
+    "inputLabel": "Rechercher une série ou un film",
+    "emptyPrompt": "Commencez à taper pour rechercher une série ou un film.",
+    "noResults": "Aucun résultat pour cette recherche.",
+    "trending": "Tendances de la semaine",
+    "recommendations": "Recommandé pour vous",
+    "recommendationsHint": "D'après vos favoris."
+  },
+  "media": {
+    "title": "Médiathèque",
+    "searchLabel": "Rechercher une série ou un film",
+    "mineHeading": "Ma médiathèque",
+    "mineEmptySearch": "Aucun titre suivi ne correspond à ta recherche.",
+    "discoverHeading": "À découvrir ailleurs",
+    "discoverHint": "Résultats du catalogue que tu ne suis pas encore.",
+    "discoverEmpty": "Aucun autre résultat dans le catalogue.",
+    "filter": {
+      "label": "Type de contenu",
+      "all": "Tous",
+      "shows": "Séries",
+      "movies": "Films"
+    },
+    "type": {
+      "show": "Série",
+      "movie": "Film"
+    },
+    "notFound": "Ce titre est introuvable.",
+    "season": "Saison {{number}}",
+    "episodesCount_one": "{{count}} épisode",
+    "episodesCount_other": "{{count}} épisodes",
+    "addToLibrary": "Ajouter à ma bibliothèque",
+    "addedToLibrary": "Ajouté à votre bibliothèque",
+    "showMore": "Voir plus",
+    "showLess": "Voir moins",
+    "tmdbDetails": "Plus d'infos sur TMDB",
+    "tmdbAttribution": "Données fournies par TMDB",
+    "actions": {
+      "toWatch": "À voir",
+      "watched": "Déjà regardé"
+    },
+    "episodes": {
+      "specials": "Épisodes spéciaux",
+      "markSeason": "Marquer la saison vue",
+      "untitled": "Épisode {{number}} sans titre",
+      "toggleWatched": "Marquer vu/non vu"
+    },
+    "whereToWatch": {
+      "title": "Où regarder",
+      "flatrate": "En streaming",
+      "rent": "En location",
+      "buy": "À l'achat",
+      "unavailable": "Indisponible en streaming pour le moment",
+      "showMore": "Voir {{count}} de plus",
+      "showLess": "Voir moins"
+    }
+  },
+  "auth": {
+    "register": {
+      "invitationHint": "Crée ton compte avec l’adresse qui a reçu cette invitation.",
+      "title": "Créer un compte",
+      "displayNameLabel": "Nom affiché",
+      "emailLabel": "Adresse e-mail",
+      "passwordLabel": "Mot de passe",
+      "submit": "Créer mon compte",
+      "loginLink": "J'ai déjà un compte"
+    },
+    "login": {
+      "title": "Connexion",
+      "emailLabel": "Adresse e-mail",
+      "passwordLabel": "Mot de passe",
+      "totpLabel": "Code de double authentification",
+      "submit": "Se connecter",
+      "registerLink": "Créer un compte",
+      "intro": "Retrouve tes séries, tes films et ton prochain épisode au même endroit."
+    }
+  },
+  "stats": {
+    "title": "Statistiques",
+    "watchTime": "Temps de visionnage",
+    "months": "mois",
+    "days": "jours",
+    "hours": "heures",
+    "episodesWatched": "Épisodes vus",
+    "showsWatched": "Séries",
+    "moviesWatched": "Films",
+    "seriesSection": "Séries",
+    "moviesSection": "Films",
+    "timeSpent": "Temps passé",
+    "thisWeek": "Cette semaine",
+    "thisMonth": "Ce mois-ci",
+    "hoursPerMonth": "Heures par mois",
+    "episodesPerWeek": "Épisodes par semaine",
+    "topMarathons": "Plus longs marathons",
+    "marathonDate": "Jour",
+    "marathonEpisodes": "Épisodes",
+    "marathonTime": "Durée",
+    "noMarathons": "Pas encore de marathon — enchaînez quelques épisodes dans la journée !",
+    "hoursShort": "{{h}} h",
+    "minutesShort": "{{m}} min",
+    "hoursMinutesShort": "{{h}} h {{m}} min",
+    "episodesShort": "{{count}} ép."
+  },
+  "calendar": {
+    "title": "À venir",
+    "empty": "Aucun épisode à venir pour vos séries suivies.",
+    "prev": "Mois précédent",
+    "next": "Mois suivant",
+    "today": "Aujourd'hui"
+  },
+  "profile": {
+    "editButton": "Modifier",
+    "level": {
+      "title": "Niveau {{level}}",
+      "progress": "{{percent}} % vers le niveau {{next}}"
+    },
+    "listItemCount": "{{n}} éléments",
+    "emptyLists": "Vous n'avez pas encore de liste.",
+    "stats": {
+      "following": "Abonnements",
+      "followers": "Abonnés",
+      "comments": "Commentaires"
+    },
+    "sections": {
+      "stats": "Statistiques",
+      "lists": "Mes listes",
+      "shows": "Séries",
+      "favoriteShows": "Séries préférées",
+      "movies": "Films",
+      "favoriteMovies": "Films préférés"
+    },
+    "edit": {
+      "title": "Modifier le profil",
+      "displayName": "Nom affiché",
+      "banner": "Bannière",
+      "bannerNone": "Aucune",
+      "save": "Enregistrer",
+      "cancel": "Annuler"
+    }
+  },
+  "gamification": {
+    "sectionTitle": "Ma progression",
+    "sectionSummary": "Niveau {{level}} · {{earned}}/{{total}} badges",
+    "show": "Afficher",
+    "hide": "Masquer",
+    "earned": "Obtenu",
+    "celebrationTitle": "Félicitations !",
+    "celebrationBody": "Vous venez de débloquer un nouveau badge :",
+    "celebrationClose": "Génial !",
+    "badgesTitle": "Badges",
+    "badgesCount": "{{earned}}/{{total}} obtenus",
+    "challengesTitle": "Défis du jour",
+    "challengesDone": "{{done}}/{{total}} réussis",
+    "pointsTitle": "Comment gagner des points",
+    "pointsIntro": "Votre niveau vient de votre activité. Chaque action rapporte de l'XP :",
+    "pointsEarned": "{{xp}} XP",
+    "points": {
+      "runtime": "{{xp}} XP par minute regardée",
+      "episodes": "{{xp}} XP par épisode terminé",
+      "movies": "{{xp}} XP par film terminé",
+      "ratings": "{{xp}} XP par note donnée",
+      "comments": "{{xp}} XP par commentaire écrit",
+      "referrals": "{{xp}} XP par ami parrainé"
+    },
+    "avatarTitle": "Construis ton avatar",
+    "avatarPreview": "Aperçu de l'avatar",
+    "avatarFrameHint": "Le contour évolue automatiquement avec ton niveau.",
+    "avatarRandomize": "Aléatoire",
+    "avatarCategory": {
+      "top": "Cheveux",
+      "hairColor": "Couleur cheveux",
+      "eyes": "Yeux",
+      "eyebrow": "Sourcils",
+      "mouth": "Bouche",
+      "nose": "Nez",
+      "skin": "Peau",
+      "facialHair": "Barbe",
+      "facialHairColor": "Couleur barbe",
+      "clothe": "Vêtement",
+      "clotheColor": "Couleur vêtement",
+      "graphic": "Motif",
+      "accessories": "Lunettes"
+    },
+    "challenges": {
+      "watch-1-episode": "Regarder 1 épisode",
+      "watch-2-episodes": "Regarder 2 épisodes",
+      "watch-3-episodes": "Regarder 3 épisodes",
+      "watch-5-episodes": "Regarder 5 épisodes",
+      "watch-30-minutes": "Regarder 30 minutes",
+      "watch-45-minutes": "Regarder 45 minutes",
+      "watch-60-minutes": "Regarder 1 heure",
+      "watch-90-minutes": "Regarder 90 minutes",
+      "watch-120-minutes": "Regarder 2 heures"
+    },
+    "badges": {
+      "first-episode": { "name": "Premier épisode", "desc": "Regarder son 1er épisode" },
+      "episodes-50": { "name": "Sérievore", "desc": "50 épisodes vus" },
+      "episodes-250": { "name": "Accro aux séries", "desc": "250 épisodes vus" },
+      "episodes-1000": { "name": "Légende du canapé", "desc": "1000 épisodes vus" },
+      "first-movie": { "name": "Première séance", "desc": "Regarder son 1er film" },
+      "movies-25": { "name": "Cinéphile", "desc": "25 films vus" },
+      "movies-100": { "name": "Critique de cinéma", "desc": "100 films vus" },
+      "shows-5": { "name": "Collectionneur", "desc": "5 séries suivies" },
+      "shows-25": { "name": "Bibliothèque vivante", "desc": "25 séries suivies" },
+      "hours-24": { "name": "Un jour entier", "desc": "24 heures de visionnage" },
+      "hours-100": { "name": "Marathonien", "desc": "100 heures de visionnage" },
+      "hours-500": { "name": "Maître du temps", "desc": "500 heures de visionnage" },
+      "first-rating": { "name": "Premier avis", "desc": "Donner sa 1re note" },
+      "ratings-25": { "name": "Juré", "desc": "25 notes données" },
+      "ratings-100": { "name": "Grand jury", "desc": "100 notes données" },
+      "first-comment": { "name": "Première plume", "desc": "Écrire son 1er commentaire" },
+      "comments-25": { "name": "Chroniqueur", "desc": "25 commentaires écrits" },
+      "level-5": { "name": "Niveau 5", "desc": "Atteindre le niveau 5" },
+      "level-10": { "name": "Niveau 10", "desc": "Atteindre le niveau 10" },
+      "level-25": { "name": "Niveau 25", "desc": "Atteindre le niveau 25" },
+      "referrals-1": { "name": "Parrain", "desc": "Parrainer 1 ami" },
+      "referrals-3": { "name": "Ambassadeur", "desc": "Parrainer 3 amis" },
+      "referrals-10": { "name": "Recruteur d'or", "desc": "Parrainer 10 amis" }
+    }
+  },
+  "referral": {
+    "title": "Parrainage",
+    "intro": "Partagez votre code : vos amis le saisissent et vous êtes tous les deux récompensés.",
+    "reward": "Vous gagnez 250 XP par ami parrainé, et votre filleul reçoit 250 XP de bienvenue.",
+    "loading": "Chargement…",
+    "copy": "Copier",
+    "copied": "Copié !",
+    "referredCount_one": "{{count}} personne parrainée",
+    "referredCount_other": "{{count}} personnes parrainées",
+    "redeemLabel": "Vous avez un code de parrainage ?",
+    "redeemPlaceholder": "Saisir un code",
+    "redeem": "Valider",
+    "redeemed": "Parrainage validé, merci !",
+    "errors": {
+      "notFound": "Ce code de parrainage est introuvable.",
+      "self": "Vous ne pouvez pas utiliser votre propre code.",
+      "already": "Vous avez déjà utilisé un code de parrainage."
+    }
+  },
+  "errors": {
+    "generic": "Une erreur est survenue. Réessayez.",
+    "auth": {
+      "EMAIL_ALREADY_EXISTS": "Cette adresse e-mail est déjà associée à un compte.",
+      "INVALID_CREDENTIALS": "Email ou mot de passe incorrect.",
+      "ACCOUNT_LOCKED": "Compte temporairement verrouillé, réessayez plus tard.",
+      "TWO_FACTOR_REQUIRED": "Saisissez le code de votre application d'authentification.",
+      "TWO_FACTOR_INVALID": "Code de double authentification invalide ou expiré."
+    }
+  },
+  "accountDeletion": {
+    "title": "Supprimer mon compte",
+    "description": "La suppression efface ton compte et les données de bibliothèque rattachées sur ArcaTV. Elle efface aussi les données ArcaTV de ce compte dans ce navigateur. Pense à exporter tes données dans les réglages au préalable et à effacer les copies conservées sur tes autres appareils.",
+    "confirm": "Je confirme la suppression définitive.",
+    "submit": "Supprimer définitivement",
+    "signIn": "Me connecter pour supprimer mon compte"
+  },
+  "privacy": {
+    "title": "Confidentialité et données",
+    "credits": "Sources du catalogue",
+    "justwatch": "Données de disponibilité fournies par JustWatch via TMDB.",
+    "account": {
+      "title": "Compte et sécurité",
+      "body": "ArcaTV utilise ton adresse e-mail et ton nom affiché pour gérer ton compte. Ton mot de passe est stocké sous forme de hachage. Un cookie de session permet de rester connecté."
+    },
+    "history": {
+      "title": "Bibliothèque et imports",
+      "body": "Tes réglages indiquent si ta bibliothèque est conservée dans ce navigateur ou synchronisée avec ArcaTV. Pour un CSV, le fichier est lu dans ton navigateur. Tu autorises la recherche des titres avant leur rapprochement avec le catalogue TMDB."
+    },
+    "providers": {
+      "title": "Services partenaires",
+      "body": "ArcaTV utilise TMDB pour identifier les titres et afficher les fiches et les affiches. L’import par fichier ne demande aucun mot de passe ni cookie de Netflix, Prime Video, CANAL+ ou OCS."
+    },
+    "rights": {
+      "title": "Gérer tes données",
+      "body": "Les réglages donnent accès à l’export et au parcours de suppression. Pour la bibliothèque locale, utilise l’export depuis chaque navigateur où tu as enregistré des données."
+    }
+  }
+}

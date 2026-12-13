@@ -1,0 +1,50 @@
+@import 'tailwindcss';
+
+/* Indeterminate progress bar used by the boot splash (SplashScreen.tsx). */
+@keyframes splash-slide {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+/* Blind-test micro-animations (pop-in for reveal/combo, gentle fade-up for
+   cards). Disabled under prefers-reduced-motion. */
+@keyframes bt-pop {
+  from {
+    transform: scale(0.85);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes bt-fade-up {
+  from {
+    transform: translateY(10px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.bt-animate-pop {
+  animation: bt-pop 220ms ease-out both;
+}
+
+.bt-animate-fade-up {
+  animation: bt-fade-up 260ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bt-animate-pop,
+  .bt-animate-fade-up {
+    animation: none;
+  }
+}

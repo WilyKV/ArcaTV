@@ -1,0 +1,472 @@
+// ArcaTV — initial data model (M0-T6).
+//
+// Scope note: entities are the "core" ones agreed in InitialPrompt.md §8. The
+// exact shape of ImportJob/ImportRecord's raw payload is intentionally generic
+// (Json) — the real GDPR export schema is not coded against yet (see
+// docs/import-schema.md); only bookkeeping (status, counters, idempotence key)
+// is modeled here. It will be refined in M1 once a real export is inspected.
+
+generator client {
+  provider = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TrackStatus {
+  PLANNED
+  WATCHING
+  PAUSED
+  COMPLETED
+  DROPPED
+
+  @@map("track_status")
+}
+
+enum ImportStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  COMPLETED_WITH_ERRORS
+  FAILED
+
+  @@map("import_status")
+}
+
+enum ImportRecordStatus {
+  PENDING
+  RESOLVED
+  UNRESOLVED
+  IGNORED
+
+  @@map("import_record_status")
+}
+
+model User {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  sessionVersion Int     @default(0) @map("session_version")
+  displayName  String    @map("display_name")
+  /// Profile banner: a reference to one of the user's tracked/favorite
+  /// show/movie (by TMDB id + media type). Both null = no banner chosen.
+  /// The frontend resolves the actual image from the referenced media; no
+  /// file is ever stored server-side.
+  bannerTmdbId    Int?    @map("banner_tmdb_id")
+  bannerMediaType String? @map("banner_media_type")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Soft-delete: rows are never physically removed on account deletion so
+  /// referential history (e.g. import audit trail) survives; application
+  /// queries must filter `deletedAt: null`.
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  /// Brute-force lockout bookkeeping (InitialPrompt.md §10). Reset to 0/null
+  /// on a successful login; incremented on a failed attempt, at which point
+  /// `lockedUntil` is (re)set once `failedLoginCount` reaches the configured
+  /// threshold — see account/domain/lockout-policy.ts.
+  failedLoginCount Int       @default(0) @map("failed_login_count")
+  lockedUntil      DateTime? @map("locked_until") @db.Timestamptz(3)
+
+  /// Admin flag: grants access to the admin panel AND cloud (DB) storage
+  /// regardless of the AUTH_ADMIN_EMAILS allowlist. Set from the console via
+  /// the `admin:set` script (apps/api/scripts/set-admin.ts), never from an API
+  /// route — there is no self-service promotion endpoint.
+  isAdmin      Boolean   @default(false) @map("is_admin")
+
+  /// Optional TOTP two-factor auth. `twoFactorSecret` holds the base32 shared
+  /// secret; `twoFactorEnabled` flips true only after the user confirms a first
+  /// valid code. Both null/false = 2FA off (the default).
+  twoFactorSecret  String?  @map("two_factor_secret")
+  twoFactorEnabled Boolean  @default(false) @map("two_factor_enabled")
+  twoFactorPendingSecret String? @map("two_factor_pending_secret")
+  twoFactorPendingUntil DateTime? @map("two_factor_pending_until") @db.Timestamptz(3)
+
+  /// Referral ("parrainage"): each user has a unique, shareable code (generated
+  /// lazily on first read). `referredById` records who referred this user — set
+  /// once, at most, when they redeem someone's code. Self-referral is rejected
+  /// in the use-case.
+  referralCode String? @unique @map("referral_code")
+  referredById String? @map("referred_by_id") @db.Uuid
+
+  refreshTokens  RefreshToken[]
+  trackedItems   TrackedItem[]
+  episodeWatches EpisodeWatch[]
+  ratings        Rating[]
+  lists          List[]
+  favorites      Favorite[]
+  importJobs     ImportJob[]
+  comments       Comment[]
+  following      Follow[]       @relation("follower")
+  followers      Follow[]       @relation("following")
+  referredBy     User?          @relation("referral", fields: [referredById], references: [id], onDelete: SetNull)
+  referred       User[]         @relation("referral")
+
+  @@index([referredById])
+  @@map("users")
+}
+
+/// A directed follow edge: `follower` follows `following`. Backs the profile
+/// "abonnements" (following count) / "abonnés" (followers count) stats.
+/// Self-follows are rejected by a hand-written CHECK constraint (Prisma has
+/// no declarative CHECK support), and the (follower, following) pair is
+/// unique so following twice is idempotent (catch P2002 — ADR-0010).
+model Follow {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  followerId  String   @map("follower_id") @db.Uuid
+  followingId String   @map("following_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  follower  User @relation("follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+  @@index([followingId])
+  @@map("follows")
+}
+
+model RefreshToken {
+  sessionVersion Int @default(0) @map("session_version")
+  id                String    @id @default(uuid(7)) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  /// Groups every token descending from the same original login. On reuse of
+  /// an already-rotated (revoked) token, the whole family is revoked — a
+  /// standard defense against refresh-token replay.
+  familyId          String    @map("family_id") @db.Uuid
+  tokenHash         String    @unique @map("token_hash")
+  issuedAt          DateTime  @default(now()) @map("issued_at") @db.Timestamptz(3)
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(3)
+  replacedByTokenId String?   @map("replaced_by_token_id") @db.Uuid
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+model Show {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  tmdbId        Int       @unique @map("tmdb_id")
+  tvdbId        Int?      @map("tvdb_id")
+  imdbId        String?   @map("imdb_id")
+  title         String
+  originalTitle String?   @map("original_title")
+  overview      String?
+  posterPath    String?   @map("poster_path")
+  firstAirDate  DateTime? @map("first_air_date") @db.Date
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Last time this row's fields were refreshed from TMDB — drives
+  /// GetOrSyncShowUseCase's freshness TTL check (catalog module, M1 prereq).
+  metadataSyncedAt DateTime? @map("metadata_synced_at") @db.Timestamptz(3)
+
+  seasons      Season[]
+  trackedItems TrackedItem[]
+  ratings      Rating[]
+  listItems    ListItem[]
+  favorites    Favorite[]
+
+  @@index([tvdbId])
+  @@index([imdbId])
+  @@map("shows")
+}
+
+model Season {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  showId       String    @map("show_id") @db.Uuid
+  seasonNumber Int       @map("season_number")
+  tmdbId       Int?      @map("tmdb_id")
+  title        String?
+  overview     String?
+  posterPath   String?   @map("poster_path")
+  airDate      DateTime? @map("air_date") @db.Date
+  /// See Show.metadataSyncedAt.
+  metadataSyncedAt DateTime? @map("metadata_synced_at") @db.Timestamptz(3)
+
+  show     Show      @relation(fields: [showId], references: [id], onDelete: Cascade)
+  episodes Episode[]
+  ratings  Rating[]
+
+  @@unique([showId, seasonNumber])
+  @@map("seasons")
+}
+
+model Episode {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  seasonId       String    @map("season_id") @db.Uuid
+  episodeNumber  Int       @map("episode_number")
+  tmdbId         Int?      @map("tmdb_id")
+  title          String?
+  overview       String?
+  airDate        DateTime? @map("air_date") @db.Date
+  runtimeMinutes Int?      @map("runtime_minutes")
+  /// See Show.metadataSyncedAt.
+  metadataSyncedAt DateTime? @map("metadata_synced_at") @db.Timestamptz(3)
+
+  season  Season         @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  watches EpisodeWatch[]
+  ratings Rating[]
+
+  @@unique([seasonId, episodeNumber])
+  @@map("episodes")
+}
+
+model Movie {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  tmdbId         Int       @unique @map("tmdb_id")
+  imdbId         String?   @map("imdb_id")
+  title          String
+  originalTitle  String?   @map("original_title")
+  overview       String?
+  posterPath     String?   @map("poster_path")
+  releaseDate    DateTime? @map("release_date") @db.Date
+  runtimeMinutes Int?      @map("runtime_minutes")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// See Show.metadataSyncedAt.
+  metadataSyncedAt DateTime? @map("metadata_synced_at") @db.Timestamptz(3)
+
+  trackedItems TrackedItem[]
+  ratings      Rating[]
+  listItems    ListItem[]
+  favorites    Favorite[]
+
+  @@index([imdbId])
+  @@map("movies")
+}
+
+/// A user's tracked show or movie. showId/movieId are mutually exclusive
+/// (exactly one set) — enforced by a CHECK constraint added by hand in the
+/// initial migration (Prisma has no declarative CHECK support yet).
+model TrackedItem {
+  id        String      @id @default(uuid(7)) @db.Uuid
+  userId    String      @map("user_id") @db.Uuid
+  showId    String?     @map("show_id") @db.Uuid
+  movieId   String?     @map("movie_id") @db.Uuid
+  status    TrackStatus
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  show  Show?  @relation(fields: [showId], references: [id], onDelete: Cascade)
+  movie Movie? @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, showId])
+  @@unique([userId, movieId])
+  @@index([userId])
+  @@map("tracked_items")
+}
+
+model EpisodeWatch {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  episodeId String   @map("episode_id") @db.Uuid
+  watchedAt DateTime @default(now()) @map("watched_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  episode Episode @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, episodeId])
+  @@index([userId])
+  @@map("episode_watches")
+}
+
+/// A rating targets exactly one of show/season/episode/movie — enforced by a
+/// CHECK constraint added by hand in the initial migration.
+model Rating {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  showId    String?  @map("show_id") @db.Uuid
+  seasonId  String?  @map("season_id") @db.Uuid
+  episodeId String?  @map("episode_id") @db.Uuid
+  movieId   String?  @map("movie_id") @db.Uuid
+  /// 1-10 personal score.
+  score     Int
+  comment   String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  show    Show?    @relation(fields: [showId], references: [id], onDelete: Cascade)
+  season  Season?  @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  episode Episode? @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  movie   Movie?   @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, showId])
+  @@unique([userId, seasonId])
+  @@unique([userId, episodeId])
+  @@unique([userId, movieId])
+  @@index([userId])
+  @@map("ratings")
+}
+
+/// A cloud (subscription) user's single free-text note on one show/movie.
+/// Distinct from Rating (a 1-10 score): a comment is a longer personal note,
+/// keyed directly by TMDB id + media type (no FK to the catalog cache — the
+/// note survives even if the cached Show/Movie row is evicted). One per
+/// (user, mediaType, tmdbId) so POST is an idempotent upsert (ADR-0010);
+/// owned/scoped by userId (ADR-0009) and cascade-deleted with the user.
+model Comment {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  mediaType String   @map("media_type")
+  tmdbId    Int      @map("tmdb_id")
+  body      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, mediaType, tmdbId])
+  @@index([userId])
+  @@map("comments")
+}
+
+model List {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  name        String
+  description String?
+  isPublic    Boolean  @default(false) @map("is_public")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items ListItem[]
+
+  @@index([userId])
+  @@map("lists")
+}
+
+/// A list item targets exactly one of show/movie — enforced by a CHECK
+/// constraint added by hand in the initial migration.
+model ListItem {
+  id       String   @id @default(uuid(7)) @db.Uuid
+  listId   String   @map("list_id") @db.Uuid
+  showId   String?  @map("show_id") @db.Uuid
+  movieId  String?  @map("movie_id") @db.Uuid
+  position Int      @default(0)
+  addedAt  DateTime @default(now()) @map("added_at") @db.Timestamptz(3)
+
+  list  List   @relation(fields: [listId], references: [id], onDelete: Cascade)
+  show  Show?  @relation(fields: [showId], references: [id], onDelete: Cascade)
+  movie Movie? @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@unique([listId, showId])
+  @@unique([listId, movieId])
+  @@index([listId])
+  @@map("list_items")
+}
+
+/// A favorite targets exactly one of show/movie — enforced by a CHECK
+/// constraint added by hand in the initial migration.
+model Favorite {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  showId    String?  @map("show_id") @db.Uuid
+  movieId   String?  @map("movie_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  show  Show?  @relation(fields: [showId], references: [id], onDelete: Cascade)
+  movie Movie? @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, showId])
+  @@unique([userId, movieId])
+  @@map("favorites")
+}
+
+/// Traceability + report for one GDPR export ingestion run. See §5 of
+/// InitialPrompt.md — the import pipeline itself is M1 scope; only the job
+/// bookkeeping needed to guarantee idempotence (fileChecksum) lives here.
+model ImportJob {
+  id                String       @id @default(uuid(7)) @db.Uuid
+  userId            String       @map("user_id") @db.Uuid
+  status            ImportStatus @default(PENDING)
+  /// e.g. "tvtime-v2" (consolidated CSV) or "tvtime-legacy" (multi-file export).
+  sourceFormat      String?      @map("source_format")
+  fileName          String?      @map("file_name")
+  /// SHA-256 of the uploaded file; re-uploading the same file is a no-op.
+  fileChecksum      String?      @map("file_checksum")
+  totalRecords      Int?         @map("total_records")
+  processedRecords  Int          @default(0) @map("processed_records")
+  unresolvedRecords Int          @default(0) @map("unresolved_records")
+  startedAt         DateTime?    @map("started_at") @db.Timestamptz(3)
+  completedAt       DateTime?    @map("completed_at") @db.Timestamptz(3)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  records ImportRecord[]
+
+  @@unique([userId, fileChecksum])
+  @@index([userId])
+  @@map("import_jobs")
+}
+
+/// One source row from an import, kept for audit/manual resolution. `rawPayload`
+/// is intentionally opaque (Json) until M1 fixes the real column mapping.
+model ImportRecord {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  importJobId    String             @map("import_job_id") @db.Uuid
+  rowNumber      Int?               @map("row_number")
+  rawPayload     Json               @map("raw_payload")
+  status         ImportRecordStatus @default(PENDING)
+  resolutionNote String?            @map("resolution_note")
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  importJob ImportJob @relation(fields: [importJobId], references: [id], onDelete: Cascade)
+
+  @@index([importJobId])
+  @@index([importJobId, status])
+  @@map("import_records")
+}
+
+/// Admin-managed avatar catalog: character images the admin uploads (stored as
+/// a data-URI in `image` so no object storage is needed). Every user can list
+/// and pick one; only admins create/delete them. Built-in default avatars are
+/// generated client-side and are not stored here.
+model Avatar {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  label     String
+  image     String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("avatars")
+}
+
+/// Cloud-launch waiting list: a public, unauthenticated e-mail capture from the
+/// welcome page ("prévenez-moi quand le cloud arrive"). Not linked to a User —
+/// interested visitors may not have an account yet. Unique on email so
+/// re-submitting is idempotent.
+model WaitlistSignup {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  email     String   @unique
+  locale    String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("waitlist_signups")
+}
+
+/// Per-language synopsis overlay for a show/movie. The base catalog cache
+/// (Show/Movie.overview) stores TMDB's default-language (en) text; this small
+/// side cache holds the localized `overview` for other UI languages so a fiche
+/// can show the description in the user's language without duplicating the whole
+/// catalog tree per locale. Keyed by (mediaType, tmdbId, language); refreshed on
+/// its own long TTL (overviews rarely change).
+model MediaOverview {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  mediaType String   @map("media_type")
+  tmdbId    Int      @map("tmdb_id")
+  language  String
+  overview  String?
+  syncedAt  DateTime @default(now()) @map("synced_at") @db.Timestamptz(3)
+
+  @@unique([mediaType, tmdbId, language])
+  @@map("media_overviews")
+}

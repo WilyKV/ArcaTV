@@ -1,0 +1,8 @@
+user_id,movie_watch_count,total_series_runtime,created_at,series_follow_count,updated_at,ep_watch_count,key,total_movies_runtime,s_id,is_followed,series_name,uuid,followed_at,is_for_later,is_archived,most_recent_ep_watched,bulk_type,s_no,season_number,episode_number,ep_id,runtime,ep_no,is_unitary,episode_id,gsi
+11111111,,,2022-08-15 13:48:53,,2022-08-15 13:48:53,,watch-episode-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa-bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb,,100001,,Série Exemple A,,,,,,fill-previous,2,2,13,500001,3360,13,false,500001
+11111111,,,2022-08-14 09:00:00,,2022-08-14 09:00:00,42,user-series-cccccccc-cccc-cccc-cccc-cccccccccccc,,100002,true,"Série Exemple B, Édition Spéciale",cccccccc-cccc-cccc-cccc-cccccccccccc,1660438820605345,false,false,"map[ep_id:500002 ep_no:5 s_no:1 watch_date:1.660438709381658e+15 uuid:dddddddd-dddd-dddd-dddd-dddddddddddd]"
+11111111,,,2022-08-13 08:00:00,,2022-08-13 08:00:00,7,user-series-eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee,,100003,true,Série Exemple C,eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee,1.660438709381658e+15,false,true
+11111111,,,2022-08-12 07:00:00,,2022-08-12 07:00:00,0,user-series-ffffffff-ffff-ffff-ffff-ffffffffffff,,100004,true,Série Exemple D,ffffffff-ffff-ffff-ffff-ffffffffffff,1660438820605345,true,false
+11111111,120,4000000,2022-08-16 00:00:00,42,2022-08-16 00:00:00,7350,tracking-stats,900000
+11111111,,,2022-08-11 06:00:00,,,,watch-episode-gggggggg-gggg-gggg-gggg-gggggggggggg-hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh,,,,Série Exemple Incomplète,,,,,,fill-previous,,,4,500006,1800,,false,500006
+11111111,,,2022-08-10 05:00:00,,2022-08-10 05:00:00,,some-unknown-type-iiiiiiii-iiii-iiii-iiii-iiiiiiiiiiii
