@@ -10,7 +10,7 @@ export function Logo({ showWordmark = false, size = 32, className }: LogoProps):
   return (
     <span className={`inline-flex items-center gap-2 ${className ?? ''}`}>
       <img
-        src="/icons/arca-originel.svg"
+        src="/icons/arca-originel-v1.svg"
         alt={showWordmark ? '' : 'ArcaTV'}
         width={size}
         height={size}

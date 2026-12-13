@@ -10,7 +10,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icons/arca-originel.svg'],
+      includeAssets: ['icons/arca-originel-v1.svg'],
       manifest: {
         id: '/',
         name: 'ArcaTV',
