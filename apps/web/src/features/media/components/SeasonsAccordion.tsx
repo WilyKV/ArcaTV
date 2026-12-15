@@ -10,6 +10,9 @@ type Episode = Season['episodes'][number];
 
 export interface SeasonsAccordionProps {
   readonly seasons: Seasons;
+  readonly ignoredSeasons?: readonly number[];
+  readonly onSetIgnored?: (season: number, ignored: boolean) => void;
+  readonly busy?: boolean;
   readonly onToggleEpisodeWatched: (episodeId: string, nextWatched: boolean) => void;
   /** Toggle a whole season: `nextWatched` true marks it watched, false unmarks it. */
   readonly onToggleSeasonWatched: (seasonNumber: number, nextWatched: boolean) => void;
@@ -89,6 +92,9 @@ function EpisodeRow({ seasonNumber, episode, onToggleWatched }: EpisodeRowProps)
 
 interface SeasonPanelProps {
   readonly season: Season;
+  readonly ignored: boolean;
+  readonly onSetIgnored: SeasonsAccordionProps['onSetIgnored'];
+  readonly busy: boolean;
   readonly isOpen: boolean;
   readonly posterPath?: string | null | undefined;
   readonly onToggleOpen: () => void;
@@ -101,7 +107,7 @@ function SeasonHeader({
   isOpen,
   onToggleOpen,
   onToggleSeasonWatched,
-}: Omit<SeasonPanelProps, 'onToggleEpisodeWatched' | 'posterPath'>): JSX.Element {
+}: Omit<SeasonPanelProps, 'onToggleEpisodeWatched' | 'posterPath' | 'ignored' | 'onSetIgnored' | 'busy'>): JSX.Element {
   const { t } = useTranslation();
   const isComplete = season.totalCount > 0 && season.watchedCount >= season.totalCount;
 
@@ -155,6 +161,9 @@ function SeasonHeader({
 }
 
 function SeasonPanel({
+  ignored,
+  onSetIgnored,
+  busy,
   season,
   isOpen,
   posterPath,
@@ -162,6 +171,7 @@ function SeasonPanel({
   onToggleEpisodeWatched,
   onToggleSeasonWatched,
 }: SeasonPanelProps): JSX.Element {
+  const { t } = useTranslation();
   const backdrop = posterPath != null ? `${TMDB_IMAGE_BASE}${posterPath}` : null;
 
   return (
@@ -172,6 +182,21 @@ function SeasonPanel({
         onToggleOpen={onToggleOpen}
         onToggleSeasonWatched={onToggleSeasonWatched}
       />
+      {onSetIgnored && (isOpen || ignored) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-2">
+          <span className="flex-1 text-xs text-slate-400">
+            {t(ignored ? 'media.episodes.ignored' : 'media.episodes.ignoreHint')}
+          </span>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onSetIgnored(season.seasonNumber, !ignored)}
+            className="min-h-10 rounded-lg bg-slate-800 px-3 text-sm text-sky-300 hover:bg-slate-700 disabled:opacity-50"
+          >
+            {t(ignored ? 'media.episodes.restore' : 'media.episodes.ignore')}
+          </button>
+        </div>
+      )}
       {isOpen && (
         <div className="relative overflow-hidden rounded-md">
           {backdrop !== null && (
@@ -206,6 +231,9 @@ function SeasonPanel({
  */
 export function SeasonsAccordion({
   seasons,
+  ignoredSeasons = [],
+  onSetIgnored,
+  busy = false,
   onToggleEpisodeWatched,
   onToggleSeasonWatched,
   posterPath,
@@ -229,6 +257,9 @@ export function SeasonsAccordion({
       {seasons.map((season) => (
         <SeasonPanel
           key={season.seasonNumber}
+          ignored={ignoredSeasons.includes(season.seasonNumber)}
+          onSetIgnored={onSetIgnored}
+          busy={busy}
           season={season}
           isOpen={openSeasons.has(season.seasonNumber)}
           posterPath={posterPath}

@@ -34,11 +34,12 @@ function buildLibraryParams(params: UseLibraryParams): Mutable<UseLibraryParams>
   return query;
 }
 
-export function useLibrary(params: UseLibraryParams): UseQueryResult<LibraryResponse> {
+export function useLibrary(params: UseLibraryParams, enabled = true): UseQueryResult<LibraryResponse> {
   const query = buildLibraryParams(params);
   return useQuery({
     queryKey: ['library', query],
     queryFn: () => getLibrary(query),
+    enabled,
     placeholderData: keepPreviousData,
   });
 }

@@ -12,7 +12,7 @@ interface MoreLink {
 
 const MORE_LINKS: readonly MoreLink[] = [
   { href: '/library', labelKey: 'nav.library' },
-  { href: '/favorites', labelKey: 'nav.favorites' },
+  { href: '/search', labelKey: 'nav.search' },
   { href: '/lists', labelKey: 'nav.lists' },
   { href: '/import', labelKey: 'nav.import' },
   { href: '/connexions', labelKey: 'nav.connections' },

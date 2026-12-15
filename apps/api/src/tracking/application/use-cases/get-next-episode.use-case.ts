@@ -16,7 +16,7 @@ export interface GetNextEpisodeTrackedItemReaderPort {
   findById(
     trackedItemId: string,
     userId: string,
-  ): Promise<Pick<TrackedItemRecord, 'id' | 'userId' | 'showId' | 'movieId'> | null>;
+  ): Promise<Pick<TrackedItemRecord, 'ignoredSeasons' | 'id' | 'userId' | 'showId' | 'movieId'> | null>;
 }
 
 export interface GetNextEpisodeEpisodeReaderPort {
@@ -49,7 +49,8 @@ export class GetNextEpisodeUseCase {
       return null;
     }
     const showId = record.showId;
-    const episodes = await this.deps.episodeReader.findAllByShowId(showId);
+    const episodes = (await this.deps.episodeReader.findAllByShowId(showId))
+      .filter((episode) => !record.ignoredSeasons?.includes(episode.seasonNumber));
     const watchedEpisodeIds = await this.deps.episodeWatchReader.findWatchedEpisodeIds(input.userId, showId);
     return selectNextEpisode({ episodes, watchedEpisodeIds, now: this.deps.clock.now() });
   }

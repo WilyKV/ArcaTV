@@ -252,6 +252,7 @@ export const showProgressSchema = z
      * progress-policy.spec.ts.
      */
     percent: z.number().min(0).max(100),
+    ignoredSeasons: z.array(z.number().int().nonnegative()).optional(),
   })
   .strict();
 

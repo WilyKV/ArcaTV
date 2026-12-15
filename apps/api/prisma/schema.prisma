@@ -244,6 +244,7 @@ model Movie {
 /// (exactly one set) — enforced by a CHECK constraint added by hand in the
 /// initial migration (Prisma has no declarative CHECK support yet).
 model TrackedItem {
+  ignoredSeasons Int[] @default([]) @map("ignored_seasons")
   id        String      @id @default(uuid(7)) @db.Uuid
   userId    String      @map("user_id") @db.Uuid
   showId    String?     @map("show_id") @db.Uuid

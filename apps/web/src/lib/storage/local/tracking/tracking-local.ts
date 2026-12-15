@@ -255,17 +255,23 @@ export async function unmarkSeasonWatched(
   return { markedCount: store.deleteManyWatched(userId, ids) };
 }
 
+export { setSeasonIgnored } from './tracking-local-store.js';
+
+function includedEpisodes(item: store.LocalTrackedItem, episodes: FlatEpisode[]): FlatEpisode[] {
+  return episodes.filter((episode) => !item.ignoredSeasons?.includes(episode.seasonNumber));
+}
+
 export async function markShowWatched(userId: string, trackedItemId: string): Promise<BulkMarkWatchedResponse> {
   const item = requireShowItem(userId, trackedItemId);
   if (item.mediaType === 'movie') return { markedCount: 0 };
-  const episodes = flattenShow(item.tmdbId, await getShow(item.tmdbId));
+  const episodes = includedEpisodes(item, flattenShow(item.tmdbId, await getShow(item.tmdbId)));
   return { markedCount: store.markManyWatched(userId, episodes.map((episode) => episode.id), nowIso()) };
 }
 
 export async function unmarkShowWatched(userId: string, trackedItemId: string): Promise<BulkMarkWatchedResponse> {
   const item = requireShowItem(userId, trackedItemId);
   if (item.mediaType === 'movie') return { markedCount: 0 };
-  const episodes = flattenShow(item.tmdbId, await getShow(item.tmdbId));
+  const episodes = includedEpisodes(item, flattenShow(item.tmdbId, await getShow(item.tmdbId)));
   return { markedCount: store.deleteManyWatched(userId, episodes.map((episode) => episode.id)) };
 }
 
@@ -283,16 +289,20 @@ export async function getProgress(userId: string, trackedItemId: string): Promis
   if (item.mediaType === 'movie') {
     return { mediaType: 'movie', status: item.status };
   }
-  const episodes = flattenShow(item.tmdbId, await getShow(item.tmdbId));
+  const episodes = includedEpisodes(item, flattenShow(item.tmdbId, await getShow(item.tmdbId)));
   const watched = watchedIdsForShow(userId, episodes).size;
   const progress = calculateShowProgress({ watchedEpisodes: watched, totalEpisodes: episodes.length });
-  return { mediaType: 'show', watchedEpisodes: progress.watchedEpisodes, totalEpisodes: progress.totalEpisodes, percent: progress.percent };
+  return {
+    mediaType: 'show',
+    ...(item.ignoredSeasons?.length ? { ignoredSeasons: item.ignoredSeasons } : {}),
+    ...progress,
+  };
 }
 
 export async function getNextEpisode(userId: string, trackedItemId: string): Promise<NextEpisodeResponse> {
   const item = requireShowItem(userId, trackedItemId);
   if (item.mediaType === 'movie') return { episode: null };
-  const episodes = flattenShow(item.tmdbId, await getShow(item.tmdbId));
+  const episodes = includedEpisodes(item, flattenShow(item.tmdbId, await getShow(item.tmdbId)));
   const candidates: EpisodeCandidate[] = episodes.map((episode) => ({
     id: episode.id,
     seasonNumber: episode.seasonNumber,
@@ -373,7 +383,7 @@ function enrichLibraryItem(userId: string, item: store.LocalTrackedItem, summari
 
   const summary = summaries.showsById.get(item.tmdbId);
   if (summary === undefined) return null;
-  const episodes = flattenShowSummary(item.tmdbId, summary);
+  const episodes = includedEpisodes(item, flattenShowSummary(item.tmdbId, summary));
   const watchedEpisodes = watchedIdsForShow(userId, episodes).size;
   const totalEpisodes = episodes.length;
   const progress = calculateShowProgress({ watchedEpisodes, totalEpisodes });
@@ -605,7 +615,7 @@ export async function getUpcoming(userId: string, limit: number = DEFAULT_UPCOMI
   const perShow = shows.map((item) => {
     const summary = showsById.get(item.tmdbId);
     if (summary === undefined) return [];
-    const episodes = flattenShowSummary(item.tmdbId, summary);
+    const episodes = includedEpisodes(item, flattenShowSummary(item.tmdbId, summary));
     return episodes
       .filter((episode) => episode.airDateStr !== null && episode.airDateStr >= today)
       .map<UpcomingEpisode>((episode) => ({

@@ -190,3 +190,9 @@ export async function getUpcoming(limit?: number): Promise<UpcomingEpisodesRespo
     ...(limit !== undefined ? { query: { limit } } : {}),
   });
 }
+
+export async function setSeasonIgnored(id: string, season: number, ignored: boolean): Promise<void> {
+  await apiRequest(`/tracking/items/${id}/seasons/${season}/ignored`, {
+    auth: true, method: ignored ? 'POST' : 'DELETE',
+  });
+}

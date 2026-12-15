@@ -114,6 +114,25 @@ function renderAccordion(seasons: Seasons) {
 }
 
 describe('SeasonsAccordion', () => {
+  it('offers reversible exclusion without marking any episodes', async () => {
+    const user = userEvent.setup();
+    const props = {
+      seasons: [season0Specials],
+      onToggleEpisodeWatched: vi.fn(),
+      onToggleSeasonWatched: vi.fn(),
+      onSetIgnored: vi.fn(),
+    };
+    const { rerender } = render(<SeasonsAccordion {...props} />);
+    await user.click(screen.getByRole('button', { name: new RegExp(i18n.t('media.episodes.specials')) }));
+    await user.click(screen.getByRole('button', { name: i18n.t('media.episodes.ignore') }));
+    expect(props.onSetIgnored).toHaveBeenCalledWith(0, true);
+    rerender(<SeasonsAccordion {...props} ignoredSeasons={[0]} />);
+    await user.click(screen.getByRole('button', { name: i18n.t('media.episodes.restore') }));
+    expect(props.onSetIgnored).toHaveBeenCalledWith(0, false);
+    expect(props.onToggleSeasonWatched).not.toHaveBeenCalled();
+    expect(props.onToggleEpisodeWatched).not.toHaveBeenCalled();
+  });
+
   describe('season headers', () => {
     it('should render one collapsed header button per season, labelled "Saison {n}", when given regular seasons', () => {
       renderAccordion([season1Partial, season2Complete]);

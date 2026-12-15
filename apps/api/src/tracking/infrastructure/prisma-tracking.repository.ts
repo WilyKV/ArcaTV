@@ -299,12 +299,26 @@ export class PrismaTrackingRepository {
     return rows.map((row) => toEpisodeCandidate(row));
   }
 
-  async countEpisodesByShowId(showId: string): Promise<number> {
-    return this.prisma.episode.count({ where: { season: { showId } } });
+  async setSeasonIgnored(userId: string, id: string, season: number, ignored: boolean): Promise<boolean> {
+    // Change one season atomically, even when two devices update different seasons.
+    const count = await this.prisma.$executeRaw`
+      UPDATE tracked_items ti
+      SET ignored_seasons = CASE
+        WHEN ${ignored} THEN array_append(array_remove(ignored_seasons, ${season}::int), ${season}::int)
+        ELSE array_remove(ignored_seasons, ${season}::int)
+      END, updated_at = NOW()
+      WHERE ti.id = ${id}::uuid AND ti.user_id = ${userId}::uuid
+        AND EXISTS (SELECT 1 FROM seasons s WHERE s.show_id = ti.show_id AND s.season_number = ${season})
+    `;
+    return count === 1;
   }
 
-  async countWatchedEpisodesByUserAndShow(userId: string, showId: string): Promise<number> {
-    return this.prisma.episodeWatch.count({ where: { userId, episode: { season: { showId } } } });
+  async countEpisodesByShowId(showId: string, ignored: number[] = []): Promise<number> {
+    return this.prisma.episode.count({ where: { season: { showId, seasonNumber: { notIn: ignored } } } });
+  }
+
+  async countWatchedEpisodesByUserAndShow(userId: string, showId: string, ignored: number[] = []): Promise<number> {
+    return this.prisma.episodeWatch.count({ where: { userId, episode: { season: { showId, seasonNumber: { notIn: ignored } } } } });
   }
 
   /**
@@ -367,7 +381,7 @@ export class PrismaTrackingRepository {
   private buildLibraryCte(userId: string): Prisma.Sql {
     return Prisma.sql`
       WITH user_tracked AS (
-        SELECT id, user_id, show_id, movie_id, status, created_at, updated_at
+        SELECT id, user_id, show_id, movie_id, status, created_at, updated_at, ignored_seasons
         FROM tracked_items
         WHERE user_id = ${userId}::uuid
       ),
@@ -375,7 +389,8 @@ export class PrismaTrackingRepository {
         SELECT s.show_id AS show_id, COUNT(e.id)::int AS total_episodes
         FROM seasons s
         JOIN episodes e ON e.season_id = s.id
-        WHERE s.show_id IN (SELECT show_id FROM user_tracked WHERE show_id IS NOT NULL)
+        JOIN user_tracked ut ON ut.show_id = s.show_id
+        WHERE s.season_number <> ALL(ut.ignored_seasons)
         GROUP BY s.show_id
       ),
       show_watched AS (
@@ -383,8 +398,8 @@ export class PrismaTrackingRepository {
         FROM episode_watches ew
         JOIN episodes e ON e.id = ew.episode_id
         JOIN seasons s ON s.id = e.season_id
-        WHERE ew.user_id = ${userId}::uuid
-          AND s.show_id IN (SELECT show_id FROM user_tracked WHERE show_id IS NOT NULL)
+        JOIN user_tracked ut ON ut.show_id = s.show_id AND ut.user_id = ew.user_id
+        WHERE s.season_number <> ALL(ut.ignored_seasons)
         GROUP BY s.show_id
       ),
       base AS (
@@ -521,6 +536,7 @@ export class PrismaTrackingRepository {
       WHERE ti.user_id = ${input.userId}::uuid
         AND ti.show_id IS NOT NULL
         AND ti.status <> 'DROPPED'
+        AND se.season_number <> ALL(ti.ignored_seasons)
         AND e.air_date IS NOT NULL
         AND e.air_date >= ${input.from}::date
       ORDER BY e.air_date ASC, sh.title ASC, se.season_number ASC, e.episode_number ASC

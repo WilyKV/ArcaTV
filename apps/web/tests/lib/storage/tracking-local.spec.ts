@@ -97,6 +97,26 @@ describe('tracking-local read models', () => {
     vi.clearAllMocks();
   });
 
+  it('can finish a show without watching specials and restore them without losing history', async () => {
+    const item = local.addTrackedItem(USER, { tmdbId: 1399, mediaType: 'show' });
+    local.setSeasonIgnored(USER, item.id, 0, true);
+    expect((await local.getNextEpisode(USER, item.id)).episode?.seasonNumber).toBe(1);
+    expect(await local.markShowWatched(USER, item.id)).toEqual({ markedCount: 2 });
+    expect(await local.getProgress(USER, item.id)).toMatchObject({
+      ignoredSeasons: [0], watchedEpisodes: 2, totalEpisodes: 2, percent: 100,
+    });
+    expect((await local.getNextEpisode(USER, item.id)).episode).toBeNull();
+    expect((await local.getLibrary(USER, {})).items[0]?.effectiveStatus).toBe(TrackStatus.COMPLETED);
+    expect((await local.getShowEpisodesView(USER, item.id)).seasons[1]?.watchedCount).toBe(0);
+    expect((await local.getStats(USER)).watchedEpisodeCount).toBe(2);
+
+    local.setSeasonIgnored(USER, item.id, 0, false);
+    expect(await local.getProgress(USER, item.id)).toMatchObject({ watchedEpisodes: 2, totalEpisodes: 3, percent: 66.67 });
+    local.setSeasonIgnored(USER, item.id, 1, true);
+    expect(await local.getProgress(USER, item.id)).toMatchObject({ watchedEpisodes: 0, totalEpisodes: 1, percent: 0 });
+    expect((await local.getStats(USER)).watchedEpisodeCount).toBe(2);
+  });
+
   it('computes show progress from local watch marks', async () => {
     const item = local.addTrackedItem(USER, { tmdbId: 1399, mediaType: 'show' });
     local.markEpisodeWatched(USER, makeLocalEpisodeId({ showTmdbId: 1399, seasonNumber: 1, episodeNumber: 1 }));
@@ -192,6 +212,9 @@ describe('tracking-local read models', () => {
     const item = local.addTrackedItem(USER, { tmdbId: 1399, mediaType: 'show' });
     expect((await local.getUpcoming(USER)).episodes).toHaveLength(1);
 
+    local.setSeasonIgnored(USER, item.id, 1, true);
+    expect((await local.getUpcoming(USER)).episodes).toHaveLength(0);
+    local.setSeasonIgnored(USER, item.id, 1, false);
     local.updateTrackedItemStatus(USER, item.id, TrackStatus.DROPPED);
     expect((await local.getUpcoming(USER)).episodes).toHaveLength(0);
   });

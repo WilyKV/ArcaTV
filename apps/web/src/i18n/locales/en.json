@@ -557,6 +557,8 @@
   "media": {
     "title": "Media library",
     "searchLabel": "Search a show or movie",
+    "following": "Tracking",
+    "catalogTitle": "Explore the catalog",
     "mineHeading": "My library",
     "mineEmptySearch": "None of your tracked titles match your search.",
     "discoverHeading": "Discover elsewhere",
@@ -588,6 +590,10 @@
     },
     "episodes": {
       "specials": "Specials",
+      "ignore": "Ignore season",
+      "restore": "Restore",
+      "ignored": "Ignored · excluded from progress",
+      "ignoreHint": "Ignoring removes this season from progress and the calendar without changing watch history.",
       "markSeason": "Mark season as watched",
       "untitled": "Episode {{number}} untitled",
       "toggleWatched": "Toggle watched"

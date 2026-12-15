@@ -14,6 +14,7 @@ import type { TrackStatus } from '@arcatv/shared';
 
 export interface LocalTrackedItem {
   id: string;
+  ignoredSeasons?: number[];
   mediaType: 'show' | 'movie';
   tmdbId: number;
   status: TrackStatus;
@@ -93,6 +94,18 @@ export function addItem(userId: string, input: AddLocalTrackedItemInput): LocalT
   };
   write(itemsKey(userId), [...items, created]);
   return created;
+}
+
+export function setSeasonIgnored(userId: string, id: string, season: number, ignored: boolean): void {
+  const items = listItems(userId);
+  const item = items.find((entry) => entry.id === id && entry.mediaType === 'show');
+  if (!item) throw new Error('Tracked show not found');
+  const seasons = new Set(item.ignoredSeasons);
+  if (ignored) seasons.add(season);
+  else seasons.delete(season);
+  item.ignoredSeasons = [...seasons];
+  item.updatedAt = new Date().toISOString();
+  write(itemsKey(userId), items);
 }
 
 /** Updates the persisted status + updatedAt. Returns null if the item is unknown. */

@@ -21,6 +21,7 @@ import { Spinner } from '../../components/ui/Spinner.js';
 import { useDebouncedValue } from '../../lib/hooks/use-debounced-value.js';
 import { mediaAccent } from '../../lib/media/media-accent.js';
 import { toWireMediaType } from '../../lib/media/media-type.js';
+import { FavoritesPage } from '../favorites/FavoritesPage.js';
 import { useRecommendations, useTrending } from '../search/hooks/use-discover.js';
 import { useSearch } from '../search/hooks/use-search.js';
 import { LibraryCard } from './components/LibraryCard.js';
@@ -228,31 +229,75 @@ function buildLibraryParams(filters: Filters): UseLibraryParams {
   };
 }
 
-export interface MediaLibraryPageProps {
-  readonly initialMediaType?: TrackedItemMediaType;
+interface CatalogProps {
   readonly initialQuery?: string | undefined;
   readonly initialType?: CatalogSearchType | undefined;
 }
 
-/**
- * Unified "Médiathèque" — merges the former Séries, Films and Recherche tabs
- * into one screen. A prominent Tous/Séries/Films segmented filter, a search
- * field and advanced filters (statut, note, tri, ordre) drive both:
- *   1. "Ma médiathèque" — the user's tracked items (server-side filtered), then
- *   2. (when searching) "À découvrir ailleurs" — catalog matches NOT already
- *      tracked, below a clear separator.
- * Each card carries a colour band (sky = série, amber = film) for at-a-glance
- * type recognition.
- */
+export function CatalogPage({ initialQuery = '', initialType = 'all' }: CatalogProps): JSX.Element {
+  const { t } = useTranslation();
+  const [mediaType, setMediaType] = useState<MediaTypeFacet>(initialType);
+  const [raw, setRaw] = useState(initialQuery);
+  const [page, setPage] = useState(1);
+  const query = useDebouncedValue(raw.trim(), SEARCH_DEBOUNCE_MS);
+  const catalog = useSearch({ query, type: mediaType, page });
+
+  return (
+    <div className="flex flex-col gap-5">
+      <h1 className="text-xl font-semibold text-slate-100">{t('media.catalogTitle')}</h1>
+      <Field
+        autoFocus
+        id="catalog-search"
+        label={t('search.inputLabel')}
+        type="search"
+        value={raw}
+        onChange={(event) => {
+          setRaw(event.target.value);
+          setPage(1);
+        }}
+      />
+      <MediaTypeTabs
+        value={mediaType}
+        onChange={(type) => {
+          setMediaType(type);
+          setPage(1);
+        }}
+      />
+      {!query ? (
+        <DiscoverSections />
+      ) : catalog.isError ? (
+        <ErrorBanner message={t('errors.generic')} />
+      ) : catalog.isPending ? (
+        <Spinner />
+      ) : catalog.data.results.length === 0 ? (
+        <p className="text-sm text-slate-400">{t('search.noResults')}</p>
+      ) : (
+        <>
+          <MediaGrid results={catalog.data.results} />
+          <Pagination page={page} totalPages={catalog.data.totalPages} onPageChange={setPage} />
+        </>
+      )}
+    </div>
+  );
+}
+
+export interface MediaLibraryPageProps extends CatalogProps {
+  readonly initialMediaType?: TrackedItemMediaType;
+  readonly favorites?: boolean;
+  readonly onChangeView?: (favorites: boolean) => void;
+}
+
 export function MediaLibraryPage({
   initialMediaType,
   initialQuery = '',
   initialType,
+  favorites,
+  onChangeView,
 }: MediaLibraryPageProps = {}): JSX.Element {
   const { t } = useTranslation();
-  const seedFacet: MediaTypeFacet = initialMediaType ?? (initialType !== undefined && initialType !== 'all' ? initialType : 'all');
-
-  const [mediaType, setMediaType] = useState<MediaTypeFacet>(seedFacet);
+  const [localFavorites, setLocalFavorites] = useState(false);
+  const showFavorites = favorites ?? localFavorites;
+  const [mediaType, setMediaType] = useState<MediaTypeFacet>(initialMediaType ?? initialType ?? 'all');
   const [status, setStatus] = useState<TrackStatus | undefined>(undefined);
   const [ratingMin, setRatingMin] = useState<number | undefined>(undefined);
   const [sort, setSort] = useState<LibrarySort | undefined>(undefined);
@@ -289,9 +334,9 @@ export function MediaLibraryPage({
   }
 
   const filters: Filters = { mediaType, status, ratingMin, sort, order, page, search: debouncedSearch };
-  const library = useLibrary(buildLibraryParams(filters));
+  const library = useLibrary(buildLibraryParams(filters), !showFavorites);
   const hasQuery = debouncedSearch.trim().length > 0;
-  const catalog = useSearch({ query: debouncedSearch, type: catalogType(mediaType) });
+  const catalog = useSearch({ query: showFavorites ? '' : debouncedSearch, type: catalogType(mediaType) });
 
   const activeFilterCount =
     (status !== undefined ? 1 : 0) +
@@ -311,9 +356,23 @@ export function MediaLibraryPage({
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold text-slate-100">{t('media.title')}</h1>
-        <ViewToggle mode={viewMode} onChange={setViewMode} />
+        {!showFavorites && <ViewToggle mode={viewMode} onChange={setViewMode} />}
       </div>
 
+      <div role="group" aria-label={t('media.title')} className="grid grid-cols-2 gap-1 rounded-xl bg-slate-900 p-1">
+        {[false, true].map((favorite) => (
+          <button
+            key={String(favorite)}
+            type="button"
+            aria-pressed={showFavorites === favorite}
+            onClick={() => (onChangeView ?? setLocalFavorites)(favorite)}
+            className="min-h-10 rounded-lg text-sm font-medium text-slate-400 transition hover:text-white aria-pressed:bg-slate-700 aria-pressed:text-white"
+          >
+            {favorite && <span aria-hidden="true" className="mr-1.5 text-rose-400">♥</span>}
+            {t(favorite ? 'nav.favorites' : 'media.following')}
+          </button>
+        ))}
+      </div>
       <MediaTypeTabs value={mediaType} onChange={set(setMediaType)} />
 
       <Field
@@ -324,7 +383,8 @@ export function MediaLibraryPage({
         onChange={(event) => setRawSearch(event.target.value)}
       />
 
-      <details className="group rounded-md border border-slate-800 bg-slate-900/40">
+      {showFavorites && <FavoritesPage mediaType={mediaType} query={rawSearch} />}
+      {!showFavorites && <details className="group rounded-md border border-slate-800 bg-slate-900/40">
         <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm text-slate-300 [&::-webkit-details-marker]:hidden">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <path d="M3 5h18M6 12h12M10 19h4" />
@@ -389,12 +449,12 @@ export function MediaLibraryPage({
             </button>
           )}
         </div>
-      </details>
+      </details>}
 
-      {library.isError && <ErrorBanner message={t('errors.generic')} />}
-      {library.isPending && <Spinner />}
+      {!showFavorites && library.isError && <ErrorBanner message={t('errors.generic')} />}
+      {!showFavorites && library.isPending && <Spinner />}
 
-      {!library.isPending && !library.isError && (
+      {!showFavorites && !library.isPending && !library.isError && (
         <>
           {/* Section 1 — the user's own tracked items. */}
           <section className="flex flex-col gap-3">

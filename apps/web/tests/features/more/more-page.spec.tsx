@@ -5,7 +5,7 @@
  *   - src/features/more/MorePage.tsx (new: lists the secondary pages behind
  *     the "Autre" bottom-nav tab)
  *   - the `more.title` i18n key (fr/en) — the other labels reused here
- *     (`nav.library`, `nav.favorites`, `nav.lists`, `nav.import`,
+ *     (`nav.library`, `nav.search`, `nav.lists`, `nav.import`,
  *     `nav.stats`) already exist in both locales.
  *
  * Markup contract assumed by these tests: a title/heading equal to
@@ -68,11 +68,11 @@ describe('MorePage', () => {
     expect(link).toHaveAttribute('href', '/library');
   });
 
-  it('should render a link to /favorites labelled nav.favorites', () => {
+  it('should render a link to /search labelled nav.search', () => {
     render(<MorePage />);
 
-    const link = screen.getByRole('link', { name: i18n.t('nav.favorites') });
-    expect(link).toHaveAttribute('href', '/favorites');
+    const link = screen.getByRole('link', { name: i18n.t('nav.search') });
+    expect(link).toHaveAttribute('href', '/search');
   });
 
   it('should render a link to /lists labelled nav.lists', () => {

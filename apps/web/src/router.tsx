@@ -5,10 +5,9 @@ import { parseChallenge, type ChallengeSearch } from './features/blindtest/blind
 import { CalendarPage } from './features/calendar/CalendarPage.js';
 import { LoginPage } from './features/auth/LoginPage.js';
 import { RegisterPage } from './features/auth/RegisterPage.js';
-import { FavoritesPage } from './features/favorites/FavoritesPage.js';
 import { HomePage } from './features/home/HomePage.js';
 import { PublicLandingPage } from './features/landing/PublicLandingPage.js';
-import { MediaLibraryPage } from './features/library/MediaLibraryPage.js';
+import { CatalogPage, MediaLibraryPage } from './features/library/MediaLibraryPage.js';
 import { ListDetailPage } from './features/lists/ListDetailPage.js';
 import { ListsPage } from './features/lists/ListsPage.js';
 import { MovieFichePage } from './features/media/MovieFichePage.js';
@@ -70,7 +69,18 @@ const homeRoute = createRoute({
 const libraryRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: '/library',
-  component: MediaLibraryPage,
+  validateSearch: (search: Record<string, unknown>): { view?: 'favorites' } =>
+    search['view'] === 'favorites' ? { view: 'favorites' } : {},
+  component: () => {
+    const { view } = libraryRoute.useSearch();
+    const navigate = libraryRoute.useNavigate();
+    return (
+      <MediaLibraryPage
+        favorites={view === 'favorites'}
+        onChangeView={(favorites) => void navigate({ search: favorites ? { view: 'favorites' } : {} })}
+      />
+    );
+  },
 });
 
 interface CatalogSearchParams {
@@ -92,14 +102,16 @@ const searchRoute = createRoute({
   validateSearch: parseCatalogSearch,
   component: () => {
     const { q, type } = searchRoute.useSearch();
-    return <MediaLibraryPage initialQuery={q} initialType={type} />;
+    return <CatalogPage initialQuery={q} initialType={type} />;
   },
 });
 
 const favoritesRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: '/favorites',
-  component: FavoritesPage,
+  beforeLoad: () => {
+    redirect({ to: '/library', search: { view: 'favorites' }, replace: true, throw: true });
+  },
 });
 
 const listsRoute = createRoute({

@@ -135,9 +135,13 @@ export function ShowFichePage(): JSX.Element {
               onMarkWatched={(episodeId) => watchActions.toggleEpisode(episodeId, true)}
             />
           )}
+          {watchActions.preferenceError && <ErrorBanner message={t('errors.generic')} />}
           {seasons.length > 0 && (
             <SeasonsAccordion
               seasons={seasons}
+              ignoredSeasons={progress.data?.mediaType === 'show' ? progress.data.ignoredSeasons ?? [] : []}
+              onSetIgnored={watchActions.setIgnored}
+              busy={watchActions.isBusy || (isTracked && progress.isFetching)}
               onToggleEpisodeWatched={watchActions.toggleEpisode}
               onToggleSeasonWatched={watchActions.toggleSeason}
               posterPath={data.show.posterPath}

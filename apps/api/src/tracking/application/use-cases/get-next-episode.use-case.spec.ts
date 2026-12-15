@@ -52,6 +52,7 @@ import { GetNextEpisodeUseCase } from './get-next-episode.use-case.js';
  */
 
 interface TrackedItemRecord {
+  ignoredSeasons?: number[];
   id: string;
   userId: string;
   showId: string | null;
@@ -107,6 +108,13 @@ function createUseCase(deps: ReturnType<typeof createDeps>): GetNextEpisodeUseCa
 }
 
 describe('GetNextEpisodeUseCase', () => {
+  it('never suggests ignored seasons', async () => {
+    const deps = createDeps();
+    deps.trackedItemReader.findById.mockResolvedValue(buildShowItem({ ignoredSeasons: [1] }));
+    const result = await createUseCase(deps).execute({ userId: USER_ID, trackedItemId: 'tracked-item-1' });
+    expect(result).toBeNull();
+  });
+
   it('should return the next unwatched episode for a tracked show, scoped to the caller', async () => {
     const deps = createDeps();
     const useCase = createUseCase(deps);

@@ -7,7 +7,7 @@
  *   - Exactly 5 <a href> children, each with an aria-hidden icon plus a visible
  *     i18n label that IS the accessible name:
  *       "Médiathèque" -> /library    (nav.media)
- *       "Favoris"     -> /favorites  (nav.favorites)
+ *       "Recherche"     -> /search  (nav.search)
  *       "Calendrier"  -> /calendar   (nav.calendar)
  *       "Profil"      -> /profile    (nav.profile)
  *       "Autre"       -> /more       (nav.more)
@@ -32,7 +32,7 @@ import i18n from '../../src/i18n/index.js';
 
 import { BottomNav } from '../../src/components/BottomNav.js';
 
-const TAB_PATHS = ['/library', '/favorites', '/calendar', '/profile', '/more'];
+const TAB_PATHS = ['/library', '/calendar', '/search', '/profile', '/more'];
 
 function createTestRouter(initialPath: string): ReturnType<typeof createRouter> {
   const rootRoute = createRootRoute({ component: (): JSX.Element => <Outlet /> });
@@ -64,10 +64,10 @@ describe('BottomNav', () => {
     expect(link).toHaveAttribute('href', '/library');
   });
 
-  it('should render a link to /favorites labelled nav.favorites', async () => {
+  it('should render a link to /search labelled nav.search', async () => {
     renderBottomNavAt('/profile');
-    const link = await screen.findByRole('link', { name: i18n.t('nav.favorites') });
-    expect(link).toHaveAttribute('href', '/favorites');
+    const link = await screen.findByRole('link', { name: i18n.t('nav.search') });
+    expect(link).toHaveAttribute('href', '/search');
   });
 
   it('should render a link to /calendar labelled nav.calendar', async () => {
@@ -91,7 +91,7 @@ describe('BottomNav', () => {
   it('should render exactly 5 tab links', async () => {
     renderBottomNavAt('/profile');
     await screen.findByRole('link', { name: i18n.t('nav.media') });
-    expect(screen.getAllByRole('link')).toHaveLength(5);
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(TAB_PATHS);
   });
 
   it('should mark the "Médiathèque" tab as current at /library, and no other tab', async () => {
@@ -100,7 +100,7 @@ describe('BottomNav', () => {
     const mediaLink = await screen.findByRole('link', { name: i18n.t('nav.media') });
     expect(mediaLink).toHaveAttribute('aria-current', 'page');
 
-    expect(screen.getByRole('link', { name: i18n.t('nav.favorites') })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: i18n.t('nav.search') })).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('link', { name: i18n.t('nav.calendar') })).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('link', { name: i18n.t('nav.profile') })).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('link', { name: i18n.t('nav.more') })).not.toHaveAttribute('aria-current');
@@ -113,7 +113,7 @@ describe('BottomNav', () => {
     expect(profileLink).toHaveAttribute('aria-current', 'page');
 
     expect(screen.getByRole('link', { name: i18n.t('nav.media') })).not.toHaveAttribute('aria-current');
-    expect(screen.getByRole('link', { name: i18n.t('nav.favorites') })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: i18n.t('nav.search') })).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('link', { name: i18n.t('nav.calendar') })).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('link', { name: i18n.t('nav.more') })).not.toHaveAttribute('aria-current');
   });

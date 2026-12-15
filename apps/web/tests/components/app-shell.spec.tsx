@@ -130,11 +130,11 @@ describe('AppShell', () => {
     expect(links.some((link) => link.getAttribute('href') === '/library')).toBe(true);
   });
 
-  it('should render a nav link to the favorites screen', async () => {
+  it('should render a nav link to the catalog search', async () => {
     renderAppShell();
 
-    const links = await screen.findAllByRole('link', { name: i18n.t('nav.favorites') });
-    expect(links.some((link) => link.getAttribute('href') === '/favorites')).toBe(true);
+    const links = await screen.findAllByRole('link', { name: i18n.t('nav.search') });
+    expect(links.some((link) => link.getAttribute('href') === '/search')).toBe(true);
   });
 
   // RED — M1 import T-g.7: AppShell must gain a nav link to the /import

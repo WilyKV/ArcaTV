@@ -18,6 +18,7 @@ export interface TrackedItemRecord {
   showId: string | null;
   movieId: string | null;
   status: string;
+  ignoredSeasons?: number[];
   createdAt: Date;
   updatedAt: Date;
 }

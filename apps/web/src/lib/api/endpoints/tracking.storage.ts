@@ -208,3 +208,8 @@ export async function getTodayActivity(): Promise<TodayProgress> {
   const activity = await cloud.getTodayActivity(startOfLocalDayIso());
   return { episodesToday: activity.episodesToday, minutesToday: activity.minutesToday, moviesToday: 0 };
 }
+
+export async function setSeasonIgnored(id: string, season: number, ignored: boolean): Promise<void> {
+  if (isLocal()) local.setSeasonIgnored(currentUserId(), id, season, ignored);
+  else await cloud.setSeasonIgnored(id, season, ignored);
+}

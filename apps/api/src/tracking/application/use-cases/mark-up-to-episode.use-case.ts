@@ -18,7 +18,7 @@ export interface MarkUpToEpisodeTrackedItemReaderPort {
   findById(
     trackedItemId: string,
     userId: string,
-  ): Promise<Pick<TrackedItemRecord, 'id' | 'userId' | 'showId' | 'movieId'> | null>;
+  ): Promise<Pick<TrackedItemRecord, 'ignoredSeasons' | 'id' | 'userId' | 'showId' | 'movieId'> | null>;
 }
 
 export interface MarkUpToEpisodeEpisodeReaderPort {
@@ -53,7 +53,8 @@ export class MarkUpToEpisodeUseCase {
       return { markedCount: 0 };
     }
     const showId = record.showId;
-    const episodes = await this.deps.episodeReader.findAllByShowId(showId);
+    const episodes = (await this.deps.episodeReader.findAllByShowId(showId))
+      .filter((episode) => !record.ignoredSeasons?.includes(episode.seasonNumber));
     const target = episodes.find((episode) => episode.id === input.episodeId);
     if (target === undefined) {
       throw new EpisodeNotFoundError();

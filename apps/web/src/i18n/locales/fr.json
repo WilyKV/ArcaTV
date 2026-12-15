@@ -557,6 +557,8 @@
   "media": {
     "title": "Médiathèque",
     "searchLabel": "Rechercher une série ou un film",
+    "following": "Suivi",
+    "catalogTitle": "Explorer le catalogue",
     "mineHeading": "Ma médiathèque",
     "mineEmptySearch": "Aucun titre suivi ne correspond à ta recherche.",
     "discoverHeading": "À découvrir ailleurs",
@@ -588,6 +590,10 @@
     },
     "episodes": {
       "specials": "Épisodes spéciaux",
+      "ignore": "Ignorer la saison",
+      "restore": "Réintégrer",
+      "ignored": "Saison ignorée · hors progression",
+      "ignoreHint": "Ignorer exclut cette saison de la progression et du calendrier sans modifier les épisodes vus.",
       "markSeason": "Marquer la saison vue",
       "untitled": "Épisode {{number}} sans titre",
       "toggleWatched": "Marquer vu/non vu"

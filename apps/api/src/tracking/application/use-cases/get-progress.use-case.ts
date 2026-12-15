@@ -14,15 +14,15 @@ export interface GetProgressTrackedItemReaderPort {
   findById(
     trackedItemId: string,
     userId: string,
-  ): Promise<Pick<TrackedItemRecord, 'id' | 'userId' | 'showId' | 'movieId' | 'status'> | null>;
+  ): Promise<Pick<TrackedItemRecord, 'ignoredSeasons' | 'id' | 'userId' | 'showId' | 'movieId' | 'status'> | null>;
 }
 
 export interface GetProgressEpisodeCountReaderPort {
-  countByShowId(showId: string): Promise<number>;
+  countByShowId(showId: string, ignored: number[]): Promise<number>;
 }
 
 export interface GetProgressWatchCountReaderPort {
-  countWatchedByUserAndShow(userId: string, showId: string): Promise<number>;
+  countWatchedByUserAndShow(userId: string, showId: string, ignored: number[]): Promise<number>;
 }
 
 /**
@@ -32,7 +32,7 @@ export interface GetProgressWatchCountReaderPort {
  * `progressResponseSchema` for real literal validation at the HTTP boundary.
  */
 export type ProgressResult =
-  | { mediaType: 'show'; watchedEpisodes: number; totalEpisodes: number; percent: number }
+  | { mediaType: 'show'; watchedEpisodes: number; totalEpisodes: number; percent: number; ignoredSeasons?: number[] }
   | { mediaType: 'movie'; status: string };
 
 export interface GetProgressUseCaseDeps {
@@ -56,8 +56,13 @@ export class GetProgressUseCase {
       return { mediaType: 'movie', status: record.status };
     }
     const showId = record.showId;
-    const totalEpisodes = await this.deps.episodeCountReader.countByShowId(showId);
-    const watchedEpisodes = await this.deps.watchCountReader.countWatchedByUserAndShow(input.userId, showId);
-    return { mediaType: 'show', ...calculateShowProgress({ watchedEpisodes, totalEpisodes }) };
+    const ignored = record.ignoredSeasons ?? [];
+    const totalEpisodes = await this.deps.episodeCountReader.countByShowId(showId, ignored);
+    const watchedEpisodes = await this.deps.watchCountReader.countWatchedByUserAndShow(input.userId, showId, ignored);
+    return {
+      mediaType: 'show',
+      ...(ignored.length ? { ignoredSeasons: ignored } : {}),
+      ...calculateShowProgress({ watchedEpisodes, totalEpisodes }),
+    };
   }
 }

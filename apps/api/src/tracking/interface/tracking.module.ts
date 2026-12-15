@@ -10,6 +10,7 @@ import { THROTTLER_CONFIG } from '../../common/throttler/throttler.config.js';
 import { CreateTrackedItemUseCase } from '../application/use-cases/create-tracked-item.use-case.js';
 import { DeleteTrackedItemUseCase } from '../application/use-cases/delete-tracked-item.use-case.js';
 import { GetNextEpisodeUseCase } from '../application/use-cases/get-next-episode.use-case.js';
+import { SetSeasonIgnoredUseCase } from '../application/use-cases/set-season-ignored.use-case.js';
 import { GetProgressUseCase } from '../application/use-cases/get-progress.use-case.js';
 import { GetShowEpisodesViewUseCase } from '../application/use-cases/get-show-episodes-view.use-case.js';
 import { GetShowEpisodesViewByTmdbUseCase } from '../application/use-cases/get-show-episodes-view-by-tmdb.use-case.js';
@@ -254,14 +255,19 @@ function trackedItemReader(
         }),
     },
     {
+      provide: SetSeasonIgnoredUseCase,
+      inject: [PrismaTrackingRepository],
+      useFactory: (repository: PrismaTrackingRepository) => new SetSeasonIgnoredUseCase(repository),
+    },
+    {
       provide: GetProgressUseCase,
       inject: [PrismaTrackingRepository],
       useFactory: (repository: PrismaTrackingRepository): GetProgressUseCase =>
         new GetProgressUseCase({
           trackedItemReader: trackedItemReader(repository),
-          episodeCountReader: { countByShowId: (showId) => repository.countEpisodesByShowId(showId) },
+          episodeCountReader: { countByShowId: (showId, ignored) => repository.countEpisodesByShowId(showId, ignored) },
           watchCountReader: {
-            countWatchedByUserAndShow: (userId, showId) => repository.countWatchedEpisodesByUserAndShow(userId, showId),
+            countWatchedByUserAndShow: (userId, showId, ignored) => repository.countWatchedEpisodesByUserAndShow(userId, showId, ignored),
           },
         }),
     },

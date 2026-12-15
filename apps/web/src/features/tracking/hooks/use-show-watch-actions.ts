@@ -6,6 +6,7 @@ import {
   addTrackedItem,
   markEpisodeWatched,
   markSeasonWatched,
+  setSeasonIgnored,
   unmarkEpisodeWatched,
   unmarkSeasonWatched,
 } from '../../../lib/api/endpoints/tracking.storage.js';
@@ -13,6 +14,8 @@ import {
 export interface ShowWatchActions {
   readonly toggleEpisode: (episodeId: string, nextWatched: boolean) => void;
   readonly toggleSeason: (seasonNumber: number, nextWatched: boolean) => void;
+  readonly setIgnored: (season: number, ignored: boolean) => void;
+  readonly preferenceError: boolean;
   readonly isBusy: boolean;
 }
 
@@ -66,9 +69,18 @@ export function useShowWatchActions(tmdbId: number, tracked: LibraryItem | null)
     onSuccess: invalidate,
   });
 
+  const preference = useMutation({
+    mutationFn: async ({ season, ignored }: { season: number; ignored: boolean }) => {
+      await setSeasonIgnored(await ensureTracked(), season, ignored);
+    },
+    onSettled: invalidate,
+  });
+
   return {
+    setIgnored: (season, ignored) => preference.mutate({ season, ignored }),
+    preferenceError: preference.isError,
     toggleEpisode: (episodeId, nextWatched) => toggleMutation.mutate({ episodeId, nextWatched }),
     toggleSeason: (seasonNumber, nextWatched) => seasonMutation.mutate({ seasonNumber, nextWatched }),
-    isBusy: toggleMutation.isPending || seasonMutation.isPending,
+    isBusy: preference.isPending || toggleMutation.isPending || seasonMutation.isPending,
   };
 }

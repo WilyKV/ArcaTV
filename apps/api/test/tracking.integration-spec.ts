@@ -141,6 +141,30 @@ describe('PrismaTrackingRepository (integration)', () => {
     return { show, season, episodes };
   }
 
+  it('excludes only the owner’s ignored seasons and preserves watched history', async () => {
+    const owner = await createUser('ignore-owner@arcatv.test');
+    const other = await createUser('ignore-other@arcatv.test');
+    const { show, episodes } = await createShowWithEpisodes(778899, 1);
+    const extras = await prisma.season.create({ data: { showId: show.id, seasonNumber: 0 } });
+    await prisma.episode.create({ data: { seasonId: extras.id, episodeNumber: 1 } });
+    const item = await repository.createTrackedItem({ userId: owner.id, showId: show.id, status: TrackStatus.WATCHING });
+    for (const episode of episodes) {
+      await repository.markEpisodeWatched({ userId: owner.id, episodeId: episode.id, watchedAt: new Date() });
+    }
+
+    expect(await repository.setSeasonIgnored(other.id, item.id, 0, true)).toBe(false);
+    expect(await repository.setSeasonIgnored(owner.id, item.id, 99, true)).toBe(false);
+    expect(await repository.setSeasonIgnored(owner.id, item.id, 0, true)).toBe(true);
+    expect(await repository.setSeasonIgnored(owner.id, item.id, 0, true)).toBe(true);
+    expect(await repository.findTrackedItemById(item.id, owner.id)).toMatchObject({ ignoredSeasons: [0] });
+    const page = (status: TrackStatus) => repository.findLibraryPage({ userId: owner.id, status, page: 1, pageSize: 20 });
+    expect((await page(TrackStatus.COMPLETED)).items[0]).toMatchObject({ watchedEpisodes: 1, totalEpisodes: 1 });
+    expect(await repository.countEpisodesByShowId(show.id, [0])).toBe(1);
+    expect(await repository.countWatchedEpisodesByUserAndShow(owner.id, show.id, [1])).toBe(0);
+    expect(await repository.setSeasonIgnored(owner.id, item.id, 0, false)).toBe(true);
+    expect((await page(TrackStatus.WATCHING)).items[0]).toMatchObject({ watchedEpisodes: 1, totalEpisodes: 2 });
+  });
+
   describe('TrackedItem uniqueness (via the repository, not raw Prisma)', () => {
     it('rejects creating a second TrackedItem for the same (user, show) pair through createTrackedItem', async () => {
       const user = await createUser('tracked-unique-show@arcatv.test');

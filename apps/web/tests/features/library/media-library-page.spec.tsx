@@ -38,7 +38,15 @@ vi.mock('../../../src/features/search/hooks/use-discover.js', () => ({
   useRecommendations: useRecommendationsMock,
 }));
 
-import { MediaLibraryPage } from '../../../src/features/library/MediaLibraryPage.js';
+vi.mock('../../../src/features/favorites/hooks/use-favorites.js', () => ({
+  useFavorites: () => ({
+    data: { items: [{ id: 'fav', mediaType: 'movie', title: 'Favorite movie', tmdbId: 77, posterPath: null }] },
+    isPending: false,
+    isError: false,
+  }),
+}));
+
+import { CatalogPage, MediaLibraryPage } from '../../../src/features/library/MediaLibraryPage.js';
 
 function withClient(node: ReactNode): JSX.Element {
   return <QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>;
@@ -78,6 +86,31 @@ describe('MediaLibraryPage', () => {
     useTrendingMock.mockReturnValue(emptyQuery);
     useRecommendationsMock.mockReturnValue(emptyQuery);
   }
+
+  it('keeps untracked favorites accessible in the same library with shared filters', async () => {
+    primeDefaults();
+    const user = userEvent.setup();
+    useLibraryMock.mockReturnValue({ data: libraryResponse([showItem]), isPending: false, isError: false });
+    render(withClient(<MediaLibraryPage />));
+    await user.click(screen.getByRole('button', { name: i18n.t('nav.favorites') }));
+    expect(screen.getByText('Favorite movie')).toBeInTheDocument();
+    expect(screen.queryByText('My Tracked Show')).toBeNull();
+    await user.click(screen.getByRole('button', { name: i18n.t('media.filter.shows') }));
+    expect(screen.queryByText('Favorite movie')).toBeNull();
+    await user.click(screen.getByRole('button', { name: i18n.t('media.following') }));
+    expect(screen.getByText('My Tracked Show')).toBeInTheDocument();
+  });
+
+  it('searches the full catalog independently of tracking', () => {
+    useSearchMock.mockReturnValue({
+      data: searchResult([hit({ tmdbId: 100, title: 'My Tracked Show' })]), isPending: false, isError: false,
+    });
+    render(withClient(<CatalogPage initialQuery="Show" initialType="show" />));
+    expect(screen.getByRole('searchbox')).toHaveFocus();
+    expect(screen.getByText('My Tracked Show')).toBeInTheDocument();
+    expect(useSearchMock).toHaveBeenCalledWith({ query: 'Show', type: 'show', page: 1 });
+    expect(useLibraryMock).not.toHaveBeenCalled();
+  });
 
   it('renders the media-type facets and my library section', () => {
     primeDefaults();

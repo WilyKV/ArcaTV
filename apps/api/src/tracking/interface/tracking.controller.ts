@@ -31,6 +31,7 @@ import { CurrentUser } from '../../common/auth/current-user.decorator.js';
 import { CreateTrackedItemUseCase } from '../application/use-cases/create-tracked-item.use-case.js';
 import { DeleteTrackedItemUseCase } from '../application/use-cases/delete-tracked-item.use-case.js';
 import { GetNextEpisodeUseCase } from '../application/use-cases/get-next-episode.use-case.js';
+import { SetSeasonIgnoredUseCase } from '../application/use-cases/set-season-ignored.use-case.js';
 import { GetProgressUseCase } from '../application/use-cases/get-progress.use-case.js';
 import { GetShowEpisodesViewUseCase } from '../application/use-cases/get-show-episodes-view.use-case.js';
 import { GetShowEpisodesViewByTmdbUseCase } from '../application/use-cases/get-show-episodes-view-by-tmdb.use-case.js';
@@ -97,6 +98,7 @@ export class TrackingController {
     private readonly createTrackedItemUseCase: CreateTrackedItemUseCase,
     private readonly updateTrackedItemStatusUseCase: UpdateTrackedItemStatusUseCase,
     private readonly deleteTrackedItemUseCase: DeleteTrackedItemUseCase,
+    private readonly setSeasonIgnored: SetSeasonIgnoredUseCase,
     private readonly getProgressUseCase: GetProgressUseCase,
     private readonly getNextEpisodeUseCase: GetNextEpisodeUseCase,
     private readonly getWatchedEpisodesUseCase: GetWatchedEpisodesUseCase,
@@ -424,6 +426,42 @@ export class TrackingController {
   })
   async unmarkEpisodeWatched(@CurrentUser() userId: string, @Param() params: EpisodeIdParamDto): Promise<void> {
     await this.unmarkEpisodeWatchedUseCase.execute({ userId, episodeId: params.episodeId });
+  }
+
+  @Post('items/:trackedItemId/seasons/:seasonNumber/ignored')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
+  @SkipThrottle({
+    default: true,
+    'catalog-search': true,
+    'catalog-detail': true,
+    'favorites-mutation': true,
+    'lists-mutation': true,
+    'ratings-mutation': true,
+    'import-mutation': true,
+  })
+  @ApiResponse({ status: 204, description: 'Season preference saved without changing watch history.' })
+  async ignoreSeason(@CurrentUser() userId: string, @Param() params: MarkSeasonWatchedParamDto): Promise<void> {
+    await this.setSeasonIgnored.execute(userId, params.trackedItemId, params.seasonNumber, true);
+  }
+
+  @Delete('items/:trackedItemId/seasons/:seasonNumber/ignored')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'tracking-mutation': { limit: 120, ttl: 60_000 } })
+  @SkipThrottle({
+    default: true,
+    'catalog-search': true,
+    'catalog-detail': true,
+    'favorites-mutation': true,
+    'lists-mutation': true,
+    'ratings-mutation': true,
+    'import-mutation': true,
+  })
+  @ApiResponse({ status: 204, description: 'Season preference saved without changing watch history.' })
+  async restoreSeason(@CurrentUser() userId: string, @Param() params: MarkSeasonWatchedParamDto): Promise<void> {
+    await this.setSeasonIgnored.execute(userId, params.trackedItemId, params.seasonNumber, false);
   }
 
   @Post('items/:trackedItemId/seasons/:seasonNumber/watched')

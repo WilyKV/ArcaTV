@@ -309,6 +309,19 @@ describe('tracking HTTP endpoints (e2e)', () => {
       expect(body).toMatchObject({ mediaType: 'show', watchedEpisodes: 3, totalEpisodes: 5 });
     });
 
+    it('can finish the show without marking season 2 and later include it again', async () => {
+      const item = `/api/v1/tracking/items/${trackedItemId}`;
+      const preference = `${item}/seasons/2/ignored`;
+      await request(httpServer()).post(preference).set(authed()).expect(204);
+      const progress = await request(httpServer()).get(`${item}/progress`).set(authed()).expect(200);
+      expect(progress.body).toMatchObject({ watchedEpisodes: 3, totalEpisodes: 3, percent: 100, ignoredSeasons: [2] });
+      const next = await request(httpServer()).get(`${item}/next-episode`).set(authed()).expect(200);
+      expect(next.body).toEqual({ episode: null });
+      await request(httpServer()).delete(preference).set(authed()).expect(204);
+      const restored = await request(httpServer()).get(`${item}/progress`).set(authed()).expect(200);
+      expect(restored.body).toMatchObject({ watchedEpisodes: 3, totalEpisodes: 5, percent: 60 });
+    });
+
     it('GET .../watched-episodes reports exactly the 3 watched episode ids (season 1) after it is fully marked', async () => {
       const response = await request(httpServer())
         .get(`/api/v1/tracking/items/${trackedItemId}/watched-episodes`)

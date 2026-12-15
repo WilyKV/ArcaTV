@@ -50,6 +50,7 @@ import { GetProgressUseCase } from './get-progress.use-case.js';
  */
 
 interface TrackedItemRecord {
+  ignoredSeasons?: number[];
   id: string;
   userId: string;
   showId: string | null;
@@ -101,14 +102,24 @@ function createUseCase(deps: ReturnType<typeof createDeps>): GetProgressUseCase 
 
 describe('GetProgressUseCase', () => {
   describe('a show', () => {
+    it('passes exclusions to both counters and returns the preference', async () => {
+      const deps = createDeps();
+      deps.trackedItemReader.findById.mockResolvedValue(buildShowItem({ ignoredSeasons: [0] }));
+      deps.episodeCountReader.countByShowId.mockResolvedValue(4);
+      const result = await createUseCase(deps).execute({ userId: USER_ID, trackedItemId: 'tracked-item-1' });
+      expect(deps.episodeCountReader.countByShowId).toHaveBeenCalledWith(SHOW_ID, [0]);
+      expect(deps.watchCountReader.countWatchedByUserAndShow).toHaveBeenCalledWith(USER_ID, SHOW_ID, [0]);
+      expect(result).toMatchObject({ ignoredSeasons: [0], percent: 100 });
+    });
+
     it('should return watched/total/percent computed from the two count ports', async () => {
       const deps = createDeps();
       const useCase = createUseCase(deps);
 
       const result = await useCase.execute({ userId: USER_ID, trackedItemId: 'tracked-item-1' });
 
-      expect(deps.episodeCountReader.countByShowId).toHaveBeenCalledWith(SHOW_ID);
-      expect(deps.watchCountReader.countWatchedByUserAndShow).toHaveBeenCalledWith(USER_ID, SHOW_ID);
+      expect(deps.episodeCountReader.countByShowId).toHaveBeenCalledWith(SHOW_ID, []);
+      expect(deps.watchCountReader.countWatchedByUserAndShow).toHaveBeenCalledWith(USER_ID, SHOW_ID, []);
       expect(result).toEqual({ mediaType: 'show', watchedEpisodes: 4, totalEpisodes: 73, percent: 5.48 });
     });
 
