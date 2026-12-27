@@ -26,6 +26,7 @@ import { GetOrSyncShowTmdbProviderAdapter } from '../infrastructure/get-or-sync-
 import { PrismaCatalogCacheRepository } from '../infrastructure/prisma-catalog-cache.repository.js';
 import { SystemClock } from '../infrastructure/system-clock.js';
 import { TmdbHttpClient } from '../infrastructure/tmdb-http-client.js';
+import { CatalogCollectionsController } from './catalog-collections.controller.js';
 import { CatalogController } from './catalog.controller.js';
 
 /**
@@ -64,7 +65,7 @@ const DEFAULT_TMDB_API_BASE_URL = 'https://api.themoviedb.org/3';
   // other's named throttler once composed together. Applied via
   // `@Throttle({ 'catalog-search': ... })` in catalog.controller.ts.
   imports: [PrismaModule, ThrottlerModule.forRoot(THROTTLER_CONFIG)],
-  controllers: [CatalogController],
+  controllers: [CatalogController, CatalogCollectionsController],
   providers: [
     PrismaCatalogCacheRepository,
     CatalogMatchCacheAdapter,

@@ -1,0 +1,85 @@
+import type { AddListItem, MovieCollection } from '@arcatv/shared';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { MarathonTitlePicker } from '../../../src/features/lists/components/MarathonTitlePicker.js';
+import i18n from '../../../src/i18n/index.js';
+
+const mocks = vi.hoisted(() => ({ searchCollections: vi.fn(), getCollection: vi.fn(), addListItem: vi.fn<(listId: string, input: AddListItem) => Promise<unknown>>() }));
+
+vi.mock('../../../src/lib/api/endpoints/collections.api.js', () => ({
+  searchCollections: mocks.searchCollections,
+  getCollection: mocks.getCollection,
+}));
+vi.mock('../../../src/lib/api/endpoints/lists.storage.js', () => ({ addListItem: mocks.addListItem }));
+
+const franchise: MovieCollection = {
+  tmdbId: 321,
+  name: 'Saga des îles',
+  posterPath: null,
+  movies: [11, 12, 13, 14, 15].map((id, index) => ({
+    tmdbId: id,
+    mediaType: 'MOVIE',
+    title: `Épisode ${index + 1}`,
+    originalTitle: null,
+    year: 2001 + index,
+    posterPath: null,
+  })),
+};
+
+async function openSaga() {
+  const close = vi.fn();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MarathonTitlePicker listId="my-list" listName="Marathon Saga des îles" items={[]} onClose={close} />
+    </QueryClientProvider>,
+  );
+
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: i18n.t('lists.fromSaga') }));
+  await user.click(await screen.findByRole('button', { name: franchise.name }));
+  const choices = await screen.findByRole('list', { name: i18n.t('lists.results') });
+  expect(within(choices).getAllByRole('checkbox')).toHaveLength(5);
+  await user.click(screen.getByRole('button', { name: i18n.t('lists.selectSaga') }));
+  return { user, close };
+}
+
+describe('MarathonTitlePicker', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.searchCollections.mockResolvedValue({
+      collections: [{ tmdbId: franchise.tmdbId, name: franchise.name, posterPath: null }],
+    });
+    mocks.getCollection.mockResolvedValue(franchise);
+    mocks.addListItem.mockResolvedValue({});
+  });
+
+  it('lets the user review a proposed saga and exclude a film before saving', async () => {
+    const { user, close } = await openSaga();
+    await user.click(screen.getByRole('checkbox', { name: /Épisode 2/ }));
+    await user.click(screen.getByRole('button', { name: i18n.t('lists.addSelection', { count: 4 }) }));
+    await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+
+    expect(mocks.searchCollections).toHaveBeenCalledWith('Saga des îles', 'fr');
+    expect(mocks.addListItem.mock.calls).toEqual(
+      [11, 13, 14, 15].map((tmdbId) => ['my-list', { tmdbId, mediaType: 'movie' }]),
+    );
+  });
+
+  it('keeps unsaved titles selected after a partial failure', async () => {
+    mocks.addListItem.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('Unavailable'));
+    const { user, close } = await openSaga();
+    await user.click(screen.getByRole('button', { name: i18n.t('lists.addSelection', { count: 5 }) }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(i18n.t('lists.partialAdd'));
+    expect(close).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: i18n.t('lists.addSelection', { count: 4 }) }));
+    await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(mocks.addListItem.mock.calls.map((call) => call[1])).toEqual(
+      [11, 12, 12, 13, 14, 15].map((tmdbId) => ({ tmdbId, mediaType: 'movie' })),
+    );
+  });
+});

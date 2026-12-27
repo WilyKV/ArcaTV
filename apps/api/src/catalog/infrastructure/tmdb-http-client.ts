@@ -3,6 +3,8 @@ import {
   externalImdbIdSchema,
   externalTvdbIdSchema,
   mediaSearchResultSchema,
+  movieCollectionSchema,
+  movieCollectionSummarySchema,
   movieFicheSchema,
   searchQuerySchema,
   seasonFicheSchema,
@@ -12,6 +14,8 @@ import {
   type EpisodeFiche,
   type MediaSearchResult,
   type MovieFiche,
+  type MovieCollection,
+  type MovieCollectionSummary,
   type SeasonFiche,
   type ShowFiche,
   type WatchProvidersResponse,
@@ -102,6 +106,13 @@ interface TmdbSearchResult {
   // 'person'. Absent on the type-scoped /search/* and /recommendations
   // endpoints, where the media type is fixed by the path.
   media_type?: string | null;
+}
+
+interface TmdbCollectionResponse {
+  id: number;
+  name: string;
+  poster_path?: string | null;
+  parts?: (TmdbSearchResult & { adult?: boolean })[];
 }
 
 interface TmdbSearchResponse {
@@ -343,6 +354,51 @@ export class TmdbHttpClient {
       };
     }
     return results;
+  }
+
+  async searchCollections(query: string, language = 'en'): Promise<MovieCollectionSummary[]> {
+    const body = (await this.requestJson(
+      this.buildUrl('/search/collection', { query: searchQuerySchema.parse(query), language, include_adult: 'false' }),
+    )) as { results?: TmdbCollectionResponse[] };
+    if (!Array.isArray(body?.results)) throw new TmdbUnavailableError(false);
+
+    return body.results.flatMap((collection) => {
+      const result = movieCollectionSummarySchema.safeParse({
+        tmdbId: collection?.id,
+        name: collection?.name,
+        posterPath: collection?.poster_path || null,
+      });
+      return result.success ? [result.data] : [];
+    });
+  }
+
+  async getCollection(tmdbId: number, language = 'en'): Promise<MovieCollection> {
+    const body = (await this.requestJson(
+      this.buildUrl(`/collection/${tmdbIdSchema.parse(tmdbId)}`, { language }),
+    )) as TmdbCollectionResponse;
+    if (!Array.isArray(body?.parts)) throw new TmdbUnavailableError(false);
+
+    const today = new Date().toISOString().slice(0, 10);
+    const released = body.parts
+      .filter((part) => part != null && (part.media_type == null || part.media_type === 'movie') && part.adult !== true
+        && typeof part.release_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(part.release_date)
+        && part.release_date <= today)
+      .sort((a, b) => (a.release_date ?? '').localeCompare(b.release_date ?? '') || a.id - b.id);
+
+    const movies = new Map<number, MediaSearchHit>();
+    for (const part of released) {
+      const movie = this.mapSearchHit(part, 'MOVIE');
+      if (movie !== null && !movies.has(movie.tmdbId)) movies.set(movie.tmdbId, movie);
+    }
+
+    const result = movieCollectionSchema.safeParse({
+      tmdbId: body.id,
+      name: body.name,
+      posterPath: body.poster_path || null,
+      movies: [...movies.values()],
+    });
+    if (!result.success || result.data.tmdbId !== tmdbId) throw new TmdbUnavailableError(false);
+    return result.data;
   }
 
   private buildSearchParams(

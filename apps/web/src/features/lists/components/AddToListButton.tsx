@@ -21,7 +21,7 @@ export interface AddToListButtonProps {
  */
 export function AddToListButton({ tmdbId, mediaType }: AddToListButtonProps): JSX.Element {
   const { t } = useTranslation();
-  const { data, isPending } = useLists();
+  const { data, isPending, isError } = useLists();
   const firstListId = data?.items[0]?.id;
   const [selectedListId, setSelectedListId] = useState<string | undefined>(firstListId);
   const currentListId = selectedListId ?? firstListId ?? '';
@@ -31,13 +31,20 @@ export function AddToListButton({ tmdbId, mediaType }: AddToListButtonProps): JS
     return <Spinner />;
   }
 
+  if (isError) return <p role="alert" className="text-sm text-rose-300">{t('errors.generic')}</p>;
+
   if (data === undefined || data.items.length === 0) {
-    return <p className="text-sm text-slate-400">{t('lists.noListsYet')}</p>;
+    return (
+      <div className="space-y-1 text-sm">
+        <p className="text-slate-400">{t('lists.noListsYet')}</p>
+        <a href="/lists" className="text-sky-300 underline">{t('lists.newMarathon')}</a>
+      </div>
+    );
   }
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <label htmlFor="add-to-list-select" className="text-sm text-slate-300">
           {t('lists.chooseList')}
         </label>
@@ -61,6 +68,7 @@ export function AddToListButton({ tmdbId, mediaType }: AddToListButtonProps): JS
           {t('lists.addToList')}
         </Button>
       </div>
+      {addItem.isError && <p role="alert" className="text-sm text-rose-300">{t('errors.generic')}</p>}
       {addItem.isSuccess && (
         <p role="status" aria-label={t('lists.added')}>
           {t('lists.added')}

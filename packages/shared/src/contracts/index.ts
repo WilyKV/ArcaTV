@@ -2,6 +2,7 @@ export * from './health.contract.js';
 export * from './admin.contract.js';
 export * from './auth.contract.js';
 export * from './catalog.contract.js';
+export * from './catalog-collections.contract.js';
 export * from './tracking.contract.js';
 export * from './favorites.contract.js';
 export * from './lists.contract.js';
