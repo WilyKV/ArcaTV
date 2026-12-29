@@ -34,6 +34,10 @@ Pour créer le premier compte directement sur une instance déjà privée, gén�
 
 La page `/` présente l’application avec des données fictives. Sur une instance privée, la recherche de catalogue, les bibliothèques et les fonctions d’administration exigent une session autorisée. Configure `VITE_ARCATV_SOURCE_URL` avec le lien vers le code correspondant à la version déployée et, si souhaité, `VITE_ARCATV_CONTACT_URL` avec ton canal de contact public. Ces deux variables sont lues lors de la construction de l’interface.
 
+## Assistant IA
+
+[Connecter Codex ou un client MCP à ArcaTV](docs/mcp.md) pour consulter la médiathèque et gérer les marathons d’un compte synchronisé.
+
 ## Licences et crédits
 
 1. **ArcaTV** est distribué sous [GNU AGPL 3.0 uniquement](LICENSE). Si tu héberges une version modifiée, mets à disposition de ses utilisateurs le code source correspondant selon les termes de cette licence.

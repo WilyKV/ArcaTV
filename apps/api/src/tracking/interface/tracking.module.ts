@@ -301,5 +301,6 @@ function trackedItemReader(
         }),
     },
   ],
+  exports: [ListLibraryUseCase, CreateTrackedItemUseCase, UpdateTrackedItemStatusUseCase],
 })
 export class TrackingModule {}

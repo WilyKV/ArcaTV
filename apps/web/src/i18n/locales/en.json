@@ -305,6 +305,23 @@
     }
   },
   "settings": {
+    "assistant": {
+      "title": "AI assistants (MCP)",
+      "intro": "Connect an assistant to your synced library and marathons. Each token expires after 30 days and can be revoked here.",
+      "label": "Connection name",
+      "permissions": "Permissions",
+      "read": "Read only",
+      "write": "Read and write",
+      "create": "Create token",
+      "secretHint": "Copy this token into your MCP client. It is shown only once.",
+      "token": "MCP token",
+      "copy": "Copy",
+      "hide": "Hide",
+      "copied": "Token copied.",
+      "expires": "Expires {{date}}",
+      "revoke": "Revoke",
+      "revokeNamed": "Revoke the {{name}} connection"
+    },
     "title": "Account settings",
     "storage": {
       "cloudTitle": "Cloud storage enabled",

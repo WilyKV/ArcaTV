@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { assistantTokenInfoSchema } from './assistant-token.contract.js';
 import { emailSchema, displayNameSchema } from './auth.contract.js';
 import { tmdbIdSchema } from './catalog.contract.js';
 import { favoriteMediaTypeSchema } from './favorites.contract.js';
@@ -114,6 +115,7 @@ export const accountExportSchema = z
     ratings: z.array(accountExportRatingSchema),
     favorites: z.array(accountExportFavoriteSchema),
     lists: z.array(accountExportListSchema),
+    assistantTokens: z.array(assistantTokenInfoSchema.omit({ id: true })).optional(),
     comments: z.array(z.object({
       mediaType: trackedItemMediaTypeSchema,
       tmdbId: tmdbIdSchema,

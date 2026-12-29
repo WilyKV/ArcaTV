@@ -260,6 +260,6 @@ function parseAllowedEmails(raw: string | undefined): string[] {
         new DisableTwoFactorUseCase({ userRepository, passwordHasher, secrets, clock, verifier: { verify: verifyTotp } }),
     },
   ],
-  exports: [RegistrationInvitationService],
+  exports: [RegistrationInvitationService, CloudAccessPolicy],
 })
 export class AccountModule {}
