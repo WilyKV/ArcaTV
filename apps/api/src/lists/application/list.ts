@@ -8,6 +8,7 @@ export interface ListRecord {
   userId: string;
   name: string;
   description: string | null;
+  coverImage?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -33,5 +34,6 @@ export interface ListItemRecord {
    * set these — still satisfy this type.
    */
   title?: string;
+  frenchTitle?: string | null;
   posterPath?: string | null;
 }

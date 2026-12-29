@@ -57,7 +57,7 @@ describe('MarathonTitlePicker', () => {
     mocks.addListItem.mockResolvedValue({});
   });
 
-  it('lets the user review a proposed saga and exclude a film before saving', async () => {
+  it('saves selected saga films in order with their French titles', async () => {
     const { user, close } = await openSaga();
     await user.click(screen.getByRole('checkbox', { name: /Épisode 2/ }));
     await user.click(screen.getByRole('button', { name: i18n.t('lists.addSelection', { count: 4 }) }));
@@ -65,7 +65,9 @@ describe('MarathonTitlePicker', () => {
 
     expect(mocks.searchCollections).toHaveBeenCalledWith('Saga des îles', 'fr');
     expect(mocks.addListItem.mock.calls).toEqual(
-      [11, 13, 14, 15].map((tmdbId) => ['my-list', { tmdbId, mediaType: 'movie' }]),
+      franchise.movies.filter((movie) => movie.tmdbId !== 12).map((movie) => [
+        'my-list', { tmdbId: movie.tmdbId, mediaType: 'movie', frenchTitle: movie.title },
+      ]),
     );
   });
 
@@ -79,7 +81,9 @@ describe('MarathonTitlePicker', () => {
     await user.click(screen.getByRole('button', { name: i18n.t('lists.addSelection', { count: 4 }) }));
     await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
     expect(mocks.addListItem.mock.calls.map((call) => call[1])).toEqual(
-      [11, 12, 12, 13, 14, 15].map((tmdbId) => ({ tmdbId, mediaType: 'movie' })),
+      [11, 12, 12, 13, 14, 15].map((tmdbId) => ({
+        tmdbId, mediaType: 'movie', frenchTitle: franchise.movies.find((movie) => movie.tmdbId === tmdbId)?.title,
+      })),
     );
   });
 });

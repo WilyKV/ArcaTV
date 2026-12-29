@@ -35,7 +35,7 @@ export interface AddListItemListPort {
 }
 
 export interface AddListItemRepositoryPort {
-  create(input: { listId: string; showId?: string; movieId?: string }): Promise<{
+  create(input: { listId: string; showId?: string; movieId?: string; frenchTitle?: string }): Promise<{
     record: ListItemRecord;
     created: boolean;
   }>;
@@ -53,6 +53,7 @@ export interface AddListItemInput {
   listId: string;
   tmdbId: number;
   mediaType: ListItemMediaType;
+  frenchTitle?: string;
 }
 
 export interface AddListItemDetailedResult {
@@ -90,7 +91,11 @@ export class AddListItemUseCase {
     if (result.status !== 'synced') {
       throw toCatalogFailureError(result);
     }
-    return this.deps.listItemRepository.create({ listId: input.listId, showId: result.showId });
+    return this.deps.listItemRepository.create({
+      listId: input.listId,
+      showId: result.showId,
+      ...(input.frenchTitle !== undefined ? { frenchTitle: input.frenchTitle } : {}),
+    });
   }
 
   private async executeForMovie(input: AddListItemInput): Promise<AddListItemDetailedResult> {
@@ -98,6 +103,10 @@ export class AddListItemUseCase {
     if (result.status !== 'synced') {
       throw toCatalogFailureError(result);
     }
-    return this.deps.listItemRepository.create({ listId: input.listId, movieId: result.movieId });
+    return this.deps.listItemRepository.create({
+      listId: input.listId,
+      movieId: result.movieId,
+      ...(input.frenchTitle !== undefined ? { frenchTitle: input.frenchTitle } : {}),
+    });
   }
 }

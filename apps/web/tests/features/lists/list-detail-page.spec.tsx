@@ -17,7 +17,7 @@
  *   lists.removeItem   — accessible name of each item's "remove" button
  *   lists.moveUp       — accessible name of each item's "move up" button
  *   lists.moveDown     — accessible name of each item's "move down" button
- *   lists.rename       — accessible name of the rename form's submit button
+ *   lists.saveMarathon       — accessible name of the rename form's submit button
  *   lists.emptyItems   — message shown when the list has no items
  *   lists.nameLabel    — REUSED from the T6c-a create-list form, labels the
  *                        rename form's name field too (no clash: ListsPage's
@@ -465,9 +465,10 @@ describe('ListDetailPage', () => {
 
       renderListDetailPage();
 
+      await userEvent.click(await screen.findByText(i18n.t('lists.editMarathon')));
       const nameInput = await screen.findByLabelText(i18n.t('lists.nameLabel'));
       expect(nameInput).toHaveValue('My Watchlist');
-      expect(screen.getByRole('button', { name: i18n.t('lists.rename') })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: i18n.t('lists.saveMarathon') })).toBeInTheDocument();
     });
 
     it('should call useRenameList(listId).mutate with the new name when the rename form is submitted', async () => {
@@ -480,10 +481,11 @@ describe('ListDetailPage', () => {
 
       renderListDetailPage();
 
+      await userEvent.click(await screen.findByText(i18n.t('lists.editMarathon')));
       const nameInput = await screen.findByLabelText(i18n.t('lists.nameLabel'));
       await user.clear(nameInput);
       await user.type(nameInput, 'Renamed List');
-      await user.click(screen.getByRole('button', { name: i18n.t('lists.rename') }));
+      await user.click(screen.getByRole('button', { name: i18n.t('lists.saveMarathon') }));
 
       await waitFor(() => expect(mutate).toHaveBeenCalledWith({ name: 'Renamed List' }));
     });
@@ -498,9 +500,10 @@ describe('ListDetailPage', () => {
 
       renderListDetailPage();
 
+      await userEvent.click(await screen.findByText(i18n.t('lists.editMarathon')));
       const nameInput = await screen.findByLabelText(i18n.t('lists.nameLabel'));
       await user.clear(nameInput);
-      await user.click(screen.getByRole('button', { name: i18n.t('lists.rename') }));
+      await user.click(screen.getByRole('button', { name: i18n.t('lists.saveMarathon') }));
 
       await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
       expect(mutate).not.toHaveBeenCalled();

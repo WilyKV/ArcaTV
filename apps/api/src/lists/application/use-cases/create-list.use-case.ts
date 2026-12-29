@@ -17,7 +17,7 @@ import type { ListRecord } from '../list.js';
 
 export interface CreateListRepositoryPort {
   findByUserAndNameCaseInsensitive(userId: string, name: string): Promise<ListRecord | null>;
-  create(input: { userId: string; name: string; description?: string }): Promise<ListRecord>;
+  create(input: { userId: string; name: string; description?: string; coverImage?: string }): Promise<ListRecord>;
 }
 
 export interface CreateListUseCaseDeps {
@@ -28,6 +28,7 @@ export interface CreateListInput {
   userId: string;
   name: string;
   description?: string;
+  coverImage?: string;
 }
 
 export class CreateListUseCase {
@@ -42,6 +43,7 @@ export class CreateListUseCase {
       userId: input.userId,
       name: input.name,
       ...(input.description !== undefined ? { description: input.description } : {}),
+      ...(input.coverImage !== undefined ? { coverImage: input.coverImage } : {}),
     });
   }
 }

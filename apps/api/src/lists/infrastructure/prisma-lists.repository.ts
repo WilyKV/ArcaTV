@@ -10,17 +10,20 @@ export interface CreateListInput {
   userId: string;
   name: string;
   description?: string;
+  coverImage?: string;
 }
 
 export interface UpdateListInput {
   name: string;
   description?: string;
+  coverImage?: string | null;
 }
 
 export interface CreateListItemInput {
   listId: string;
   showId?: string;
   movieId?: string;
+  frenchTitle?: string;
 }
 
 interface ListItemWithMediaRow {
@@ -28,6 +31,7 @@ interface ListItemWithMediaRow {
   listId: string;
   showId: string | null;
   movieId: string | null;
+  frenchTitle: string | null;
   position: number;
   addedAt: Date;
   show: { tmdbId: number; title: string; posterPath: string | null } | null;
@@ -65,7 +69,12 @@ export class PrismaListsRepository {
   async createList(input: CreateListInput): Promise<ListRecord> {
     try {
       return await this.prisma.list.create({
-        data: { userId: input.userId, name: input.name, description: input.description ?? null },
+        data: {
+          userId: input.userId,
+          name: input.name,
+          description: input.description ?? null,
+          ...(input.coverImage !== undefined ? { coverImage: input.coverImage } : {}),
+        },
       });
     } catch (error) {
       if (!isUniqueConstraintViolation(error)) {
@@ -113,7 +122,11 @@ export class PrismaListsRepository {
     try {
       return await this.prisma.list.update({
         where: { id: listId },
-        data: { name: input.name, description: input.description ?? null },
+        data: {
+          name: input.name,
+          description: input.description ?? null,
+          ...(input.coverImage !== undefined ? { coverImage: input.coverImage } : {}),
+        },
       });
     } catch (error) {
       if (!isUniqueConstraintViolation(error)) {
@@ -138,6 +151,7 @@ export class PrismaListsRepository {
       listId: row.id,
       name: row.name,
       description: row.description,
+      ...(row.coverImage != null ? { coverImage: row.coverImage } : {}),
       itemCount: row._count.items,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
@@ -157,6 +171,7 @@ export class PrismaListsRepository {
           listId: input.listId,
           showId: input.showId ?? null,
           movieId: input.movieId ?? null,
+          ...(input.frenchTitle !== undefined ? { frenchTitle: input.frenchTitle } : {}),
           position,
         },
         include: MEDIA_INCLUDE,
@@ -207,6 +222,7 @@ export class PrismaListsRepository {
       listId: row.listId,
       showId: row.showId,
       movieId: row.movieId,
+      ...(row.frenchTitle != null ? { frenchTitle: row.frenchTitle } : {}),
       position: row.position,
       addedAt: row.addedAt,
       ...(media !== null ? { title: media.title, posterPath: media.posterPath } : {}),
@@ -255,6 +271,7 @@ export class PrismaListsRepository {
       mediaType: row.showId !== null ? 'show' : 'movie',
       tmdbId: media.tmdbId,
       title: media.title,
+      ...(row.frenchTitle != null ? { frenchTitle: row.frenchTitle } : {}),
       posterPath: media.posterPath,
       position: row.position,
       addedAt: row.addedAt,

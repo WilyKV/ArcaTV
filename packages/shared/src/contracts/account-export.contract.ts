@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { emailSchema, displayNameSchema } from './auth.contract.js';
 import { tmdbIdSchema } from './catalog.contract.js';
 import { favoriteMediaTypeSchema } from './favorites.contract.js';
-import { listItemMediaTypeSchema } from './lists.contract.js';
+import { listCoverImageSchema, listItemFrenchTitleSchema, listItemMediaTypeSchema } from './lists.contract.js';
 import { ratingScoreSchema, ratingTargetSchema } from './ratings.contract.js';
 import { trackedItemMediaTypeSchema } from './tracking.contract.js';
 import { trackStatusSchema } from '../enums/track-status.enum.js';
@@ -86,6 +86,7 @@ export const accountExportListItemSchema = z
   .object({
     mediaType: listItemMediaTypeSchema,
     tmdbId: tmdbIdSchema,
+    frenchTitle: listItemFrenchTitleSchema.optional(),
     position: z.number().int().nonnegative(),
   })
   .strict();
@@ -96,6 +97,7 @@ export const accountExportListSchema = z
   .object({
     name: z.string().min(1),
     description: z.string().nullable(),
+    coverImage: listCoverImageSchema.optional(),
     createdAt: z.string().datetime(),
     items: z.array(accountExportListItemSchema),
   })

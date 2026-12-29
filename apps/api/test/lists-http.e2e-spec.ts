@@ -159,17 +159,18 @@ describe('lists HTTP endpoints (e2e)', () => {
     let listId: string;
     let itemId1: string;
     let itemId2: string;
+    const coverImage = 'data:image/jpeg;base64,/9j/2Q==';
 
     it('POST /api/v1/lists creates a new list (201)', async () => {
       const response = await request(httpServer())
         .post('/api/v1/lists')
         .set(authed())
-        .send({ name: 'Weekend Binges', description: 'For lazy Sundays' });
+        .send({ name: 'Weekend Binges', description: 'For lazy Sundays', coverImage });
 
       expect(response.status).toBe(201);
       expect(listResponseSchema.safeParse(response.body).success).toBe(true);
       const body = response.body as ListResponse;
-      expect(body).toMatchObject({ name: 'Weekend Binges', description: 'For lazy Sundays', itemCount: 0 });
+      expect(body).toMatchObject({ name: 'Weekend Binges', description: 'For lazy Sundays', coverImage, itemCount: 0 });
       listId = body.id;
     });
 
@@ -190,7 +191,7 @@ describe('lists HTTP endpoints (e2e)', () => {
       const response = await request(httpServer())
         .post(`/api/v1/lists/${listId}/items`)
         .set(authed())
-        .send({ tmdbId: SHOW_TMDB_ID, mediaType: 'show' });
+        .send({ tmdbId: SHOW_TMDB_ID, mediaType: 'show', frenchTitle: 'Premier titre' });
 
       expect(response.status).toBe(201);
       itemId1 = (response.body as { id: string }).id;
@@ -227,6 +228,8 @@ describe('lists HTTP endpoints (e2e)', () => {
       expect(listDetailResponseSchema.safeParse(response.body).success).toBe(true);
       const body = response.body as ListDetailResponse;
       expect(body.items.map((item) => item.id)).toEqual([itemId1, itemId2]);
+      expect(body.coverImage).toBe(coverImage);
+      expect(body.items[0]?.frenchTitle).toBe('Premier titre');
     });
 
     it('POST /api/v1/lists/:listId/reorder reverses the order', async () => {
@@ -247,7 +250,7 @@ describe('lists HTTP endpoints (e2e)', () => {
       expect(listListsResponseSchema.safeParse(response.body).success).toBe(true);
       const body = response.body as ListListsResponse;
       const summary = body.items.find((item) => item.id === listId);
-      expect(summary?.itemCount).toBe(2);
+      expect(summary).toMatchObject({ itemCount: 2, coverImage });
     });
 
     it('PATCH /api/v1/lists/:listId renames the list', async () => {
@@ -257,7 +260,15 @@ describe('lists HTTP endpoints (e2e)', () => {
         .send({ name: 'Renamed Weekend Binges' });
 
       expect(response.status).toBe(200);
-      expect((response.body as ListResponse).name).toBe('Renamed Weekend Binges');
+      expect(response.body).toMatchObject({ name: 'Renamed Weekend Binges', coverImage });
+    });
+
+    it('can remove the cover without deleting the list or its titles', async () => {
+      const updated = await request(httpServer()).patch('/api/v1/lists/' + listId).set(authed())
+        .send({ name: 'Renamed Weekend Binges', coverImage: null });
+      expect(updated.status).toBe(200);
+      expect(updated.body).not.toHaveProperty('coverImage');
+      expect(updated.body).toHaveProperty('itemCount', 2);
     });
 
     it("DELETE /api/v1/lists/:listId/items/:itemId removes an item", async () => {
@@ -283,6 +294,12 @@ describe('lists HTTP endpoints (e2e)', () => {
   });
 
   describe('validation (400) before any catalog/DB call', () => {
+    it('rejects SVG files as covers', async () => {
+      const response = await request(httpServer()).post('/api/v1/lists').set(authed())
+        .send({ name: 'Unsupported cover', coverImage: 'data:image/svg+xml;base64,PHN2Zy8+' });
+      expect(response.status).toBe(400);
+    });
+
     it('rejects POST /lists with an empty name', async () => {
       const response = await request(httpServer()).post('/api/v1/lists').set(authed()).send({ name: '' });
 

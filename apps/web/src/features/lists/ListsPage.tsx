@@ -1,4 +1,4 @@
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useState, type FormEvent, type JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -9,6 +9,8 @@ import { EmptyState } from '../../components/ui/EmptyState.js';
 import { ErrorBanner } from '../../components/ui/ErrorBanner.js';
 import { Field } from '../../components/ui/Field.js';
 import { Spinner } from '../../components/ui/Spinner.js';
+import { MarathonCover } from './components/MarathonCover.js';
+import { MarathonCoverField } from './components/MarathonCoverField.js';
 import { useCreateList, useDeleteList, useLists } from './hooks/use-lists.js';
 
 export function ListsPage(): JSX.Element {
@@ -20,11 +22,18 @@ export function ListsPage(): JSX.Element {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [nameError, setNameError] = useState<string>();
+  const [coverImage, setCoverImage] = useState<string | null>(null);
+  const [preparingCover, setPreparingCover] = useState(false);
 
   function createMarathon(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    if (preparingCover || createList.isPending) return;
     const trimmed = description.trim();
-    const result = createListSchema.safeParse({ name, ...(trimmed === '' ? {} : { description: trimmed }) });
+    const result = createListSchema.safeParse({
+      name,
+      ...(trimmed === '' ? {} : { description: trimmed }),
+      ...(coverImage === null ? {} : { coverImage }),
+    });
     if (!result.success) {
       setNameError(t('lists.invalidName'));
       return;
@@ -35,6 +44,7 @@ export function ListsPage(): JSX.Element {
       onSuccess: (list) => {
         setName('');
         setDescription('');
+        setCoverImage(null);
         void navigate({ to: '/lists/$listId', params: { listId: list.id } });
       },
     });
@@ -61,11 +71,14 @@ export function ListsPage(): JSX.Element {
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {data.items.map((list) => (
             <li key={list.id} className="flex flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
-              <a href={`/lists/${list.id}`} className="flex flex-1 flex-col gap-2 p-4 text-slate-100 hover:bg-slate-800">
-                <span className="text-lg font-semibold break-words">{list.name}</span>
-                {list.description !== null && <span className="line-clamp-2 text-sm text-slate-400">{list.description}</span>}
-                <span className="mt-auto text-sm text-sky-300">{t('lists.itemCount', { count: list.itemCount })}</span>
-              </a>
+              <Link to="/lists/$listId" params={{ listId: list.id }} className="flex flex-1 flex-col text-slate-100 hover:bg-slate-800">
+                <MarathonCover image={list.coverImage} lazy />
+                <div className="flex flex-1 flex-col gap-2 p-4">
+                  <span className="text-lg font-semibold break-words">{list.name}</span>
+                  {list.description !== null && <span className="line-clamp-2 text-sm text-slate-400">{list.description}</span>}
+                  <span className="mt-auto text-sm text-sky-300">{t('lists.itemCount', { count: list.itemCount })}</span>
+                </div>
+              </Link>
               <button
                 type="button"
                 disabled={deleteList.isPending}
@@ -85,8 +98,16 @@ export function ListsPage(): JSX.Element {
           <Field id="list-name" label={t('lists.nameLabel')} placeholder={t('lists.nameExample')} maxLength={MAX_LIST_NAME_LENGTH} value={name} onChange={(event) => setName(event.target.value)} error={nameError} />
           <Field id="list-description" label={t('lists.descriptionLabel')} maxLength={MAX_LIST_DESCRIPTION_LENGTH} value={description} onChange={(event) => setDescription(event.target.value)} />
         </div>
+        <MarathonCoverField
+          id="list-cover"
+          image={coverImage}
+          preparing={preparingCover}
+          disabled={createList.isPending}
+          onPreparing={setPreparingCover}
+          onChange={setCoverImage}
+        />
         {createList.isError && <ErrorBanner message={t('lists.createError')} />}
-        <Button type="submit" isLoading={createList.isPending}>
+        <Button type="submit" isLoading={createList.isPending} disabled={preparingCover}>
           {t('lists.create')}
         </Button>
       </form>

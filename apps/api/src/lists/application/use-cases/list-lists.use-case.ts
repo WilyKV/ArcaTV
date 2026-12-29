@@ -7,6 +7,7 @@ export interface ListSummaryRow {
   listId: string;
   name: string;
   description: string | null;
+  coverImage?: string;
   itemCount: number;
   createdAt: Date;
   updatedAt: Date;
@@ -32,6 +33,7 @@ export interface ListSummaryResult {
   id: string;
   name: string;
   description: string | null;
+  coverImage?: string;
   itemCount: number;
   createdAt: Date;
   updatedAt: Date;
@@ -46,6 +48,7 @@ function toListSummary(row: ListSummaryRow): ListSummaryResult {
     id: row.listId,
     name: row.name,
     description: row.description,
+    ...(row.coverImage !== undefined ? { coverImage: row.coverImage } : {}),
     itemCount: row.itemCount,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,

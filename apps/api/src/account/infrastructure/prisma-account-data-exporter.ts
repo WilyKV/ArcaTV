@@ -223,10 +223,12 @@ export class PrismaAccountDataExporter implements AccountDataExporterPort {
     return rows.map((row) => ({
       name: row.name,
       description: row.description,
+      ...(row.coverImage != null ? { coverImage: row.coverImage } : {}),
       createdAt: row.createdAt.toISOString(),
       items: row.items.map((item): AccountExportListItem => ({
         mediaType: item.show !== null ? ('show' as const) : ('movie' as const),
         tmdbId: (item.show?.tmdbId ?? item.movie?.tmdbId) as number,
+        ...(item.frenchTitle != null ? { frenchTitle: item.frenchTitle } : {}),
         position: item.position,
       })),
     }));

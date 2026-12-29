@@ -14,7 +14,7 @@ import type { ListRecord } from '../list.js';
 export interface RenameListRepositoryPort {
   findById(listId: string, userId: string): Promise<ListRecord | null>;
   findByUserAndNameCaseInsensitive(userId: string, name: string, excludeListId?: string): Promise<ListRecord | null>;
-  update(listId: string, input: { name: string; description?: string }): Promise<ListRecord>;
+  update(listId: string, input: { name: string; description?: string; coverImage?: string | null }): Promise<ListRecord>;
 }
 
 /**
@@ -35,6 +35,7 @@ export interface RenameListInput {
   listId: string;
   name: string;
   description?: string;
+  coverImage?: string | null;
 }
 
 export interface RenameListDetailedResult {
@@ -61,6 +62,7 @@ export class RenameListUseCase {
     return this.deps.listRepository.update(input.listId, {
       name: input.name,
       ...(input.description !== undefined ? { description: input.description } : {}),
+      ...(input.coverImage !== undefined ? { coverImage: input.coverImage } : {}),
     });
   }
 
