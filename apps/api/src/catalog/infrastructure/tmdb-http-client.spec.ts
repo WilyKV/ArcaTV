@@ -907,3 +907,43 @@ describe('TmdbHttpClient', () => {
     });
   });
 });
+
+describe('TMDB movie collections', () => {
+  it('searches translated collection names and skips invalid results', async () => {
+    const fetchFn = jest.fn<TmdbFetchFn>().mockResolvedValue(
+      jsonResponse(200, { results: [{ id: 8, name: 'Saga des îles', poster_path: '/saga.jpg' }, { id: 9 }] }),
+    );
+    const client = new TmdbHttpClient({ apiBaseUrl: API_BASE_URL, apiKey: API_KEY, fetchFn });
+
+    await expect(client.searchCollections('Saga des îles', 'fr')).resolves.toEqual([
+      { tmdbId: 8, name: 'Saga des îles', posterPath: '/saga.jpg' },
+    ]);
+    const url = new URL(fetchFn.mock.calls[0]![0]);
+    expect(url.pathname).toBe('/3/search/collection');
+    expect(url.searchParams.get('query')).toBe('Saga des îles');
+    expect(url.searchParams.get('language')).toBe('fr');
+    expect(url.searchParams.get('include_adult')).toBe('false');
+  });
+
+  it('returns the released movies in date order and drops duplicates', async () => {
+    const early = { id: 3, title: 'First', release_date: '2002-01-03', media_type: 'movie' };
+    const late = { id: 2, title: 'Second', release_date: '2002-12-01', media_type: 'movie' };
+    const fetchFn = jest.fn<TmdbFetchFn>().mockResolvedValue(
+      jsonResponse(200, {
+        id: 8,
+        name: 'Saga',
+        parts: [
+          late, early, early,
+          { id: 4, title: 'Upcoming', release_date: '2199-01-01' },
+          { id: 5, title: 'Unknown date' },
+          { id: 6, title: 'Series', release_date: '2003-01-01', media_type: 'tv' },
+        ],
+      }),
+    );
+    const client = new TmdbHttpClient({ apiBaseUrl: API_BASE_URL, apiKey: API_KEY, fetchFn });
+
+    const collection = await client.getCollection(8);
+    expect(collection.movies.map(({ tmdbId }) => tmdbId)).toEqual([3, 2]);
+    expect(new URL(fetchFn.mock.calls[0]![0]).pathname).toBe('/3/collection/8');
+  });
+});

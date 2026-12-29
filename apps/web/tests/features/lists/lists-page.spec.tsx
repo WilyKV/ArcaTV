@@ -37,10 +37,7 @@
  * NOT be called and a `role="alert"` must appear (via `Field`'s built-in
  * error rendering, see src/components/ui/Field.tsx).
  *
- * The name field is expected to reset to an empty string synchronously after
- * a valid submit (right after calling `mutate`, not gated on the mutation's
- * async success) — this keeps the RED-phase contract testable without having
- * to simulate the mocked mutation's lifecycle.
+ * Successful creation opens the new marathon so the user can add titles.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
@@ -68,7 +65,7 @@ interface UseListsResult {
 }
 
 interface UseCreateListResult {
-  readonly mutate: (input: { name: string; description?: string }) => void;
+  readonly mutate: (input: { name: string; description?: string }, options: { onSuccess: (list: ListResponse) => void }) => void;
   readonly isPending: boolean;
 }
 
@@ -93,7 +90,8 @@ import { ListsPage } from '../../../src/features/lists/ListsPage.js';
 function createTestRouter(): ReturnType<typeof createRouter> {
   const rootRoute = createRootRoute({ component: (): JSX.Element => <Outlet /> });
   const listsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/lists', component: ListsPage });
-  const routeTree = rootRoute.addChildren([listsRoute]);
+  const detailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/lists/$listId', component: () => <p>Marathon prêt</p> });
+  const routeTree = rootRoute.addChildren([listsRoute, detailRoute]);
   const history = createMemoryHistory({ initialEntries: ['/lists'] });
   return createRouter({ routeTree, history });
 }
@@ -242,7 +240,7 @@ describe('ListsPage', () => {
     await user.type(await screen.findByLabelText(i18n.t('lists.nameLabel')), 'New List');
     await user.click(screen.getByRole('button', { name: i18n.t('lists.create') }));
 
-    await waitFor(() => expect(createListMutate).toHaveBeenCalledWith({ name: 'New List' }));
+    await waitFor(() => expect(createListMutate.mock.calls[0]?.[0]).toEqual({ name: 'New List' }));
   });
 
   it('should call useCreateList().mutate with the name and description when both are filled', async () => {
@@ -254,11 +252,12 @@ describe('ListsPage', () => {
     await user.click(screen.getByRole('button', { name: i18n.t('lists.create') }));
 
     await waitFor(() =>
-      expect(createListMutate).toHaveBeenCalledWith({ name: 'New List', description: 'A short description' }),
+      expect(createListMutate.mock.calls[0]?.[0]).toEqual({ name: 'New List', description: 'A short description' }),
     );
   });
 
-  it('should reset the name field after a valid submission', async () => {
+  it('opens the new marathon once the creation succeeds', async () => {
+    createListMutate.mockImplementation((_input, options) => options.onSuccess(listA));
     const user = userEvent.setup();
     renderListsPage();
 
@@ -266,7 +265,7 @@ describe('ListsPage', () => {
     await user.type(nameInput, 'New List');
     await user.click(screen.getByRole('button', { name: i18n.t('lists.create') }));
 
-    await waitFor(() => expect(nameInput).toHaveValue(''));
+    expect(await screen.findByText('Marathon prêt')).toBeInTheDocument();
   });
 
   it('should not call useCreateList().mutate and should show a validation error when the name is empty', async () => {

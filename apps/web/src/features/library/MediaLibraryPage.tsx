@@ -245,8 +245,9 @@ export function CatalogPage({ initialQuery = '', initialType = 'all' }: CatalogP
   return (
     <div className="flex flex-col gap-5">
       <h1 className="text-xl font-semibold text-slate-100">{t('media.catalogTitle')}</h1>
-      <Field
-        autoFocus
+      {/* This dedicated route is opened from the user’s search control. */}
+      {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
+      <Field autoFocus
         id="catalog-search"
         label={t('search.inputLabel')}
         type="search"
@@ -359,7 +360,7 @@ export function MediaLibraryPage({
         {!showFavorites && <ViewToggle mode={viewMode} onChange={setViewMode} />}
       </div>
 
-      <div role="group" aria-label={t('media.title')} className="grid grid-cols-2 gap-1 rounded-xl bg-slate-900 p-1">
+      <div role="group" aria-label={t('media.title')} className="grid grid-cols-3 gap-1 rounded-xl bg-slate-900 p-1">
         {[false, true].map((favorite) => (
           <button
             key={String(favorite)}
@@ -372,6 +373,12 @@ export function MediaLibraryPage({
             {t(favorite ? 'nav.favorites' : 'media.following')}
           </button>
         ))}
+        <a
+          href="/lists"
+          className="flex min-h-10 items-center justify-center rounded-lg px-1 text-center text-sm font-medium text-slate-400 transition hover:bg-slate-800 hover:text-white"
+        >
+          {t('nav.lists')}
+        </a>
       </div>
       <MediaTypeTabs value={mediaType} onChange={set(setMediaType)} />
 

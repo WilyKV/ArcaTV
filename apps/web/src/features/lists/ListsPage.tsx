@@ -1,7 +1,8 @@
+import { useNavigate } from '@tanstack/react-router';
 import { useState, type FormEvent, type JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { createListSchema, type CreateList, type ListResponse } from '@arcatv/shared';
+import { createListSchema, MAX_LIST_DESCRIPTION_LENGTH, MAX_LIST_NAME_LENGTH } from '@arcatv/shared';
 
 import { Button } from '../../components/ui/Button.js';
 import { EmptyState } from '../../components/ui/EmptyState.js';
@@ -10,106 +11,85 @@ import { Field } from '../../components/ui/Field.js';
 import { Spinner } from '../../components/ui/Spinner.js';
 import { useCreateList, useDeleteList, useLists } from './hooks/use-lists.js';
 
-interface ListRowProps {
-  readonly list: ListResponse;
-  readonly onDelete: (listId: string) => void;
-}
-
-function ListRow({ list, onDelete }: ListRowProps): JSX.Element {
+export function ListsPage(): JSX.Element {
   const { t } = useTranslation();
-
-  return (
-    <li className="flex items-center justify-between gap-4 rounded-md border border-slate-800 bg-slate-900/40 px-4 py-3">
-      <a href={`/lists/${list.id}`} className="flex flex-col gap-1 text-slate-100 hover:text-white">
-        <span className="font-medium">{list.name}</span>
-        <span className="text-sm text-slate-400">{t('lists.itemCount', { count: list.itemCount })}</span>
-      </a>
-      <Button type="button" onClick={() => onDelete(list.id)}>
-        {t('lists.delete')}
-      </Button>
-    </li>
-  );
-}
-
-interface CreateListFormProps {
-  readonly onCreate: (input: CreateList) => void;
-}
-
-function buildCreateListInput(name: string, description: string): CreateList {
-  const trimmedDescription = description.trim();
-  return trimmedDescription === '' ? { name } : { name, description: trimmedDescription };
-}
-
-function CreateListForm({ onCreate }: CreateListFormProps): JSX.Element {
-  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { data, isPending, isError } = useLists();
+  const createList = useCreateList();
+  const deleteList = useDeleteList();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [nameError, setNameError] = useState<string | undefined>(undefined);
+  const [nameError, setNameError] = useState<string>();
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>): void {
+  function createMarathon(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const result = createListSchema.safeParse(buildCreateListInput(name, description));
+    const trimmed = description.trim();
+    const result = createListSchema.safeParse({ name, ...(trimmed === '' ? {} : { description: trimmed }) });
     if (!result.success) {
-      setNameError(result.error.flatten().fieldErrors.name?.[0] ?? t('errors.generic'));
+      setNameError(t('lists.invalidName'));
       return;
     }
+
     setNameError(undefined);
-    onCreate(result.data);
-    setName('');
+    createList.mutate(result.data, {
+      onSuccess: (list) => {
+        setName('');
+        setDescription('');
+        void navigate({ to: '/lists/$listId', params: { listId: list.id } });
+      },
+    });
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      noValidate
-      className="flex flex-col gap-4 rounded-md border border-slate-800 bg-slate-900/40 p-4"
-    >
-      <Field
-        id="list-name"
-        label={t('lists.nameLabel')}
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-        error={nameError}
-      />
-      <Field
-        id="list-description"
-        label={t('lists.descriptionLabel')}
-        value={description}
-        onChange={(event) => setDescription(event.target.value)}
-      />
-      <Button type="submit" className="self-start">
-        {t('lists.create')}
-      </Button>
-    </form>
-  );
-}
-
-export function ListsPage(): JSX.Element {
-  const { t } = useTranslation();
-  const { data, isPending, isError } = useLists();
-  const createListMutation = useCreateList();
-  const deleteListMutation = useDeleteList();
-
-  return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-xl font-semibold text-slate-100">{t('lists.title')}</h1>
+    <div className="space-y-6">
+      <header className="rounded-2xl border border-sky-900/80 bg-linear-to-br from-sky-950 via-slate-900 to-slate-950 px-5 py-6 sm:px-7">
+        <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">{t('lists.title')}</h1>
+        <p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">{t('lists.intro')}</p>
+        {data !== undefined && data.items.length > 0 && (
+          <a href="#nouveau-marathon" className="mt-4 inline-flex min-h-10 items-center rounded-full bg-sky-800 px-4 text-sm font-medium text-white hover:bg-sky-700">
+            {t('lists.newMarathon')}
+          </a>
+        )}
+      </header>
 
       {isPending && <Spinner />}
       {isError && <ErrorBanner message={t('errors.generic')} />}
-      {!isPending &&
-        !isError &&
-        data !== undefined &&
-        (data.items.length === 0 ? (
-          <EmptyState title={t('lists.emptyTitle')} description={t('lists.emptyDescription')} />
-        ) : (
-          <ul className="flex flex-col gap-3">
-            {data.items.map((list) => (
-              <ListRow key={list.id} list={list} onDelete={(listId) => deleteListMutation.mutate(listId)} />
-            ))}
-          </ul>
-        ))}
+      {deleteList.isError && <ErrorBanner message={t('errors.generic')} />}
+      {data !== undefined && (data.items.length === 0 ? (
+        <EmptyState title={t('lists.emptyTitle')} description={t('lists.emptyDescription')} />
+      ) : (
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {data.items.map((list) => (
+            <li key={list.id} className="flex flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
+              <a href={`/lists/${list.id}`} className="flex flex-1 flex-col gap-2 p-4 text-slate-100 hover:bg-slate-800">
+                <span className="text-lg font-semibold break-words">{list.name}</span>
+                {list.description !== null && <span className="line-clamp-2 text-sm text-slate-400">{list.description}</span>}
+                <span className="mt-auto text-sm text-sky-300">{t('lists.itemCount', { count: list.itemCount })}</span>
+              </a>
+              <button
+                type="button"
+                disabled={deleteList.isPending}
+                onClick={() => deleteList.mutate(list.id)}
+                className="min-h-10 border-t border-slate-800 px-4 text-left text-sm text-slate-400 hover:text-rose-300"
+              >
+                {t('lists.delete')}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ))}
 
-      <CreateListForm onCreate={(input) => createListMutation.mutate(input)} />
+      <form id="nouveau-marathon" onSubmit={createMarathon} noValidate className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/60 p-4 sm:p-5">
+        <h2 className="font-semibold text-slate-100">{t('lists.newMarathon')}</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field id="list-name" label={t('lists.nameLabel')} placeholder={t('lists.nameExample')} maxLength={MAX_LIST_NAME_LENGTH} value={name} onChange={(event) => setName(event.target.value)} error={nameError} />
+          <Field id="list-description" label={t('lists.descriptionLabel')} maxLength={MAX_LIST_DESCRIPTION_LENGTH} value={description} onChange={(event) => setDescription(event.target.value)} />
+        </div>
+        {createList.isError && <ErrorBanner message={t('lists.createError')} />}
+        <Button type="submit" isLoading={createList.isPending}>
+          {t('lists.create')}
+        </Button>
+      </form>
     </div>
   );
 }

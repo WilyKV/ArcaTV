@@ -97,3 +97,26 @@ export function useReorderListItems(listId: string): UseMutationResult<ListDetai
     },
   });
 }
+
+export function useAddMarathonTitles(listId: string): UseMutationResult<number, Error, readonly AddListItem[]> {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (titles) => {
+      let saved = 0;
+      for (const title of titles) {
+        try {
+          await addListItem(listId, title);
+          saved += 1;
+        } catch {
+          // Keep the successful prefix in order. The picker can retry the remainder.
+          break;
+        }
+      }
+      return saved;
+    },
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['lists'] });
+    },
+  });
+}

@@ -1,0 +1,239 @@
+import type { AddListItem, ListItemResponse, MediaSearchResult } from '@arcatv/shared';
+import { MAX_SEARCH_QUERY_LENGTH } from '@arcatv/shared';
+import { skipToken, useQuery } from '@tanstack/react-query';
+import { useId, useState, type JSX } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { Button } from '../../../components/ui/Button.js';
+import { ErrorBanner } from '../../../components/ui/ErrorBanner.js';
+import { Field } from '../../../components/ui/Field.js';
+import { Pagination } from '../../../components/ui/Pagination.js';
+import { PosterImage } from '../../../components/ui/PosterImage.js';
+import { Spinner } from '../../../components/ui/Spinner.js';
+import { getCollection, searchCollections } from '../../../lib/api/endpoints/collections.api.js';
+import { useDebouncedValue } from '../../../lib/hooks/use-debounced-value.js';
+import { toWireMediaType } from '../../../lib/media/media-type.js';
+import { useSearch } from '../../search/hooks/use-search.js';
+import { useAddMarathonTitles } from '../hooks/use-lists.js';
+
+function itemKey(item: AddListItem): string {
+  return `${item.mediaType}:${item.tmdbId}`;
+}
+
+function toListItem(result: MediaSearchResult): AddListItem {
+  return { tmdbId: result.tmdbId, mediaType: toWireMediaType(result.mediaType) };
+}
+
+function TitleChoices({
+  results,
+  selected,
+  existing,
+  onToggle,
+}: {
+  readonly results: readonly MediaSearchResult[];
+  readonly selected: ReadonlyMap<string, MediaSearchResult>;
+  readonly existing: ReadonlySet<string>;
+  readonly onToggle: (result: MediaSearchResult) => void;
+}): JSX.Element {
+  const { t } = useTranslation();
+
+  return (
+    <ul className="grid gap-1 sm:grid-cols-2" aria-label={t('lists.results')}>
+      {results.map((result) => {
+        const key = itemKey(toListItem(result));
+        const added = existing.has(key);
+        return (
+          <li key={key} className="min-w-0">
+            <label className="flex min-h-14 items-center gap-3 rounded-lg bg-slate-950/60 p-2 hover:bg-slate-800">
+              <input
+                type="checkbox"
+                checked={added || selected.has(key)}
+                disabled={added}
+                onChange={() => onToggle(result)}
+                className="h-4 w-4 shrink-0 accent-sky-400"
+              />
+              <span className="w-8 shrink-0" aria-hidden="true">
+                <PosterImage posterPath={result.posterPath} alt="" />
+              </span>
+              <span className="min-w-0 text-sm text-slate-100">
+                <span className="block font-medium break-words">{result.title}</span>
+                <span className="block text-xs text-slate-400">
+                  {t(result.mediaType === 'MOVIE' ? 'media.filter.movies' : 'media.filter.shows')}
+                  {result.year === null ? '' : ` · ${result.year}`}
+                  {added && ` · ${t('lists.alreadyIncluded')}`}
+                </span>
+              </span>
+            </label>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function MarathonTitlePicker({
+  listId,
+  listName,
+  items,
+  onClose,
+}: {
+  readonly listId: string;
+  readonly listName: string;
+  readonly items: readonly ListItemResponse[];
+  readonly onClose: () => void;
+}): JSX.Element {
+  const { t, i18n } = useTranslation();
+  const searchId = useId();
+  const [mode, setMode] = useState<'title' | 'saga'>('title');
+  const [title, setTitle] = useState('');
+  const [saga, setSaga] = useState(listName.replace(/^marathon\s*[:–-]?\s+/i, '').slice(0, MAX_SEARCH_QUERY_LENGTH));
+  const [page, setPage] = useState(1);
+  const [collectionId, setCollectionId] = useState<number | null>(null);
+  const [selected, setSelected] = useState<Map<string, MediaSearchResult>>(new Map());
+  const [failed, setFailed] = useState(false);
+  const titleQuery = useDebouncedValue(title.trim(), 300);
+  const sagaQuery = useDebouncedValue(saga.trim(), 300);
+  const language = i18n.resolvedLanguage ?? i18n.language;
+  const titles = useSearch({ query: mode === 'title' ? titleQuery : '', page });
+  const collections = useQuery({
+    queryKey: ['catalog', 'collections', language, sagaQuery],
+    queryFn: () => searchCollections(sagaQuery, language),
+    enabled: mode === 'saga' && sagaQuery.length > 0 && collectionId === null,
+  });
+  const collection = useQuery({
+    queryKey: ['catalog', 'collection', language, collectionId],
+    queryFn: collectionId === null ? skipToken : () => getCollection(collectionId, language),
+    enabled: mode === 'saga' && collectionId !== null,
+  });
+  const addTitles = useAddMarathonTitles(listId);
+  const existing = new Set(items.map(itemKey));
+  const pending = [...selected.values()].map(toListItem).filter((item) => !existing.has(itemKey(item)));
+
+  function toggleTitle(result: MediaSearchResult): void {
+    const key = itemKey(toListItem(result));
+    setSelected((previous) => {
+      const next = new Map(previous);
+      if (next.has(key)) next.delete(key);
+      else next.set(key, result);
+      return next;
+    });
+  }
+
+  function selectSaga(movies: readonly MediaSearchResult[]): void {
+    setSelected((previous) => {
+      const sagaKeys = new Set(movies.map((movie) => itemKey(toListItem(movie))));
+      const next = new Map([...previous].filter(([key]) => !sagaKeys.has(key)));
+      for (const movie of movies) {
+        const key = itemKey(toListItem(movie));
+        if (!existing.has(key)) next.set(key, movie);
+      }
+      return next;
+    });
+  }
+
+  async function save(): Promise<void> {
+    setFailed(false);
+    const savedCount = await addTitles.mutateAsync(pending);
+    if (savedCount === pending.length) {
+      onClose();
+      return;
+    }
+    const savedKeys = new Set(pending.slice(0, savedCount).map(itemKey));
+    setSelected((previous) => new Map([...previous].filter(([key]) => !savedKeys.has(key))));
+    setFailed(true);
+  }
+
+  const isSearchingSaga = mode === 'saga' && collectionId === null && sagaQuery.length > 0;
+
+  return (
+    <fieldset disabled={addTitles.isPending} className="min-w-0 space-y-4 rounded-2xl border border-sky-900/80 bg-slate-900 p-4 sm:p-5">
+      <legend className="px-2 text-sm font-semibold text-sky-200">{t('lists.addTitles')}</legend>
+      <div role="group" aria-label={t('lists.addTitles')} className="flex flex-wrap gap-2">
+        {(['title', 'saga'] as const).map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={mode === option}
+            onClick={() => setMode(option)}
+            className="min-h-10 rounded-full border border-slate-700 px-4 text-sm text-slate-300 aria-pressed:border-sky-600 aria-pressed:bg-sky-950 aria-pressed:text-sky-100"
+          >
+            {t(option === 'title' ? 'lists.byTitle' : 'lists.fromSaga')}
+          </button>
+        ))}
+      </div>
+      {mode === 'title' ? (
+        <Field id={searchId} label={t('search.inputLabel')} type="search" maxLength={MAX_SEARCH_QUERY_LENGTH} value={title} onChange={(event) => {
+          setTitle(event.target.value);
+          setPage(1);
+        }} />
+      ) : (
+        <Field id={searchId} label={t('lists.searchSaga')} placeholder={t('lists.sagaExample')} type="search" maxLength={MAX_SEARCH_QUERY_LENGTH} value={saga} onChange={(event) => {
+          setSaga(event.target.value);
+          setCollectionId(null);
+        }} />
+      )}
+      {mode === 'title' && titleQuery.length > 0 && (
+        titles.isPending ? <Spinner /> :
+          titles.isError ? <ErrorBanner message={t('errors.generic')} /> :
+            titles.data.results.length === 0 ? <p className="text-sm text-slate-400">{t('search.noResults')}</p> : (
+              <>
+                <TitleChoices results={titles.data.results} selected={selected} existing={existing} onToggle={toggleTitle} />
+                <Pagination page={page} totalPages={titles.data.totalPages} onPageChange={setPage} />
+              </>
+            )
+      )}
+      {isSearchingSaga && (
+        collections.isPending ? <Spinner /> :
+          collections.isError ? <ErrorBanner message={t('lists.sagasUnavailable')} /> :
+            collections.data.collections.length === 0 ? <p className="text-sm text-slate-400">{t('lists.noSagas')}</p> : (
+              <ul className="grid gap-2 sm:grid-cols-2">
+                {collections.data.collections.map((result) => (
+                  <li key={result.tmdbId}>
+                    <button
+                      type="button"
+                      onClick={() => setCollectionId(result.tmdbId)}
+                      className="flex w-full items-center gap-3 rounded-lg bg-slate-950 p-2 text-left text-sm font-medium text-slate-100 hover:bg-slate-800"
+                    >
+                      <span className="w-10 shrink-0" aria-hidden="true">
+                        <PosterImage posterPath={result.posterPath} alt="" />
+                      </span>
+                      {result.name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )
+      )}
+      {mode === 'saga' && collectionId !== null && (
+        collection.isPending ? <Spinner /> :
+          collection.isError ? <ErrorBanner message={t('lists.sagasUnavailable')} /> : (
+            <section className="space-y-2">
+              <h2 className="font-semibold text-slate-100">{collection.data.name}</h2>
+              {collection.data.movies.length === 0 ? <p className="text-sm text-slate-400">{t('lists.noReleasedFilms')}</p> : (
+                <>
+                  <button type="button" className="min-h-10 text-sm text-sky-300 underline" onClick={() => selectSaga(collection.data.movies)}>
+                    {t('lists.selectSaga')}
+                  </button>
+                  <TitleChoices results={collection.data.movies} selected={selected} existing={existing} onToggle={toggleTitle} />
+                </>
+              )}
+            </section>
+          )
+      )}
+      {failed && <ErrorBanner message={t('lists.partialAdd')} />}
+      <div className="flex flex-wrap items-center gap-3 border-t border-slate-800 pt-3">
+        <Button type="button" disabled={pending.length === 0} isLoading={addTitles.isPending} onClick={() => void save()}>
+          {addTitles.isPending ? t('lists.adding') : t('lists.addSelection', { count: pending.length })}
+        </Button>
+        <button type="button" onClick={onClose} className="min-h-10 px-2 text-sm text-slate-300 hover:text-white">
+          {t('lists.closePicker')}
+        </button>
+        {pending.length > 0 && !addTitles.isPending && (
+          <button type="button" onClick={() => setSelected(new Map())} className="min-h-10 px-2 text-sm text-slate-300 hover:text-white">
+            {t('lists.clearSelection')}
+          </button>
+        )}
+      </div>
+    </fieldset>
+  );
+}

@@ -164,13 +164,16 @@ export async function addLocalListItem(
   listId: string,
   input: AddListItem,
 ): Promise<ListItemResponse> {
-  const lists = readAll(userId);
-  const list = requireList(lists, listId);
-
-  const existing = list.items.find((item) => item.mediaType === input.mediaType && item.tmdbId === input.tmdbId);
+  const initial = requireList(readAll(userId), listId);
+  const existing = initial.items.find((item) => item.mediaType === input.mediaType && item.tmdbId === input.tmdbId);
   if (existing !== undefined) return existing;
 
   const { title, posterPath } = await resolveTitleAndPoster(input);
+  const lists = readAll(userId);
+  const list = requireList(lists, listId);
+  const addedWhileResolving = list.items.find((item) => item.mediaType === input.mediaType && item.tmdbId === input.tmdbId);
+  if (addedWhileResolving !== undefined) return addedWhileResolving;
+
   const nextPosition = list.items.reduce((max, item) => Math.max(max, item.position + 1), 0);
   const item: ListItemResponse = {
     id: crypto.randomUUID(),
