@@ -13,8 +13,8 @@
  * src/router.tsx yet (arriving in T4). These tests only assert on the
  * rendered `href`, so they hold regardless of that implementation choice.
  */
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 
 import { TrackStatus, type LibraryItem } from '@arcatv/shared';
 
@@ -59,6 +59,55 @@ const movieItem: LibraryItem = {
 };
 
 describe('LibraryCard', () => {
+  it('lets a long press select a marathon and consumes only the click left by that press', () => {
+    vi.useFakeTimers();
+    try {
+      const shortcut = vi.fn();
+      render(<LibraryCard item={showItem} onAddToMarathon={shortcut} />);
+      const link = screen.getByRole('link', { name: /A Great Show/ });
+      const finger = { pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0 };
+      fireEvent.pointerDown(link, finger);
+      vi.advanceTimersByTime(600);
+      fireEvent.pointerUp(link, finger);
+      expect(shortcut).toHaveBeenCalledExactlyOnceWith(showItem);
+      expect(fireEvent.click(link, { detail: 1 })).toBe(false);
+
+      fireEvent.pointerDown(link, finger);
+      fireEvent.pointerUp(link, finger);
+      expect(fireEvent.click(link, { detail: 1 })).toBe(true);
+      expect(shortcut).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['move', 'cancel', 'release'])('leaves navigation alone after an early %s', (gesture) => {
+    vi.useFakeTimers();
+    try {
+      const shortcut = vi.fn();
+      render(<LibraryCard item={movieItem} onAddToMarathon={shortcut} />);
+      const link = screen.getByRole('link', { name: /A Great Movie/ });
+      const finger = { pointerId: 1, pointerType: 'touch', isPrimary: true, clientX: 40, clientY: 40, button: 0 };
+      fireEvent.pointerDown(link, finger);
+      if (gesture === 'move') fireEvent.pointerMove(link, { ...finger, clientY: 65 });
+      if (gesture === 'cancel') fireEvent.pointerCancel(link, finger);
+      if (gesture === 'release') fireEvent.pointerUp(link, finger);
+      vi.advanceTimersByTime(600);
+      expect(shortcut).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('exposes an accessible action beside the detail link', () => {
+    const shortcut = vi.fn();
+    render(<LibraryCard item={movieItem} onAddToMarathon={shortcut} />);
+    const action = screen.getByRole('button', { name: i18n.t('library.addTitleToMarathon', { title: movieItem.title }) });
+    fireEvent.click(action);
+    expect(action).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(shortcut).toHaveBeenCalledExactlyOnceWith(movieItem);
+  });
+
   it('should render the title, the poster (with title as alt text), the status badge and the completion percent for a show item', () => {
     render(<LibraryCard item={showItem} />);
 

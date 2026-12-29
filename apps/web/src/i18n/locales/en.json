@@ -409,6 +409,8 @@
     "inLibrary": "In your library"
   },
   "library": {
+    "addTitleToMarathon": "Add “{{title}}” to a marathon",
+    "marathonShortcutHint": "Press and hold or tap + to add a title to a marathon.",
     "title": "Library",
     "filtersToggle": "Filters & sort",
     "resetFilters": "Reset",
@@ -520,6 +522,7 @@
     "remove": "Delete"
   },
   "lists": {
+    "addedToNamedMarathon": "Added to “{{name}}”.",
     "title": "Marathons",
     "intro": "Plan your next watch sessions by grouping films and shows in the order you want.",
     "emptyTitle": "No marathons yet",

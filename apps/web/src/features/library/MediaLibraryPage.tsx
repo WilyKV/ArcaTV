@@ -22,6 +22,7 @@ import { useDebouncedValue } from '../../lib/hooks/use-debounced-value.js';
 import { mediaAccent } from '../../lib/media/media-accent.js';
 import { toWireMediaType } from '../../lib/media/media-type.js';
 import { FavoritesPage } from '../favorites/FavoritesPage.js';
+import { MarathonQuickAddDialog, type MarathonChoice } from '../lists/components/MarathonQuickAddDialog.js';
 import { useRecommendations, useTrending } from '../search/hooks/use-discover.js';
 import { useSearch } from '../search/hooks/use-search.js';
 import { LibraryCard } from './components/LibraryCard.js';
@@ -171,11 +172,14 @@ function MediaGrid({ results }: { readonly results: readonly MediaSearchResult[]
   );
 }
 
-function LibraryGrid({ items }: { readonly items: readonly LibraryItem[] }): JSX.Element {
+function LibraryGrid({ items, onAddToMarathon }: {
+  readonly items: readonly LibraryItem[];
+  readonly onAddToMarathon: (item: LibraryItem) => void;
+}): JSX.Element {
   return (
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
       {items.map((item) => (
-        <LibraryCard key={item.trackedItemId} item={item} />
+        <LibraryCard key={item.trackedItemId} item={item} onAddToMarathon={onAddToMarathon} />
       ))}
     </div>
   );
@@ -306,6 +310,14 @@ export function MediaLibraryPage({
   const [page, setPage] = useState(1);
   const [rawSearch, setRawSearch] = useState(initialQuery);
   const [viewMode, setViewMode] = useState<LibraryViewMode>('grid');
+  const [marathonTarget, setMarathonTarget] = useState<LibraryItem | null>(null);
+  const [addedToMarathon, setAddedToMarathon] = useState<MarathonChoice | null>(null);
+
+  useEffect(() => {
+    if (addedToMarathon === null) return;
+    const timeout = window.setTimeout(() => setAddedToMarathon(null), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [addedToMarathon]);
   const debouncedSearch = useDebouncedValue(rawSearch, SEARCH_DEBOUNCE_MS);
   const isFirstDebounce = useRef(true);
 
@@ -471,6 +483,7 @@ export function MediaLibraryPage({
                 {library.data.totalItems}
               </span>
             </h2>
+            {libraryItems.length > 0 && <p className="text-xs text-slate-400">{t('library.marathonShortcutHint')}</p>}
             {libraryItems.length === 0 ? (
               hasQuery ? (
                 <p className="text-sm text-slate-400">{t('media.mineEmptySearch')}</p>
@@ -483,9 +496,9 @@ export function MediaLibraryPage({
                 </div>
               )
             ) : viewMode === 'grid' ? (
-              <LibraryGrid items={libraryItems} />
+              <LibraryGrid items={libraryItems} onAddToMarathon={setMarathonTarget} />
             ) : (
-              <LibraryList items={libraryItems} />
+              <LibraryList items={libraryItems} onAddToMarathon={setMarathonTarget} />
             )}
             {!hasQuery && <Pagination page={library.data.page} totalPages={library.data.totalPages} onPageChange={setPage} />}
           </section>
@@ -510,6 +523,20 @@ export function MediaLibraryPage({
           {showDiscovery && <DiscoverSections />}
         </>
       )}
+      {marathonTarget && (
+        <MarathonQuickAddDialog
+          item={marathonTarget}
+          onDismiss={() => setMarathonTarget(null)}
+          onAdded={setAddedToMarathon}
+        />
+      )}
+      <div aria-live="polite" aria-atomic="true" className="fixed inset-x-4 bottom-20 z-30 mx-auto w-fit max-w-sm sm:bottom-6">
+        {addedToMarathon && (
+          <p className="rounded-xl border border-emerald-700 bg-slate-950 px-4 py-3 text-sm break-words text-emerald-200 shadow-xl">
+            {t('lists.addedToNamedMarathon', { name: addedToMarathon.name })}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
