@@ -334,6 +334,7 @@ model List {
   userId      String   @map("user_id") @db.Uuid
   name        String
   description String?
+  coverImage  String?  @map("cover_image")
   isPublic    Boolean  @default(false) @map("is_public")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -348,12 +349,13 @@ model List {
 /// A list item targets exactly one of show/movie — enforced by a CHECK
 /// constraint added by hand in the initial migration.
 model ListItem {
-  id       String   @id @default(uuid(7)) @db.Uuid
-  listId   String   @map("list_id") @db.Uuid
-  showId   String?  @map("show_id") @db.Uuid
-  movieId  String?  @map("movie_id") @db.Uuid
-  position Int      @default(0)
-  addedAt  DateTime @default(now()) @map("added_at") @db.Timestamptz(3)
+  id          String   @id @default(uuid(7)) @db.Uuid
+  listId      String   @map("list_id") @db.Uuid
+  showId      String?  @map("show_id") @db.Uuid
+  movieId     String?  @map("movie_id") @db.Uuid
+  frenchTitle String?  @map("french_title") @db.VarChar(512)
+  position    Int      @default(0)
+  addedAt     DateTime @default(now()) @map("added_at") @db.Timestamptz(3)
 
   list  List   @relation(fields: [listId], references: [id], onDelete: Cascade)
   show  Show?  @relation(fields: [showId], references: [id], onDelete: Cascade)

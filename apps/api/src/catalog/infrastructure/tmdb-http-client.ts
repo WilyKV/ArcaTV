@@ -333,9 +333,11 @@ export class TmdbHttpClient {
     year: number | null;
     mediaType: CatalogMediaType;
   }): Promise<MediaSearchHit[]>;
-  async searchByTitle(query: { title: string; mediaType: CatalogMediaType; page: number }): Promise<TmdbSearchPage>;
+  async searchByTitle(query: {
+    title: string; mediaType: CatalogMediaType; page: number; year?: number; language?: string;
+  }): Promise<TmdbSearchPage>;
   async searchByTitle(
-    query: { title: string; mediaType: CatalogMediaType } & ({ year: number | null } | { page: number }),
+    query: { title: string; mediaType: CatalogMediaType; year?: number | null; language?: string; page?: number },
   ): Promise<MediaSearchHit[] | TmdbSearchPage> {
     searchQuerySchema.parse(query.title);
 
@@ -345,7 +347,7 @@ export class TmdbHttpClient {
       .map((hit) => this.mapSearchHit(hit, query.mediaType))
       .filter((hit): hit is MediaSearchHit => hit !== null);
 
-    if ('page' in query) {
+    if (query.page !== undefined) {
       return {
         page: body.page ?? query.page,
         totalPages: body.total_pages ?? 0,
@@ -402,14 +404,16 @@ export class TmdbHttpClient {
   }
 
   private buildSearchParams(
-    query: { title: string; mediaType: CatalogMediaType } & ({ year: number | null } | { page: number }),
+    query: { title: string; mediaType: CatalogMediaType; year?: number | null; language?: string; page?: number },
   ): Record<string, string> {
     const params: Record<string, string> = { query: query.title };
-    if ('page' in query) {
+    if (query.page !== undefined) {
       params['page'] = String(query.page);
-      return params;
     }
-    if (query.year !== null) {
+    if (query.language !== undefined) {
+      params['language'] = query.language === 'fr' ? 'fr-FR' : query.language;
+    }
+    if (query.year != null) {
       const yearParamName = query.mediaType === 'SHOW' ? 'first_air_date_year' : 'primary_release_year';
       params[yearParamName] = String(query.year);
     }

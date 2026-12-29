@@ -53,9 +53,25 @@ export type ListItemMediaType = z.infer<typeof listItemMediaTypeSchema>;
 
 export const MAX_LIST_NAME_LENGTH = 100;
 export const MAX_LIST_DESCRIPTION_LENGTH = 1000;
+export const MAX_LIST_COVER_LENGTH = 90 * 1024;
+
+const JPEG_DATA_PREFIX = 'data:image/jpeg;base64,';
+
+/** Bounded raster cover. The same contract protects API writes and local backup reads. */
+export const listCoverImageSchema = z
+  .string()
+  .max(MAX_LIST_COVER_LENGTH)
+  .refine((value) => {
+    if (value.length > MAX_LIST_COVER_LENGTH || !value.startsWith(JPEG_DATA_PREFIX)) return false;
+    const base64 = value.slice(JPEG_DATA_PREFIX.length);
+    if (base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) return false;
+    const bytes = atob(base64);
+    return bytes.startsWith('\xff\xd8\xff') && bytes.endsWith('\xff\xd9');
+  }, { message: 'Cover must be a JPEG image.' });
 
 export const createListSchema = z
   .object({
+    coverImage: listCoverImageSchema.optional(),
     name: z.string().trim().min(1).max(MAX_LIST_NAME_LENGTH),
     description: z.string().trim().max(MAX_LIST_DESCRIPTION_LENGTH).optional(),
   })
@@ -64,8 +80,7 @@ export const createListSchema = z
 export type CreateList = z.infer<typeof createListSchema>;
 
 /**
- * Same shape as `createListSchema` (a rename can also update the
- * description) — kept as a DISTINCT exported schema rather than a reused
+ * Renaming can also update the description and replace or remove the cover — kept as a DISTINCT exported schema rather than a reused
  * alias so each endpoint's contract can evolve independently (mirrors
  * tracking.contract.ts keeping `addTrackedItemSchema` and
  * `updateTrackedItemStatusSchema` distinct even where shapes currently
@@ -73,6 +88,7 @@ export type CreateList = z.infer<typeof createListSchema>;
  */
 export const renameListSchema = z
   .object({
+    coverImage: listCoverImageSchema.nullable().optional(),
     name: z.string().trim().min(1).max(MAX_LIST_NAME_LENGTH),
     description: z.string().trim().max(MAX_LIST_DESCRIPTION_LENGTH).optional(),
   })
@@ -100,6 +116,7 @@ export const listResponseSchema = z
     id: z.string().uuid(),
     name: z.string().min(1),
     description: z.string().nullable(),
+    coverImage: listCoverImageSchema.optional(),
     itemCount: z.number().int().nonnegative(),
     createdAt: z.string().datetime(),
     updatedAt: z.string().datetime(),
@@ -134,10 +151,13 @@ export const listItemIdParamSchema = z
 
 export type ListItemIdParam = z.infer<typeof listItemIdParamSchema>;
 
+export const listItemFrenchTitleSchema = z.string().trim().min(1).max(512);
+
 export const addListItemSchema = z
   .object({
     tmdbId: tmdbIdSchema,
     mediaType: listItemMediaTypeSchema,
+    frenchTitle: listItemFrenchTitleSchema.optional(),
   })
   .strict();
 
@@ -154,6 +174,7 @@ export const listItemResponseSchema = z
     mediaType: listItemMediaTypeSchema,
     tmdbId: tmdbIdSchema,
     title: z.string().min(1),
+    frenchTitle: listItemFrenchTitleSchema.optional(),
     posterPath: z.string().min(1).nullable(),
     position: z.number().int().nonnegative(),
     addedAt: z.string().datetime(),
@@ -175,6 +196,7 @@ export const listDetailResponseSchema = z
     id: z.string().uuid(),
     name: z.string().min(1),
     description: z.string().nullable(),
+    coverImage: listCoverImageSchema.optional(),
     createdAt: z.string().datetime(),
     updatedAt: z.string().datetime(),
     items: z.array(listItemResponseSchema),

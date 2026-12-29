@@ -1,5 +1,7 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
+import { useTranslation } from 'react-i18next';
+
 import type { CatalogSearchType, SearchCatalogResult } from '@arcatv/shared';
 
 import { searchCatalog } from '../../../lib/api/endpoints/catalog.api.js';
@@ -25,10 +27,11 @@ function buildSearchParams(params: UseSearchParams): SearchCatalogQuery {
 }
 
 export function useSearch(params: UseSearchParams): UseQueryResult<SearchCatalogResult> {
-  const query = buildSearchParams(params);
+  const { i18n } = useTranslation();
+  const query = { ...buildSearchParams(params), language: i18n.resolvedLanguage ?? i18n.language };
 
   return useQuery({
-    queryKey: ['catalog', 'search', { query: query.query, type: query.type, page: query.page }],
+    queryKey: ['catalog', 'search', query],
     queryFn: () => searchCatalog(query),
     enabled: params.query.trim().length > 0,
   });

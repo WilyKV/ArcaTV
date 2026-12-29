@@ -35,8 +35,25 @@ import type { CatalogMediaType } from '../ports/catalog-media-type.js';
  * instead.
  */
 
+interface PaginatedTitleSearch {
+  title: string;
+  page: number;
+  year?: number;
+  language?: string;
+}
+
 export interface SearchCatalogTmdbProviderPort {
-  searchByTitle(query: { title: string; mediaType: CatalogMediaType; page: number }): Promise<SearchCatalogResult>;
+  searchByTitle(query: PaginatedTitleSearch & { mediaType: CatalogMediaType }): Promise<SearchCatalogResult>;
+}
+
+function splitReleaseYear(query: string): { title: string; year: number; explicit: boolean } | null {
+  const text = query.trim();
+  const suffix = /^(.+?)(?:\s*\((\d{4})\)|(?:\s*[,–-]\s*|\s+)(\d{4}))$/u.exec(text);
+  const prefix = suffix === null ? /^(\d{4})\s+(.+)$/u.exec(text) : null;
+  const title = (suffix?.[1] ?? prefix?.[2])?.trim();
+  const year = Number(suffix?.[2] ?? suffix?.[3] ?? prefix?.[1]);
+  if (!title || !(year >= 1870 && year <= new Date().getUTCFullYear() + 10)) return null;
+  return { title, year, explicit: suffix?.[2] !== undefined };
 }
 
 export interface SearchCatalogUseCaseDeps {
@@ -46,27 +63,28 @@ export interface SearchCatalogUseCaseDeps {
 export class SearchCatalogUseCase {
   constructor(private readonly deps: SearchCatalogUseCaseDeps) {}
 
-  execute(query: SearchCatalogQuery): Promise<SearchCatalogResult> {
-    if (query.type === 'all') {
-      return this.searchAll(query);
-    }
-    const mediaType: CatalogMediaType = query.type === 'show' ? 'SHOW' : 'MOVIE';
-    return this.deps.tmdbProvider.searchByTitle({ title: query.query, mediaType, page: query.page });
+  async execute(query: SearchCatalogQuery): Promise<SearchCatalogResult> {
+    const search: PaginatedTitleSearch = {
+      title: query.query,
+      page: query.page,
+      ...(query.language !== undefined ? { language: query.language } : {}),
+    };
+    const withYear = splitReleaseYear(query.query);
+    if (withYear === null) return this.search(query.type, search);
+
+    const filtered = await this.search(query.type, { ...search, title: withYear.title, year: withYear.year });
+    // With no match, a bare trailing number may be part of the title.
+    if (filtered.totalResults === 0 && !withYear.explicit) return this.search(query.type, search);
+    return filtered;
   }
 
-  private async searchAll(query: SearchCatalogQuery): Promise<SearchCatalogResult> {
-    // Sequential (not Promise.all): a SHOW failure must short-circuit and
-    // never call MOVIE (see the "provider failure" describe block in the spec).
-    const showPage = await this.deps.tmdbProvider.searchByTitle({
-      title: query.query,
-      mediaType: 'SHOW',
-      page: query.page,
-    });
-    const moviePage = await this.deps.tmdbProvider.searchByTitle({
-      title: query.query,
-      mediaType: 'MOVIE',
-      page: query.page,
-    });
+  private async search(type: SearchCatalogQuery['type'], query: PaginatedTitleSearch): Promise<SearchCatalogResult> {
+    if (type !== 'all') {
+      return this.deps.tmdbProvider.searchByTitle({ ...query, mediaType: type === 'show' ? 'SHOW' : 'MOVIE' });
+    }
+    // A show request failure short-circuits the combined search.
+    const showPage = await this.deps.tmdbProvider.searchByTitle({ ...query, mediaType: 'SHOW' });
+    const moviePage = await this.deps.tmdbProvider.searchByTitle({ ...query, mediaType: 'MOVIE' });
 
     return {
       page: query.page,

@@ -16,6 +16,7 @@ export interface ListItemRow {
   mediaType: 'show' | 'movie';
   tmdbId: number;
   title: string;
+  frenchTitle?: string;
   posterPath: string | null;
   position: number;
   addedAt: Date;

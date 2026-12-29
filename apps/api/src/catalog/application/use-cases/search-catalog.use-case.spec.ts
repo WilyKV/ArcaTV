@@ -117,6 +117,33 @@ function createUseCase(deps: ReturnType<typeof createDeps>): SearchCatalogUseCas
 }
 
 describe('SearchCatalogUseCase', () => {
+  it.each(['Dune 2021', 'Dune (2021)', 'Dune, 2021', '2021 Dune'])('passes the year and language separately for %s', async (query) => {
+    const deps = createDeps();
+    deps.tmdbProvider.searchByTitle.mockResolvedValue(buildPage({ page: 2, totalPages: 3, totalResults: 41 }));
+    await createUseCase(deps).execute({ query, type: 'all', language: 'fr', page: 2 });
+    expect(deps.tmdbProvider.searchByTitle.mock.calls).toEqual([
+      [{ title: 'Dune', language: 'fr', page: 2, year: 2021, mediaType: 'SHOW' }],
+      [{ title: 'Dune', language: 'fr', page: 2, year: 2021, mediaType: 'MOVIE' }],
+    ]);
+  });
+
+  it('tries the literal title if a trailing year yields no match', async () => {
+    const deps = createDeps();
+    await createUseCase(deps).execute({ query: 'Wonder Woman 1984', type: 'movie', page: 1 });
+    expect(deps.tmdbProvider.searchByTitle).toHaveBeenNthCalledWith(1, {
+      title: 'Wonder Woman', mediaType: 'MOVIE', page: 1, year: 1984,
+    });
+    expect(deps.tmdbProvider.searchByTitle).toHaveBeenNthCalledWith(2, {
+      title: 'Wonder Woman 1984', mediaType: 'MOVIE', page: 1,
+    });
+  });
+
+  it('keeps an all-numeric title literal', async () => {
+    const deps = createDeps();
+    await createUseCase(deps).execute({ query: '1917', type: 'movie', page: 1 });
+    expect(deps.tmdbProvider.searchByTitle.mock.calls).toEqual([[{ title: '1917', mediaType: 'MOVIE', page: 1 }]]);
+  });
+
   describe('type: "show"', () => {
     it('should call the TMDB provider exactly once with mediaType SHOW and return its page verbatim', async () => {
       const deps = createDeps();

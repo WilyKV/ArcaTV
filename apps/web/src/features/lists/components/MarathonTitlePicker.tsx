@@ -1,5 +1,5 @@
 import type { AddListItem, ListItemResponse, MediaSearchResult } from '@arcatv/shared';
-import { MAX_SEARCH_QUERY_LENGTH } from '@arcatv/shared';
+import { listItemFrenchTitleSchema, MAX_SEARCH_QUERY_LENGTH } from '@arcatv/shared';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { useId, useState, type JSX } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -107,7 +107,11 @@ export function MarathonTitlePicker({
   });
   const addTitles = useAddMarathonTitles(listId);
   const existing = new Set(items.map(itemKey));
-  const pending = [...selected.values()].map(toListItem).filter((item) => !existing.has(itemKey(item)));
+  const pending = [...selected.values()].map((result) => {
+    const item = toListItem(result);
+    const frenchTitle = language.split('-')[0] === 'fr' ? listItemFrenchTitleSchema.safeParse(result.title).data : undefined;
+    return frenchTitle === undefined ? item : { ...item, frenchTitle };
+  }).filter((item) => !existing.has(itemKey(item)));
 
   function toggleTitle(result: MediaSearchResult): void {
     const key = itemKey(toListItem(result));

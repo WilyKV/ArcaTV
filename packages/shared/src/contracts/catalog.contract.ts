@@ -267,6 +267,7 @@ export const MAX_CATALOG_SEARCH_PAGE = 500;
 export const searchCatalogQuerySchema = z
   .object({
     query: searchQuerySchema,
+    language: z.string().regex(/^[a-z]{2}(?:-[A-Za-z]{2})?$/).optional(),
     type: catalogSearchTypeSchema.default('all'),
     page: z.coerce.number().int().positive().max(MAX_CATALOG_SEARCH_PAGE).default(DEFAULT_CATALOG_SEARCH_PAGE),
   })

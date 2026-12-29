@@ -14,11 +14,12 @@ import {
 
 import { apiRequest, apiRequestParsed } from '../client.js';
 
-function buildNameDescriptionBody(input: CreateList | RenameList): Record<string, string> {
-  const body: Record<string, string> = { name: input.name };
+function buildListBody(input: CreateList | RenameList): Record<string, string | null> {
+  const body: Record<string, string | null> = { name: input.name };
   if (input.description !== undefined) {
     body['description'] = input.description;
   }
+  if (input.coverImage !== undefined) body['coverImage'] = input.coverImage;
   return body;
 }
 
@@ -26,7 +27,7 @@ export async function createList(input: CreateList): Promise<ListResponse> {
   return apiRequestParsed(listResponseSchema, '/lists', {
     auth: true,
     method: 'POST',
-    body: buildNameDescriptionBody(input),
+    body: buildListBody(input),
   });
 }
 
@@ -42,7 +43,7 @@ export async function renameList(listId: string, input: RenameList): Promise<Lis
   return apiRequestParsed(listResponseSchema, `/lists/${listId}`, {
     auth: true,
     method: 'PATCH',
-    body: buildNameDescriptionBody(input),
+    body: buildListBody(input),
   });
 }
 

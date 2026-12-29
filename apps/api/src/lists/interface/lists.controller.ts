@@ -40,6 +40,7 @@ function toListResponse(list: ListRecord, itemCount: number): ListResponse {
     id: list.id,
     name: list.name,
     description: list.description,
+    ...(list.coverImage != null ? { coverImage: list.coverImage } : {}),
     itemCount,
     createdAt: list.createdAt.toISOString(),
     updatedAt: list.updatedAt.toISOString(),
@@ -51,6 +52,7 @@ function toListDetailResponse(result: GetListResult): ListDetailResponse {
     id: result.list.id,
     name: result.list.name,
     description: result.list.description,
+    ...(result.list.coverImage != null ? { coverImage: result.list.coverImage } : {}),
     createdAt: result.list.createdAt.toISOString(),
     updatedAt: result.list.updatedAt.toISOString(),
     items: result.items.map((item) => ({
@@ -58,6 +60,7 @@ function toListDetailResponse(result: GetListResult): ListDetailResponse {
       mediaType: item.mediaType,
       tmdbId: item.tmdbId,
       title: item.title,
+      ...(item.frenchTitle !== undefined ? { frenchTitle: item.frenchTitle } : {}),
       posterPath: item.posterPath,
       position: item.position,
       addedAt: item.addedAt.toISOString(),
@@ -104,6 +107,7 @@ export class ListsController {
       userId,
       name: body.name,
       ...(body.description !== undefined ? { description: body.description } : {}),
+      ...(body.coverImage !== undefined ? { coverImage: body.coverImage } : {}),
     });
     response.status(HttpStatus.CREATED);
     return toListResponse(list, 0);
@@ -118,6 +122,7 @@ export class ListsController {
         id: item.id,
         name: item.name,
         description: item.description,
+        ...(item.coverImage !== undefined ? { coverImage: item.coverImage } : {}),
         itemCount: item.itemCount,
         createdAt: item.createdAt.toISOString(),
         updatedAt: item.updatedAt.toISOString(),
@@ -154,6 +159,7 @@ export class ListsController {
       listId: params.listId,
       name: body.name,
       ...(body.description !== undefined ? { description: body.description } : {}),
+      ...(body.coverImage !== undefined ? { coverImage: body.coverImage } : {}),
     });
     return toListResponse(result.list, result.itemCount);
   }
@@ -193,6 +199,7 @@ export class ListsController {
       listId: params.listId,
       tmdbId: body.tmdbId,
       mediaType: body.mediaType,
+      ...(body.frenchTitle !== undefined ? { frenchTitle: body.frenchTitle } : {}),
     });
     response.status(created ? HttpStatus.CREATED : HttpStatus.OK);
     return listItemResponseSchema.parse({
@@ -200,6 +207,7 @@ export class ListsController {
       mediaType: body.mediaType,
       tmdbId: body.tmdbId,
       title: record.title ?? '',
+      ...(record.frenchTitle != null ? { frenchTitle: record.frenchTitle } : {}),
       posterPath: record.posterPath ?? null,
       position: record.position,
       addedAt: record.addedAt.toISOString(),

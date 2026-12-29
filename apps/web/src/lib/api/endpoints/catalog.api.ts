@@ -26,12 +26,14 @@ export interface SearchCatalogQuery {
   readonly query: string;
   readonly type?: CatalogSearchType;
   readonly page?: number;
+  readonly language?: string;
 }
 
 function buildSearchQuery(query: SearchCatalogQuery): Record<string, string | number | undefined> {
   const params: Record<string, string | number | undefined> = { query: query.query };
   if (query.type !== undefined) params['type'] = query.type;
   if (query.page !== undefined) params['page'] = query.page;
+  if (query.language !== undefined) params['language'] = query.language;
   return params;
 }
 

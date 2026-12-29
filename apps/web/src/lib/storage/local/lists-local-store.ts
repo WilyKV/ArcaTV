@@ -13,14 +13,15 @@
  * Errors are thrown as ApiError so the consuming hooks branch on status/code
  * identically to the cloud path.
  */
-import type {
-  AddListItem,
-  CreateList,
-  ListDetailResponse,
-  ListItemResponse,
-  ListListsResponse,
-  ListResponse,
-  RenameList,
+import {
+  listCoverImageSchema,
+  type AddListItem,
+  type CreateList,
+  type ListDetailResponse,
+  type ListItemResponse,
+  type ListListsResponse,
+  type ListResponse,
+  type RenameList,
 } from '@arcatv/shared';
 
 import { ApiError } from '../../api/errors.js';
@@ -30,6 +31,7 @@ interface LocalList {
   id: string;
   name: string;
   description: string | null;
+  coverImage?: string | null | undefined;
   createdAt: string;
   updatedAt: string;
   items: ListItemResponse[];
@@ -74,10 +76,12 @@ function nameTakenBy(lists: LocalList[], name: string, exceptId?: string): boole
 }
 
 function toSummary(list: LocalList): ListResponse {
+  const coverImage = listCoverImageSchema.safeParse(list.coverImage).data;
   return {
     id: list.id,
     name: list.name,
     description: list.description,
+    ...(coverImage === undefined ? {} : { coverImage }),
     itemCount: list.items.length,
     createdAt: list.createdAt,
     updatedAt: list.updatedAt,
@@ -85,10 +89,12 @@ function toSummary(list: LocalList): ListResponse {
 }
 
 function toDetail(list: LocalList): ListDetailResponse {
+  const coverImage = listCoverImageSchema.safeParse(list.coverImage).data;
   return {
     id: list.id,
     name: list.name,
     description: list.description,
+    ...(coverImage === undefined ? {} : { coverImage }),
     createdAt: list.createdAt,
     updatedAt: list.updatedAt,
     items: [...list.items].sort((a, b) => a.position - b.position),
@@ -120,6 +126,7 @@ export async function createLocalList(userId: string, input: CreateList): Promis
     id: crypto.randomUUID(),
     name: input.name,
     description: input.description ?? null,
+    coverImage: input.coverImage,
     createdAt: now,
     updatedAt: now,
     items: [],
@@ -137,6 +144,7 @@ export async function renameLocalList(userId: string, listId: string, input: Ren
     ...list,
     name: input.name,
     description: input.description ?? null,
+    ...(input.coverImage !== undefined ? { coverImage: input.coverImage } : {}),
     updatedAt: new Date().toISOString(),
   };
   writeAll(userId, lists.map((l) => (l.id === listId ? updated : l)));
@@ -180,6 +188,7 @@ export async function addLocalListItem(
     mediaType: input.mediaType,
     tmdbId: input.tmdbId,
     title,
+    ...(input.frenchTitle !== undefined ? { frenchTitle: input.frenchTitle } : {}),
     posterPath,
     position: nextPosition,
     addedAt: new Date().toISOString(),

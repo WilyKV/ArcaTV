@@ -33,6 +33,7 @@ vi.mock('../../../src/lib/api/endpoints/catalog.api.js', () => catalogApiMocks);
 
 // Imported after the mock above so useSearch resolves the mocked searchCatalog.
 import { useSearch } from '../../../src/features/search/hooks/use-search.js';
+import '../../../src/i18n/index.js';
 
 const emptyResult: SearchCatalogResult = { page: 1, totalPages: 0, totalResults: 0, results: [] };
 
@@ -68,7 +69,7 @@ describe('useSearch', () => {
 
     renderHook(() => useSearch({ query: 'thrones' }), { wrapper: createWrapper(newQueryClient()) });
 
-    await waitFor(() => expect(catalogApiMocks.searchCatalog).toHaveBeenCalledWith({ query: 'thrones' }));
+    await waitFor(() => expect(catalogApiMocks.searchCatalog).toHaveBeenCalledWith({ query: 'thrones', language: 'fr' }));
   });
 
   it('should call searchCatalog with the given type and page', async () => {
@@ -79,7 +80,7 @@ describe('useSearch', () => {
     });
 
     await waitFor(() =>
-      expect(catalogApiMocks.searchCatalog).toHaveBeenCalledWith({ query: 'thrones', type: 'show', page: 2 }),
+      expect(catalogApiMocks.searchCatalog).toHaveBeenCalledWith({ query: 'thrones', type: 'show', page: 2, language: 'fr' }),
     );
   });
 
@@ -93,7 +94,7 @@ describe('useSearch', () => {
 
     await waitFor(() => {
       const query = queryClient.getQueryCache().find({
-        queryKey: ['catalog', 'search', { query: 'thrones', type: 'movie', page: 3 }],
+        queryKey: ['catalog', 'search', { query: 'thrones', type: 'movie', page: 3, language: 'fr' }],
       });
       expect(query).toBeDefined();
     });
