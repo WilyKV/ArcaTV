@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { assistantAccessSchema } from '@arcatv/shared';
 import type { Prisma } from '@prisma/client';
 import type {
   AccountExport,
@@ -72,7 +73,7 @@ export class PrismaAccountDataExporter implements AccountDataExporterPort {
   constructor(private readonly prisma: PrismaService) {}
 
   async exportForUser(userId: string): Promise<AccountExport> {
-    const [account, trackedItems, watchedEpisodes, ratings, favorites, lists, comments, outgoingFollows, imports] = await Promise.all([
+    const [account, trackedItems, watchedEpisodes, ratings, favorites, lists, comments, outgoingFollows, imports, assistantTokens] = await Promise.all([
       this.exportAccount(userId),
       this.exportTrackedItems(userId),
       this.exportWatchedEpisodes(userId),
@@ -82,6 +83,11 @@ export class PrismaAccountDataExporter implements AccountDataExporterPort {
       this.exportComments(userId),
       this.exportFollows(userId),
       this.exportImports(userId),
+      this.prisma.assistantToken.findMany({
+        where: { userId },
+        select: { label: true, access: true, createdAt: true, expiresAt: true },
+        orderBy: { createdAt: 'asc' },
+      }),
     ]);
 
     return {
@@ -95,6 +101,12 @@ export class PrismaAccountDataExporter implements AccountDataExporterPort {
       comments,
       outgoingFollows,
       imports,
+      ...(assistantTokens.length === 0 ? {} : {
+        assistantTokens: assistantTokens.map(({ label, access, createdAt, expiresAt }) => ({
+          label, access: assistantAccessSchema.parse(access),
+          createdAt: createdAt.toISOString(), expiresAt: expiresAt.toISOString(),
+        })),
+      }),
     };
   }
 

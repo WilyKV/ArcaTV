@@ -53,7 +53,10 @@
       "file-type": "^21.3.4",
       "body-parser": "2.4.0",
       "proxy-addr": "2.0.8",
-      "seroval": "1.9.2"
+      "seroval": "1.9.2",
+      "@modelcontextprotocol/sdk>cross-spawn": "7.1.1",
+      "ajv>fast-uri": "3.1.9",
+      "jsonwebtoken>semver": "7.8.6"
     }
   }
 }

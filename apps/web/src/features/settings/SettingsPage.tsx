@@ -10,6 +10,7 @@ import { Field } from '../../components/ui/Field.js';
 import { useAuth } from '../../context/AuthContext.js';
 import { confirmTwoFactor, disableTwoFactor, enrollTwoFactor } from '../../lib/api/endpoints/auth.api.js';
 import { authErrorMessageKey } from '../../lib/errors/error-messages.js';
+import { AssistantAccessSection } from './AssistantAccessSection.js';
 import { BackupSection } from './BackupSection.js';
 import { DeleteAccountSection } from './DeleteAccountSection.js';
 import { useChangePassword } from './hooks/use-change-password.js';
@@ -30,6 +31,7 @@ export function SettingsPage(): JSX.Element {
       <h1 className="text-xl font-semibold text-slate-100">{t('settings.title')}</h1>
       <StorageNotice cloud={cloud} />
       <BackupSection showServerExport />
+      {user?.cloudEnabled === true && <AssistantAccessSection userId={user.id} />}
       <ChangePasswordSection />
       <TwoFactorSection enabled={user?.twoFactorEnabled === true} />
       {user !== null ? <DeleteAccountSection userId={user.id} /> : null}

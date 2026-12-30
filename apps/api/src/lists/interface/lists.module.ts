@@ -134,5 +134,6 @@ function listReader(
         }),
     },
   ],
+  exports: [ListListsUseCase, GetListUseCase, CreateListUseCase, AddListItemUseCase, RemoveListItemUseCase, ReorderListItemsUseCase],
 })
 export class ListsModule {}

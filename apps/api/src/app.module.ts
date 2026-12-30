@@ -5,6 +5,7 @@ import { JwtService } from '@nestjs/jwt';
 import { LoggerModule } from 'nestjs-pino';
 
 import { AccountModule } from './account/interface/account.module.js';
+import { AssistantModule } from './assistant/assistant.module.js';
 import { CatalogModule } from './catalog/interface/catalog.module.js';
 import { CommentsModule } from './comments/interface/comments.module.js';
 import { JwtAuthGuard } from './common/auth/jwt-auth.guard.js';
@@ -69,6 +70,7 @@ import { TrackingModule } from './tracking/interface/tracking.module.js';
     // tested standalone, e.g. apps/api/test/account.integration-spec.ts).
     HealthModule,
     AccountModule,
+    AssistantModule,
     CatalogModule,
     TrackingModule,
     FavoritesModule,

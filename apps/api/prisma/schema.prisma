@@ -93,6 +93,7 @@ model User {
   referredById String? @map("referred_by_id") @db.Uuid
 
   refreshTokens  RefreshToken[]
+  assistantTokens AssistantToken[]
   trackedItems   TrackedItem[]
   episodeWatches EpisodeWatch[]
   ratings        Rating[]
@@ -126,6 +127,22 @@ model Follow {
   @@unique([followerId, followingId])
   @@index([followingId])
   @@map("follows")
+}
+
+model AssistantToken {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  label          String   @db.VarChar(60)
+  access         String   @db.VarChar(5)
+  digest         String   @unique @db.Char(64)
+  sessionVersion Int      @map("session_version")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("assistant_tokens")
 }
 
 model RefreshToken {

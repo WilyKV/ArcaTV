@@ -305,6 +305,23 @@
     }
   },
   "settings": {
+    "assistant": {
+      "title": "Assistants IA (MCP)",
+      "intro": "Connectez un assistant à votre bibliothèque synchronisée et à vos marathons. Chaque jeton expire après 30 jours et peut être révoqué ici.",
+      "label": "Nom de la connexion",
+      "permissions": "Permissions",
+      "read": "Lecture seule",
+      "write": "Lecture et modification",
+      "create": "Créer un jeton",
+      "secretHint": "Copiez ce jeton dans votre client MCP. Il est affiché une seule fois.",
+      "token": "Jeton MCP",
+      "copy": "Copier",
+      "hide": "Masquer",
+      "copied": "Jeton copié.",
+      "expires": "Expire le {{date}}",
+      "revoke": "Révoquer",
+      "revokeNamed": "Révoquer la connexion {{name}}"
+    },
     "title": "Réglages du compte",
     "storage": {
       "cloudTitle": "Stockage cloud activé",
