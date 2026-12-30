@@ -47,6 +47,8 @@ export default defineConfig({
         // be added alongside the features that fetch them (M2+).
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         navigateFallback: '/index.html',
+        // OAuth authorization opens an API URL as a top-level navigation.
+        navigateFallbackDenylist: [/^\/(?:api|\.well-known)(?:\/|\?|$)/],
       },
       devOptions: {
         enabled: false,
