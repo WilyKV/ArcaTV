@@ -91,7 +91,7 @@ function listReader(
       useFactory: (repository: PrismaListsRepository): GetListUseCase =>
         new GetListUseCase({
           listRepository: listReader(repository),
-          listItemsReader: { findAllForList: (listId) => repository.findListItemsForList(listId) },
+          listItemsReader: { findAllForList: (listId, userId) => repository.findListItemsForList(listId, userId) },
         }),
     },
     {

@@ -4,13 +4,14 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { CallToolResultSchema, TextContentSchema } from '@modelcontextprotocol/sdk/types.js';
 import { VersioningType, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { PrismaClient } from '@prisma/client';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { ZodValidationPipe } from 'nestjs-zod';
 import request from 'supertest';
-import { assistantTokenListSchema, createdAssistantTokenSchema, listResponseSchema } from '@arcatv/shared';
+import { accountExportSchema, assistantTokenListSchema, createdAssistantTokenSchema, listDetailResponseSchema, listResponseSchema } from '@arcatv/shared';
 
 import { AppModule } from '../src/app.module.js';
 import { TmdbHttpClient } from '../src/catalog/infrastructure/tmdb-http-client.js';
@@ -22,6 +23,10 @@ const OTHER_EMAIL = 'assistant-other@example.test';
 
 function auth(token: string): { Authorization: string } {
   return { Authorization: 'Bearer ' + token };
+}
+
+function toolText(result: unknown): string {
+  return TextContentSchema.parse(CallToolResultSchema.parse(result).content[0]).text;
 }
 
 describe('Personal MCP access', () => {
@@ -154,7 +159,7 @@ describe('Personal MCP access', () => {
     const client = await connect(readToken);
     try {
       const { tools } = await client.listTools();
-      expect(tools.map((tool) => tool.name).sort()).toEqual(['get_marathon', 'list_library', 'list_marathons', 'search_titles']);
+      expect(tools.map((tool) => tool.name).sort()).toEqual(['get_marathon', 'list_library', 'list_marathons', 'list_show_seasons', 'search_titles']);
       const response = await client.callTool({ name: 'search_titles', arguments: { query: 'Retour vers le futur 1985', type: 'movie' } });
       expect(response.isError).not.toBe(true);
       expect(JSON.stringify(response.content)).toContain('Retour vers le futur');
@@ -192,6 +197,70 @@ describe('Personal MCP access', () => {
       expect(JSON.stringify(crossRead.content)).toContain('LIST_NOT_FOUND');
       expect(JSON.stringify(crossWrite.content)).toContain('LIST_NOT_FOUND');
       expect(await prisma.listItem.count({ where: { listId: otherListId } })).toBe(0);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('mixes individual seasons and films, exposes ordered viewing progress, and preserves season identities in exports', async () => {
+    const show = await prisma.show.create({
+      data: {
+        tmdbId: 1399, title: 'Une série', metadataSyncedAt: new Date(),
+        seasons: { create: [
+          { seasonNumber: 0, title: 'Spéciaux' },
+          { seasonNumber: 1, title: 'Saison 1', episodes: { create: [
+            { episodeNumber: 1, runtimeMinutes: 45 },
+            { episodeNumber: 2, runtimeMinutes: 40 },
+          ] } },
+          { seasonNumber: 2, title: 'Saison 2', episodes: { create: { episodeNumber: 1 } } },
+        ] },
+      },
+    });
+    const season = await prisma.season.findFirstOrThrow({
+      where: { showId: show.id, seasonNumber: 1 },
+      include: { episodes: { orderBy: { episodeNumber: 'asc' } } },
+    });
+    const owner = await prisma.user.findUniqueOrThrow({ where: { email: OWNER_EMAIL } });
+    const other = await prisma.user.findUniqueOrThrow({ where: { email: OTHER_EMAIL } });
+    await prisma.episodeWatch.createMany({ data: [
+      { userId: owner.id, episodeId: season.episodes[0]!.id },
+      { userId: other.id, episodeId: season.episodes[1]!.id },
+    ] });
+    const list = await http().post('/api/v1/lists').set(auth(ownerSession)).send({ name: 'Saisons et films' }).expect(201);
+    const listId = listResponseSchema.parse(list.body).id;
+    const client = await connect(writeToken);
+    try {
+      const seasons = await client.callTool({ name: 'list_show_seasons', arguments: { tmdbId: 1399 } });
+      expect(seasons.isError).not.toBe(true);
+      expect(toolText(seasons)).toContain('"seasonNumber":0');
+      const add = async (input: { tmdbId: number; mediaType: 'show' | 'movie'; seasonNumber?: number }) =>
+        client.callTool({ name: 'add_marathon_title', arguments: { ...input, listId } });
+      const firstSeason = { tmdbId: 1399, mediaType: 'show', seasonNumber: 1 } as const;
+      expect((await client.callTool({ name: 'track_title', arguments: { tmdbId: 106, mediaType: 'movie', status: 'COMPLETED' } })).isError).not.toBe(true);
+      expect((await add(firstSeason)).isError).not.toBe(true);
+      expect((await add({ tmdbId: 106, mediaType: 'movie' })).isError).not.toBe(true);
+      expect((await add({ ...firstSeason, seasonNumber: 2 })).isError).not.toBe(true);
+      const duplicate = await add(firstSeason);
+      expect(toolText(duplicate)).toContain('"created":false');
+      expect((await add({ ...firstSeason, seasonNumber: 42 })).isError).toBe(true);
+      expect((await add({ tmdbId: 106, mediaType: 'movie', seasonNumber: 1 })).isError).toBe(true);
+
+      const detail = await http().get('/api/v1/lists/' + listId).set(auth(ownerSession)).expect(200);
+      const { items } = listDetailResponseSchema.parse(detail.body);
+      expect(items.map((item) => item.seasonNumber)).toEqual([1, undefined, 2]);
+      expect(items[0]?.viewing).toEqual({ status: 'WATCHING', totalUnits: 2, watchedUnits: 1, knownMinutes: 85, missingDurationCount: 0 });
+      expect(items[1]?.viewing).toMatchObject({ status: 'COMPLETED', watchedUnits: 1, knownMinutes: 116 });
+      expect(items[2]?.viewing).toMatchObject({ status: 'PLANNED', watchedUnits: 0, missingDurationCount: 1 });
+      expect((await http().get('/api/v1/lists/' + listId).set(auth(otherSession))).status).toBe(404);
+      const mcpDetail = await client.callTool({ name: 'get_marathon', arguments: { listId } });
+      expect(mcpDetail.isError).not.toBe(true);
+      expect(toolText(mcpDetail)).toContain('"seasonNumber":2');
+
+      const orderedItemIds = [items[2]!.id, items[1]!.id, items[0]!.id];
+      expect((await client.callTool({ name: 'reorder_marathon_titles', arguments: { listId, orderedItemIds } })).isError).not.toBe(true);
+      const exported = await http().get('/api/v1/auth/me/export').set(auth(ownerSession)).expect(200);
+      const marathon = accountExportSchema.parse(exported.body).lists.find(({ name }) => name === 'Saisons et films');
+      expect(marathon?.items.map(({ seasonNumber, tmdbId }) => [seasonNumber, tmdbId])).toEqual([[2, 1399], [undefined, 106], [1, 1399]]);
     } finally {
       await client.close();
     }

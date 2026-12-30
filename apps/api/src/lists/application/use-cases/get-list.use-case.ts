@@ -1,3 +1,5 @@
+import type { ListItemViewing } from '@arcatv/shared';
+
 import { assertOwnedList } from '../assert-owned-list.js';
 import type { ListRecord } from '../list.js';
 
@@ -17,6 +19,8 @@ export interface ListItemRow {
   tmdbId: number;
   title: string;
   frenchTitle?: string;
+  seasonNumber?: number;
+  viewing?: ListItemViewing;
   posterPath: string | null;
   position: number;
   addedAt: Date;
@@ -28,7 +32,7 @@ export interface GetListRepositoryPort {
 
 export interface GetListItemsReaderPort {
   /** MUST scope by listId and apply `ORDER BY position ASC` itself. */
-  findAllForList(listId: string): Promise<ListItemRow[]>;
+  findAllForList(listId: string, userId: string): Promise<ListItemRow[]>;
 }
 
 export interface GetListUseCaseDeps {
@@ -52,7 +56,7 @@ export class GetListUseCase {
   async execute(input: GetListInput): Promise<GetListResult> {
     const list = await this.deps.listRepository.findById(input.listId, input.userId);
     assertOwnedList(list, input.userId);
-    const items = await this.deps.listItemsReader.findAllForList(input.listId);
+    const items = await this.deps.listItemsReader.findAllForList(input.listId, input.userId);
     return { list, items };
   }
 }

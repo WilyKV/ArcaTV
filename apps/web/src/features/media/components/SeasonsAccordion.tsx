@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import { useState, type JSX } from 'react';
+import { useEffect, useRef, useState, type JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { ShowEpisodesViewResponse } from '@arcatv/shared';
@@ -10,6 +10,7 @@ type Episode = Season['episodes'][number];
 
 export interface SeasonsAccordionProps {
   readonly seasons: Seasons;
+  readonly linkedSeason?: number | undefined;
   readonly ignoredSeasons?: readonly number[];
   readonly onSetIgnored?: (season: number, ignored: boolean) => void;
   readonly busy?: boolean;
@@ -92,6 +93,7 @@ function EpisodeRow({ seasonNumber, episode, onToggleWatched }: EpisodeRowProps)
 
 interface SeasonPanelProps {
   readonly season: Season;
+  readonly linked: boolean;
   readonly ignored: boolean;
   readonly onSetIgnored: SeasonsAccordionProps['onSetIgnored'];
   readonly busy: boolean;
@@ -107,7 +109,7 @@ function SeasonHeader({
   isOpen,
   onToggleOpen,
   onToggleSeasonWatched,
-}: Omit<SeasonPanelProps, 'onToggleEpisodeWatched' | 'posterPath' | 'ignored' | 'onSetIgnored' | 'busy'>): JSX.Element {
+}: Pick<SeasonPanelProps, 'season' | 'isOpen' | 'onToggleOpen' | 'onToggleSeasonWatched'>): JSX.Element {
   const { t } = useTranslation();
   const isComplete = season.totalCount > 0 && season.watchedCount >= season.totalCount;
 
@@ -161,6 +163,7 @@ function SeasonHeader({
 }
 
 function SeasonPanel({
+  linked,
   ignored,
   onSetIgnored,
   busy,
@@ -173,9 +176,13 @@ function SeasonPanel({
 }: SeasonPanelProps): JSX.Element {
   const { t } = useTranslation();
   const backdrop = posterPath != null ? `${TMDB_IMAGE_BASE}${posterPath}` : null;
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (linked) panel.current?.scrollIntoView?.({ block: 'start' });
+  }, [linked]);
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-slate-800 bg-slate-900/40 p-3">
+    <div id={`season-${season.seasonNumber}`} ref={panel} className="flex scroll-mt-24 flex-col gap-2 rounded-lg border border-slate-800 bg-slate-900/40 p-3">
       <SeasonHeader
         season={season}
         isOpen={isOpen}
@@ -231,6 +238,7 @@ function SeasonPanel({
  */
 export function SeasonsAccordion({
   seasons,
+  linkedSeason,
   ignoredSeasons = [],
   onSetIgnored,
   busy = false,
@@ -238,7 +246,9 @@ export function SeasonsAccordion({
   onToggleSeasonWatched,
   posterPath,
 }: SeasonsAccordionProps): JSX.Element {
-  const [openSeasons, setOpenSeasons] = useState<ReadonlySet<number>>(new Set());
+  const [openSeasons, setOpenSeasons] = useState<ReadonlySet<number>>(() =>
+    new Set(linkedSeason === undefined ? [] : [linkedSeason]),
+  );
 
   function toggleOpen(seasonNumber: number): void {
     setOpenSeasons((current) => {
@@ -257,6 +267,7 @@ export function SeasonsAccordion({
       {seasons.map((season) => (
         <SeasonPanel
           key={season.seasonNumber}
+          linked={season.seasonNumber === linkedSeason}
           ignored={ignoredSeasons.includes(season.seasonNumber)}
           onSetIgnored={onSetIgnored}
           busy={busy}

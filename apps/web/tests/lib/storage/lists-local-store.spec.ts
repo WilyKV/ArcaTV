@@ -9,11 +9,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const catalogApiMocks = vi.hoisted(() => ({
   getShow: vi.fn<(tmdbId: number) => Promise<ShowAggregate>>(),
   getMovie: vi.fn<(tmdbId: number) => Promise<MovieAggregate>>(),
+  getCatalogSummary: vi.fn(),
 }));
 
 vi.mock('../../../src/lib/api/endpoints/catalog.api.js', () => catalogApiMocks);
 
 import * as lists from '../../../src/lib/storage/local/lists-local-store.js';
+import { makeLocalEpisodeId } from '../../../src/lib/storage/local/tracking/episode-id.js';
+import { markWatched } from '../../../src/lib/storage/local/tracking/tracking-local-store.js';
 
 const USER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
@@ -28,6 +31,7 @@ describe('lists-local-store', () => {
   beforeEach(() => {
     localStorage.clear();
     catalogApiMocks.getShow.mockImplementation((tmdbId) => Promise.resolve(show(tmdbId, `Show ${tmdbId}`)));
+    catalogApiMocks.getCatalogSummary.mockResolvedValue({ shows: [], movies: [] });
   });
   afterEach(() => vi.clearAllMocks());
 
@@ -73,6 +77,29 @@ describe('lists-local-store', () => {
     const detail = await lists.reorderLocalListItems(USER, list.id, [b.id, a.id]);
     expect(detail.items.map((i) => i.tmdbId)).toEqual([2, 1]);
     expect(detail.items.map((i) => i.position)).toEqual([0, 1]);
+  });
+
+  it('distinguishes specials from the full show and uses local watches for each entry', async () => {
+    const showAggregate = show(1399, 'Une série');
+    showAggregate.seasons = [0, 1].map((seasonNumber) => ({
+      season: { tmdbId: null, seasonNumber, title: null, overview: null, posterPath: null, airDate: null },
+      episodes: [{ tmdbId: null, episodeNumber: 1, title: null, overview: null, airDate: null, runtimeMinutes: 45 }],
+    }));
+    catalogApiMocks.getShow.mockResolvedValue(showAggregate);
+    catalogApiMocks.getCatalogSummary.mockResolvedValue({
+      shows: [{ ...showAggregate.show, episodes: showAggregate.seasons.map(({ season, episodes }) => ({
+        ...episodes[0], seasonNumber: season.seasonNumber,
+      })) }], movies: [],
+    });
+    const list = await lists.createLocalList(USER, { name: 'Saisons' });
+    const specials = await lists.addLocalListItem(USER, list.id, { tmdbId: 1399, mediaType: 'show', seasonNumber: 0 });
+    await lists.addLocalListItem(USER, list.id, { tmdbId: 1399, mediaType: 'show' });
+    expect(await lists.addLocalListItem(USER, list.id, { tmdbId: 1399, mediaType: 'show', seasonNumber: 0 })).toEqual(specials);
+    markWatched(USER, makeLocalEpisodeId({ showTmdbId: 1399, seasonNumber: 0, episodeNumber: 1 }), new Date().toISOString());
+    const { items } = await lists.getLocalList(USER, list.id);
+    expect(items.map((item) => item.seasonNumber)).toEqual([0, undefined]);
+    expect(items[0]?.viewing).toMatchObject({ status: 'COMPLETED', knownMinutes: 45, watchedUnits: 1, totalUnits: 1 });
+    expect(items[1]?.viewing).toMatchObject({ status: 'WATCHING', knownMinutes: 90, watchedUnits: 1, totalUnits: 2 });
   });
 
   it('removes an item (404 on unknown item) and renames/deletes a list', async () => {

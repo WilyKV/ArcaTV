@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
+import { countMarathonViewing, TrackStatus, type ListItemViewing } from '@arcatv/shared';
 import { Prisma, type PrismaClient } from '@prisma/client';
 
 import type { ListItemRow } from '../application/use-cases/get-list.use-case.js';
 import type { ListSummaryRow } from '../application/use-cases/list-lists.use-case.js';
 import type { ListItemRecord, ListRecord } from '../application/list.js';
-import { DuplicateListNameError, ListItemInvariantViolationError } from '../domain/errors.js';
+import { DuplicateListNameError, ListItemInvariantViolationError, ListMediaNotFoundError } from '../domain/errors.js';
+import { deriveEffectiveStatus } from '../../tracking/domain/derive-effective-status.policy.js';
 
 export interface CreateListInput {
   userId: string;
@@ -24,18 +26,27 @@ export interface CreateListItemInput {
   showId?: string;
   movieId?: string;
   frenchTitle?: string;
+  seasonNumber?: number;
 }
+
+type ListItemTarget = { showId: string } | { movieId: string } | { seasonId: string };
 
 interface ListItemWithMediaRow {
   id: string;
   listId: string;
   showId: string | null;
   movieId: string | null;
+  seasonId: string | null;
   frenchTitle: string | null;
   position: number;
   addedAt: Date;
   show: { tmdbId: number; title: string; posterPath: string | null } | null;
   movie: { tmdbId: number; title: string; posterPath: string | null } | null;
+  season: {
+    seasonNumber: number;
+    posterPath: string | null;
+    show: { tmdbId: number; title: string; posterPath: string | null };
+  } | null;
 }
 
 function isUniqueConstraintViolation(error: unknown): boolean {
@@ -45,7 +56,49 @@ function isUniqueConstraintViolation(error: unknown): boolean {
 const MEDIA_INCLUDE = {
   show: { select: { tmdbId: true, title: true, posterPath: true } },
   movie: { select: { tmdbId: true, title: true, posterPath: true } },
+  season: { select: { seasonNumber: true, posterPath: true, show: { select: { tmdbId: true, title: true, posterPath: true } } } },
 } as const;
+
+function viewingInclude(userId: string) {
+  const trackedItems = { where: { userId }, select: { status: true, ignoredSeasons: true } };
+  const seasons = {
+    seasonNumber: true,
+    episodes: {
+      where: { OR: [{ airDate: null }, { airDate: { lte: new Date() } }] },
+      select: { runtimeMinutes: true, watches: { where: { userId }, select: { id: true } } },
+    },
+  } satisfies Prisma.SeasonSelect;
+  return {
+    show: { select: { ...MEDIA_INCLUDE.show.select, trackedItems, seasons: { select: seasons } } },
+    movie: { select: { ...MEDIA_INCLUDE.movie.select, trackedItems, runtimeMinutes: true } },
+    season: { select: { ...MEDIA_INCLUDE.season.select, ...seasons } },
+  } satisfies Prisma.ListItemInclude;
+}
+
+type ListItemWithViewing = Prisma.ListItemGetPayload<{ include: ReturnType<typeof viewingInclude> }>;
+
+function toListItemViewing(row: ListItemWithViewing): ListItemViewing {
+  if (row.movie) {
+    const status = row.movie.trackedItems[0]?.status ?? TrackStatus.PLANNED;
+    return { status, ...countMarathonViewing([{ runtimeMinutes: row.movie.runtimeMinutes, watched: status === TrackStatus.COMPLETED }]) };
+  }
+  const tracking = row.show?.trackedItems[0];
+  const seasons = row.season ? [row.season] : row.show?.seasons ?? [];
+  const episodes = seasons
+    .filter((season) => !tracking?.ignoredSeasons.includes(season.seasonNumber))
+    .flatMap((season) => season.episodes.map((episode) => ({
+      runtimeMinutes: episode.runtimeMinutes,
+      watched: episode.watches.length > 0,
+    })));
+  const totals = countMarathonViewing(episodes);
+  const status = deriveEffectiveStatus({
+    mediaType: 'show',
+    status: tracking?.status ?? TrackStatus.PLANNED,
+    totalEpisodes: totals.totalUnits,
+    watchedEpisodes: totals.watchedUnits,
+  });
+  return { status, ...totals };
+}
 
 /**
  * Single Prisma-backed repository for the whole `lists` module — mirrors
@@ -164,13 +217,13 @@ export class PrismaListsRepository {
    * movie's title/posterPath via a Prisma `include`.
    */
   async createListItem(input: CreateListItemInput): Promise<{ record: ListItemRecord; created: boolean }> {
+    const target = await this.resolveTarget(input);
     const position = await this.nextPositionFor(input.listId);
     try {
       const row = await this.prisma.listItem.create({
         data: {
           listId: input.listId,
-          showId: input.showId ?? null,
-          movieId: input.movieId ?? null,
+          ...target,
           ...(input.frenchTitle !== undefined ? { frenchTitle: input.frenchTitle } : {}),
           position,
         },
@@ -181,7 +234,7 @@ export class PrismaListsRepository {
       if (!isUniqueConstraintViolation(error)) {
         throw error;
       }
-      const existing = await this.findExistingListItem(input);
+      const existing = await this.findExistingListItem(input.listId, target);
       return { record: existing, created: false };
     }
   }
@@ -191,41 +244,46 @@ export class PrismaListsRepository {
     return (aggregate._max.position ?? -1) + 1;
   }
 
-  private async findExistingListItem(input: CreateListItemInput): Promise<ListItemRecord> {
-    if (input.showId !== undefined) {
-      const row = await this.prisma.listItem.findUniqueOrThrow({
-        where: { listId_showId: { listId: input.listId, showId: input.showId } },
-        include: MEDIA_INCLUDE,
+  private async resolveTarget({ showId, movieId, seasonNumber }: CreateListItemInput): Promise<ListItemTarget> {
+    if (showId !== undefined && movieId === undefined) {
+      if (seasonNumber === undefined) return { showId };
+      const season = await this.prisma.season.findUnique({
+        where: { showId_seasonNumber: { showId, seasonNumber } },
+        select: { id: true },
       });
-      return this.toListItemRecord(row);
+      if (!season) throw new ListMediaNotFoundError();
+      return { seasonId: season.id };
     }
-    // review point 4 (invariant guard): the DB CHECK constraint on
-    // `list_items` (prisma/schema.prisma) makes `movieId === undefined` here
-    // unreachable in practice (showId is already known undefined) — this
-    // guard replaces a silent `input.movieId ?? ''` fallback (which would
-    // have looked up a list item by an empty-string movieId) with an
-    // explicit, named failure mapped to a 500 by ListsErrorFilter.
-    if (input.movieId === undefined) {
-      throw new ListItemInvariantViolationError();
-    }
+    if (showId === undefined && movieId !== undefined && seasonNumber === undefined) return { movieId };
+    throw new ListItemInvariantViolationError();
+  }
+
+  private async findExistingListItem(listId: string, target: ListItemTarget): Promise<ListItemRecord> {
+    let where: Prisma.ListItemWhereUniqueInput;
+    if ('showId' in target) where = { listId_showId: { listId, showId: target.showId } };
+    else if ('movieId' in target) where = { listId_movieId: { listId, movieId: target.movieId } };
+    else where = { listId_seasonId: { listId, seasonId: target.seasonId } };
     const row = await this.prisma.listItem.findUniqueOrThrow({
-      where: { listId_movieId: { listId: input.listId, movieId: input.movieId } },
+      where,
       include: MEDIA_INCLUDE,
     });
     return this.toListItemRecord(row);
   }
 
   private toListItemRecord(row: ListItemWithMediaRow): ListItemRecord {
-    const media = row.show ?? row.movie;
+    const item = this.toListItemRow(row);
     return {
       id: row.id,
       listId: row.listId,
       showId: row.showId,
       movieId: row.movieId,
-      ...(row.frenchTitle != null ? { frenchTitle: row.frenchTitle } : {}),
-      position: row.position,
-      addedAt: row.addedAt,
-      ...(media !== null ? { title: media.title, posterPath: media.posterPath } : {}),
+      seasonId: row.seasonId,
+      ...(item.seasonNumber !== undefined ? { seasonNumber: item.seasonNumber } : {}),
+      frenchTitle: row.frenchTitle,
+      position: item.position,
+      addedAt: item.addedAt,
+      title: item.title,
+      posterPath: item.posterPath,
     };
   }
 
@@ -252,27 +310,28 @@ export class PrismaListsRepository {
     return this.prisma.listItem.count({ where: { listId } });
   }
 
-  async findListItemsForList(listId: string): Promise<ListItemRow[]> {
+  async findListItemsForList(listId: string, userId: string): Promise<ListItemRow[]> {
     const rows = await this.prisma.listItem.findMany({
-      where: { listId },
-      orderBy: { position: 'asc' },
-      include: MEDIA_INCLUDE,
+      where: { listId, list: { userId } },
+      orderBy: [{ position: 'asc' }, { id: 'asc' }],
+      include: viewingInclude(userId),
     });
-    return rows.map((row) => this.toListItemRow(row));
+    return rows.map((row) => ({ ...this.toListItemRow(row), viewing: toListItemViewing(row) }));
   }
 
   private toListItemRow(row: ListItemWithMediaRow): ListItemRow {
-    const media = row.show ?? row.movie;
+    const media = row.season?.show ?? row.show ?? row.movie;
     if (media === null) {
-      throw new Error('ListItem row has neither a show nor a movie relation.');
+      throw new ListItemInvariantViolationError();
     }
     return {
       itemId: row.id,
-      mediaType: row.showId !== null ? 'show' : 'movie',
+      mediaType: row.movieId === null ? 'show' : 'movie',
       tmdbId: media.tmdbId,
       title: media.title,
       ...(row.frenchTitle != null ? { frenchTitle: row.frenchTitle } : {}),
-      posterPath: media.posterPath,
+      ...(row.season ? { seasonNumber: row.season.seasonNumber } : {}),
+      posterPath: row.season?.posterPath ?? media.posterPath,
       position: row.position,
       addedAt: row.addedAt,
     };

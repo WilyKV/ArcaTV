@@ -7,7 +7,7 @@
  * Server semantics mirrored (see apps/api/src/lists/**):
  *   - Case-insensitive unique list name per user → 409 DUPLICATE_LIST_NAME.
  *   - Unknown list / item → 404 LIST_NOT_FOUND / LIST_ITEM_NOT_FOUND.
- *   - addListItem is idempotent per (mediaType, tmdbId): re-adding returns the
+ *   - addListItem is idempotent per (mediaType, tmdbId, seasonNumber): re-adding returns the
  *     existing item at its ORIGINAL position (ADR-0010).
  *   - reorder is a full replacement of the ordering (positions 0..n-1).
  * Errors are thrown as ApiError so the consuming hooks branch on status/code
@@ -26,6 +26,7 @@ import {
 
 import { ApiError } from '../../api/errors.js';
 import { getMovie, getShow } from '../../api/endpoints/catalog.api.js';
+import { withLocalListViewing } from './lists-local-viewing.js';
 
 interface LocalList {
   id: string;
@@ -112,9 +113,9 @@ export async function listLocalLists(userId: string): Promise<ListListsResponse>
   return { items: readAll(userId).map(toSummary) };
 }
 
-// eslint-disable-next-line @typescript-eslint/require-await -- async so requireList's throw surfaces as a rejected promise
 export async function getLocalList(userId: string, listId: string): Promise<ListDetailResponse> {
-  return toDetail(requireList(readAll(userId), listId));
+  const list = toDetail(requireList(readAll(userId), listId));
+  return { ...list, items: await withLocalListViewing(userId, list.items) };
 }
 
 // eslint-disable-next-line @typescript-eslint/require-await -- async so the duplicate-name throw surfaces as a rejected promise
@@ -160,8 +161,14 @@ export async function deleteLocalList(userId: string, listId: string): Promise<v
 
 async function resolveTitleAndPoster(input: AddListItem): Promise<{ title: string; posterPath: string | null }> {
   if (input.mediaType === 'show') {
-    const { show } = await getShow(input.tmdbId);
-    return { title: show.title, posterPath: show.posterPath };
+    const { show, seasons } = await getShow(input.tmdbId);
+    if (input.seasonNumber === undefined) return { title: show.title, posterPath: show.posterPath };
+    const season = seasons.find((entry) => entry.season.seasonNumber === input.seasonNumber)?.season;
+    if (!season) throw new ApiError({ type: 'about:blank', title: 'Season not found', status: 404, code: 'MEDIA_NOT_FOUND' });
+    return { title: show.title, posterPath: season.posterPath ?? show.posterPath };
+  }
+  if (input.seasonNumber !== undefined) {
+    throw new ApiError({ type: 'about:blank', title: 'A season requires a series', status: 400, code: 'LIST_SEASON_REQUIRES_SHOW' });
   }
   const { movie } = await getMovie(input.tmdbId);
   return { title: movie.title, posterPath: movie.posterPath };
@@ -173,13 +180,15 @@ export async function addLocalListItem(
   input: AddListItem,
 ): Promise<ListItemResponse> {
   const initial = requireList(readAll(userId), listId);
-  const existing = initial.items.find((item) => item.mediaType === input.mediaType && item.tmdbId === input.tmdbId);
+  const matches = (item: ListItemResponse): boolean =>
+    item.mediaType === input.mediaType && item.tmdbId === input.tmdbId && item.seasonNumber === input.seasonNumber;
+  const existing = initial.items.find(matches);
   if (existing !== undefined) return existing;
 
   const { title, posterPath } = await resolveTitleAndPoster(input);
   const lists = readAll(userId);
   const list = requireList(lists, listId);
-  const addedWhileResolving = list.items.find((item) => item.mediaType === input.mediaType && item.tmdbId === input.tmdbId);
+  const addedWhileResolving = list.items.find(matches);
   if (addedWhileResolving !== undefined) return addedWhileResolving;
 
   const nextPosition = list.items.reduce((max, item) => Math.max(max, item.position + 1), 0);
@@ -189,6 +198,7 @@ export async function addLocalListItem(
     tmdbId: input.tmdbId,
     title,
     ...(input.frenchTitle !== undefined ? { frenchTitle: input.frenchTitle } : {}),
+    ...(input.seasonNumber !== undefined ? { seasonNumber: input.seasonNumber } : {}),
     posterPath,
     position: nextPosition,
     addedAt: new Date().toISOString(),

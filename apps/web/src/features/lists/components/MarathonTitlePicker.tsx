@@ -13,15 +13,50 @@ import { Spinner } from '../../../components/ui/Spinner.js';
 import { getCollection, searchCollections } from '../../../lib/api/endpoints/collections.api.js';
 import { useDebouncedValue } from '../../../lib/hooks/use-debounced-value.js';
 import { toWireMediaType } from '../../../lib/media/media-type.js';
+import { useShow } from '../../media/hooks/use-show.js';
 import { useSearch } from '../../search/hooks/use-search.js';
 import { useAddMarathonTitles } from '../hooks/use-lists.js';
 
 function itemKey(item: AddListItem): string {
-  return `${item.mediaType}:${item.tmdbId}`;
+  return `${item.mediaType}:${item.tmdbId}:${item.seasonNumber ?? 'all'}`;
 }
 
-function toListItem(result: MediaSearchResult): AddListItem {
-  return { tmdbId: result.tmdbId, mediaType: toWireMediaType(result.mediaType) };
+function toListItem(result: MediaSearchResult, seasonNumber?: number): AddListItem {
+  return { tmdbId: result.tmdbId, mediaType: toWireMediaType(result.mediaType), ...(seasonNumber === undefined ? {} : { seasonNumber }) };
+}
+
+type ToggleTitle = (result: MediaSearchResult, seasonNumber?: number) => void;
+type Selection = { item: AddListItem; title: string };
+
+function SeasonChoices({ result, selected, existing, onToggle, id }: {
+  readonly result: MediaSearchResult;
+  readonly selected: ReadonlyMap<string, Selection>;
+  readonly existing: ReadonlySet<string>;
+  readonly onToggle: ToggleTitle;
+  readonly id: string;
+}): JSX.Element {
+  const { t } = useTranslation();
+  const show = useShow(result.tmdbId);
+  return (
+    <fieldset id={id} className="space-y-1 rounded-lg bg-slate-950/60 p-2 text-sm text-slate-200">
+      <legend className="sr-only">{t('lists.chooseSeasonsFor', { title: result.title })}</legend>
+      {show.isPending && <Spinner />}
+      {show.isError && <ErrorBanner message={t('errors.generic')} />}
+      {show.data?.seasons.length === 0 && <p className="px-2 py-1 text-slate-400">{t('lists.noSeasons')}</p>}
+      {show.data?.seasons.map(({ season }) => {
+        const key = itemKey(toListItem(result, season.seasonNumber));
+        const added = existing.has(key);
+        return (
+          <label key={season.seasonNumber} className="flex min-h-10 items-center gap-2 rounded-md px-2 hover:bg-slate-800">
+            <input type="checkbox" className="size-4 shrink-0 accent-sky-400" checked={added || selected.has(key)} disabled={added}
+              onChange={() => onToggle(result, season.seasonNumber)} />
+            <span>{t(season.seasonNumber === 0 ? 'media.episodes.specials' : 'media.season', { number: season.seasonNumber })}</span>
+            {added && <span className="ml-auto text-xs text-slate-400">{t('lists.alreadyIncluded')}</span>}
+          </label>
+        );
+      })}
+    </fieldset>
+  );
 }
 
 function TitleChoices({
@@ -31,11 +66,13 @@ function TitleChoices({
   onToggle,
 }: {
   readonly results: readonly MediaSearchResult[];
-  readonly selected: ReadonlyMap<string, MediaSearchResult>;
+  readonly selected: ReadonlyMap<string, Selection>;
   readonly existing: ReadonlySet<string>;
-  readonly onToggle: (result: MediaSearchResult) => void;
+  readonly onToggle: ToggleTitle;
 }): JSX.Element {
   const { t } = useTranslation();
+  const [expandedShow, setExpandedShow] = useState<number | null>(null);
+  const groupId = useId();
 
   return (
     <ul className="grid gap-1 sm:grid-cols-2" aria-label={t('lists.results')}>
@@ -43,7 +80,7 @@ function TitleChoices({
         const key = itemKey(toListItem(result));
         const added = existing.has(key);
         return (
-          <li key={key} className="min-w-0">
+          <li key={key} className="min-w-0 self-start rounded-lg bg-slate-950/60">
             <label className="flex min-h-14 items-center gap-3 rounded-lg bg-slate-950/60 p-2 hover:bg-slate-800">
               <input
                 type="checkbox"
@@ -58,12 +95,26 @@ function TitleChoices({
               <span className="min-w-0 text-sm text-slate-100">
                 <span className="block font-medium break-words">{result.title}</span>
                 <span className="block text-xs text-slate-400">
-                  {t(result.mediaType === 'MOVIE' ? 'media.filter.movies' : 'media.filter.shows')}
+                  {t(result.mediaType === 'MOVIE' ? 'media.filter.movies' : 'lists.wholeSeries')}
                   {result.year === null ? '' : ` · ${result.year}`}
                   {added && ` · ${t('lists.alreadyIncluded')}`}
                 </span>
               </span>
             </label>
+            {result.mediaType === 'SHOW' && (
+              <>
+                <button type="button" className="min-h-10 px-3 text-sm text-sky-300 underline underline-offset-2"
+                  aria-expanded={expandedShow === result.tmdbId}
+                  aria-controls={expandedShow === result.tmdbId ? groupId : undefined}
+                  onClick={() => setExpandedShow(expandedShow === result.tmdbId ? null : result.tmdbId)}>
+                  {t('lists.chooseSeasons')}
+                  <span className="sr-only"> {t('lists.forTitle', { title: result.title })}</span>
+                </button>
+                {expandedShow === result.tmdbId && (
+                  <SeasonChoices id={groupId} result={result} selected={selected} existing={existing} onToggle={onToggle} />
+                )}
+              </>
+            )}
           </li>
         );
       })}
@@ -89,7 +140,7 @@ export function MarathonTitlePicker({
   const [saga, setSaga] = useState(listName.replace(/^marathon\s*[:–-]?\s+/i, '').slice(0, MAX_SEARCH_QUERY_LENGTH));
   const [page, setPage] = useState(1);
   const [collectionId, setCollectionId] = useState<number | null>(null);
-  const [selected, setSelected] = useState<Map<string, MediaSearchResult>>(new Map());
+  const [selected, setSelected] = useState<Map<string, Selection>>(new Map());
   const [failed, setFailed] = useState(false);
   const titleQuery = useDebouncedValue(title.trim(), 300);
   const sagaQuery = useDebouncedValue(saga.trim(), 300);
@@ -107,18 +158,18 @@ export function MarathonTitlePicker({
   });
   const addTitles = useAddMarathonTitles(listId);
   const existing = new Set(items.map(itemKey));
-  const pending = [...selected.values()].map((result) => {
-    const item = toListItem(result);
-    const frenchTitle = language.split('-')[0] === 'fr' ? listItemFrenchTitleSchema.safeParse(result.title).data : undefined;
+  const pending = [...selected.values()].map(({ item, title }) => {
+    const frenchTitle = language.split('-')[0] === 'fr' ? listItemFrenchTitleSchema.safeParse(title).data : undefined;
     return frenchTitle === undefined ? item : { ...item, frenchTitle };
   }).filter((item) => !existing.has(itemKey(item)));
 
-  function toggleTitle(result: MediaSearchResult): void {
-    const key = itemKey(toListItem(result));
+  function toggleTitle(result: MediaSearchResult, seasonNumber?: number): void {
+    const item = toListItem(result, seasonNumber);
+    const key = itemKey(item);
     setSelected((previous) => {
       const next = new Map(previous);
       if (next.has(key)) next.delete(key);
-      else next.set(key, result);
+      else next.set(key, { item, title: result.title });
       return next;
     });
   }
@@ -129,7 +180,7 @@ export function MarathonTitlePicker({
       const next = new Map([...previous].filter(([key]) => !sagaKeys.has(key)));
       for (const movie of movies) {
         const key = itemKey(toListItem(movie));
-        if (!existing.has(key)) next.set(key, movie);
+        if (!existing.has(key)) next.set(key, { item: toListItem(movie), title: movie.title });
       }
       return next;
     });

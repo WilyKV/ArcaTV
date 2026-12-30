@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { tmdbIdSchema } from './catalog.contract.js';
+import { trackStatusSchema } from '../enums/track-status.enum.js';
 
 /**
  * Contracts for the `lists` module: named, ORDERED per-user collections of
@@ -152,16 +153,28 @@ export const listItemIdParamSchema = z
 export type ListItemIdParam = z.infer<typeof listItemIdParamSchema>;
 
 export const listItemFrenchTitleSchema = z.string().trim().min(1).max(512);
+export const listSeasonNumberSchema = z.number().int().min(0).max(2_147_483_647);
 
 export const addListItemSchema = z
   .object({
     tmdbId: tmdbIdSchema,
     mediaType: listItemMediaTypeSchema,
     frenchTitle: listItemFrenchTitleSchema.optional(),
+    seasonNumber: listSeasonNumberSchema.describe('For a series only. Omit to add the entire series. 0 denotes specials.').optional(),
   })
   .strict();
 
 export type AddListItem = z.infer<typeof addListItemSchema>;
+
+const listItemViewingSchema = z.object({
+  status: trackStatusSchema,
+  totalUnits: z.number().int().nonnegative(),
+  watchedUnits: z.number().int().nonnegative(),
+  knownMinutes: z.number().int().nonnegative(),
+  missingDurationCount: z.number().int().nonnegative(),
+}).strict();
+
+export type ListItemViewing = z.infer<typeof listItemViewingSchema>;
 
 /**
  * Enriched with the catalog's own title/posterPath, same rationale as
@@ -175,6 +188,8 @@ export const listItemResponseSchema = z
     tmdbId: tmdbIdSchema,
     title: z.string().min(1),
     frenchTitle: listItemFrenchTitleSchema.optional(),
+    seasonNumber: listSeasonNumberSchema.optional(),
+    viewing: listItemViewingSchema.optional(),
     posterPath: z.string().min(1).nullable(),
     position: z.number().int().nonnegative(),
     addedAt: z.string().datetime(),

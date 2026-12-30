@@ -213,6 +213,25 @@ describe('ListDetailPage', () => {
     vi.clearAllMocks();
   });
 
+  it('shows numbered entries, viewing status, partial duration, and the link to the selected season', async () => {
+    useListMock.mockReturnValue(successState(buildList([
+      { ...itemBeta, viewing: { status: 'COMPLETED', totalUnits: 1, watchedUnits: 1, knownMinutes: 120, missingDurationCount: 0 } },
+      { ...itemAlpha, seasonNumber: 2, viewing: { status: 'WATCHING', totalUnits: 3, watchedUnits: 1, knownMinutes: 45, missingDurationCount: 2 } },
+    ])));
+    useRemoveListItemMock.mockReturnValue(idleRemoveMutation());
+    useReorderListItemsMock.mockReturnValue(idleReorderMutation());
+    useRenameListMock.mockReturnValue(idleRenameMutation());
+    renderListDetailPage();
+
+    expect(await screen.findByRole('link', { name: /Alpha Show Saison 2/ })).toHaveAttribute('href', '/shows/1399#season-2');
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent?.trim().slice(0, 10))).toEqual(['Position 1', 'Position 2']);
+    expect(screen.getByText('Au moins 2 h 45 min')).toBeInTheDocument();
+    expect(screen.getByText('50 % vus')).toBeInTheDocument();
+    expect(screen.getByText('50 % à voir')).toBeInTheDocument();
+    expect(screen.getByText('En cours')).toBeInTheDocument();
+    expect(screen.getByText('1/3 épisodes vus')).toBeInTheDocument();
+  });
+
   it('should call useList with the listId route param', async () => {
     useListMock.mockReturnValue(pendingState());
     useRemoveListItemMock.mockReturnValue(idleRemoveMutation());

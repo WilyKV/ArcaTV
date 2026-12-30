@@ -11,6 +11,7 @@ import {
   ListNotFoundError,
   ListProviderUnavailableError,
   ListReorderInvalidError,
+  ListSeasonTargetError,
 } from '../domain/errors.js';
 
 type ListsDomainError =
@@ -20,6 +21,7 @@ type ListsDomainError =
   | ListMediaNotFoundError
   | ListProviderUnavailableError
   | ListReorderInvalidError
+  | ListSeasonTargetError
   | ListItemInvariantViolationError;
 
 function statusFor(exception: ListsDomainError): number {
@@ -29,7 +31,7 @@ function statusFor(exception: ListsDomainError): number {
   if (exception instanceof DuplicateListNameError) {
     return 409;
   }
-  if (exception instanceof ListReorderInvalidError) {
+  if (exception instanceof ListReorderInvalidError || exception instanceof ListSeasonTargetError) {
     return 400;
   }
   if (exception instanceof ListItemInvariantViolationError) {
@@ -62,6 +64,7 @@ function statusFor(exception: ListsDomainError): number {
   ListMediaNotFoundError,
   ListProviderUnavailableError,
   ListReorderInvalidError,
+  ListSeasonTargetError,
   ListItemInvariantViolationError,
 )
 export class ListsErrorFilter implements ExceptionFilter {

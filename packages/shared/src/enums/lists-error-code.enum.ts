@@ -46,6 +46,7 @@ export const ListsErrorCode = {
    * at this module's own boundary.
    */
   MEDIA_NOT_FOUND: 'MEDIA_NOT_FOUND',
+  LIST_SEASON_REQUIRES_SHOW: 'LIST_SEASON_REQUIRES_SHOW',
   /**
    * Thrown by `AddListItemUseCase` when the underlying catalog sync reports
    * `{ status: 'provider_error' }` — TMDB could not be reached.

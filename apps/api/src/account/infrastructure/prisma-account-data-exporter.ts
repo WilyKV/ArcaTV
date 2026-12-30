@@ -236,6 +236,7 @@ export class PrismaAccountDataExporter implements AccountDataExporterPort {
           include: {
             show: { select: { tmdbId: true } },
             movie: { select: { tmdbId: true } },
+            season: { select: { seasonNumber: true, show: { select: { tmdbId: true } } } },
           },
           orderBy: { position: 'asc' },
         },
@@ -249,9 +250,10 @@ export class PrismaAccountDataExporter implements AccountDataExporterPort {
       ...(row.coverImage != null ? { coverImage: row.coverImage } : {}),
       createdAt: row.createdAt.toISOString(),
       items: row.items.map((item): AccountExportListItem => ({
-        mediaType: item.show !== null ? ('show' as const) : ('movie' as const),
-        tmdbId: (item.show?.tmdbId ?? item.movie?.tmdbId) as number,
+        mediaType: item.movie !== null ? ('movie' as const) : ('show' as const),
+        tmdbId: (item.season?.show.tmdbId ?? item.show?.tmdbId ?? item.movie?.tmdbId) as number,
         ...(item.frenchTitle != null ? { frenchTitle: item.frenchTitle } : {}),
+        ...(item.season ? { seasonNumber: item.season.seasonNumber } : {}),
         position: item.position,
       })),
     }));
