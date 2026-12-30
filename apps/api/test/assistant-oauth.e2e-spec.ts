@@ -63,8 +63,10 @@ describe('ArcaTV MCP OAuth', () => {
     }).expect(302);
     const path = new URL(String(launch.headers['location'])).pathname;
     const requestId = path.split('/').at(-1)!;
-    const cookies = launch.headers['set-cookie'] as string[];
-    return { verifier, requestId, cookie: cookies[0]!.split(';')[0]! };
+    const rawCookies: unknown = launch.headers['set-cookie'];
+    const firstCookie: unknown = Array.isArray(rawCookies) ? rawCookies[0] : rawCookies;
+    if (typeof firstCookie !== 'string') throw new Error('Missing consent cookie');
+    return { verifier, requestId, cookie: firstCookie.split(';')[0]! };
   }
 
   async function approve(flow: Awaited<ReturnType<typeof start>>, decision: 'read' | 'write') {
