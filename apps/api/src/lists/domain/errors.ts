@@ -72,6 +72,15 @@ export class ListProviderUnavailableError extends Error {
   }
 }
 
+export class ListSeasonTargetError extends Error {
+  readonly code = ListsErrorCode.LIST_SEASON_REQUIRES_SHOW;
+
+  constructor() {
+    super('A season can only be added for a series.');
+    this.name = 'ListSeasonTargetError';
+  }
+}
+
 /**
  * Thrown by `ReorderListItemsUseCase` when `orderedItemIds` does not contain
  * EXACTLY the list's current item ids once each (a missing item, or a
@@ -110,7 +119,7 @@ export class ListItemInvariantViolationError extends Error {
   readonly code = 'LIST_ITEM_INVARIANT_VIOLATION';
 
   constructor() {
-    super('ListItem input violates the show/movie exclusivity invariant.');
+    super('ListItem must target exactly one film, series, or season.');
     this.name = 'ListItemInvariantViolationError';
   }
 }

@@ -34,9 +34,11 @@ En production, sers le MCP et les routes de découverte OAuth en HTTPS sur l’o
 
 | Permission | Outils |
 | --- | --- |
-| Lecture | Rechercher des films et séries dans le catalogue, consulter les titres suivis et leurs statuts, lister les marathons et lire leur contenu. |
-| Modification | Ajouter un titre à la bibliothèque, modifier son statut, créer un marathon, ajouter ou retirer un titre et changer son ordre. |
+| Lecture | Rechercher des films et séries, lister les saisons d’une série, consulter les titres suivis et lire les marathons avec leur ordre et la progression. |
+| Modification | Ajouter un titre à la bibliothèque, modifier son statut, créer un marathon, y ajouter un film, une série entière ou une saison, retirer une entrée et changer son ordre. |
 
 Tu peux demander « Cherche Retour vers le futur (1985), puis ajoute-le au marathon Soirées science-fiction ». Les données lues par les outils sont transmises à l’assistant que tu as connecté.
+
+Pour alterner une série et des films, demande par exemple « Ajoute la saison 1 de Loki, puis Avengers, puis la saison 2 de Loki dans cet ordre ». L’assistant utilise `list_show_seasons` pour identifier les saisons, puis `add_marathon_title` avec le `tmdbId` de la série et son `seasonNumber`. Chaque entrée a son propre `itemId` dans `get_marathon` et dans `reorder_marathon_titles`.
 
 Les comptes en stockage local conservent leurs données dans le navigateur. Les recherches catalogue passent par [TMDB](https://www.themoviedb.org/), avec les mêmes conditions d’utilisation que dans ArcaTV.

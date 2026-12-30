@@ -1,4 +1,4 @@
-import { useParams } from '@tanstack/react-router';
+import { useLocation, useParams } from '@tanstack/react-router';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -101,6 +101,9 @@ function ShowDetails({
 export function ShowFichePage(): JSX.Element {
   const { t } = useTranslation();
   const params = useParams({ strict: false });
+  const hash = useLocation({ select: (location) => location.hash });
+  const seasonMatch = /^#?season-(\d+)$/.exec(hash);
+  const linkedSeason = seasonMatch ? Number(seasonMatch[1]) : undefined;
   const tmdbId = Number(params.tmdbId);
   const { data, isPending, isError, error } = useShow(tmdbId);
 
@@ -138,6 +141,8 @@ export function ShowFichePage(): JSX.Element {
           {watchActions.preferenceError && <ErrorBanner message={t('errors.generic')} />}
           {seasons.length > 0 && (
             <SeasonsAccordion
+              key={`${tmdbId}:${linkedSeason ?? ''}`}
+              linkedSeason={linkedSeason}
               seasons={seasons}
               ignoredSeasons={progress.data?.mediaType === 'show' ? progress.data.ignoredSeasons ?? [] : []}
               onSetIgnored={watchActions.setIgnored}

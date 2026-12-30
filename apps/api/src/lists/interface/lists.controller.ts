@@ -61,6 +61,8 @@ function toListDetailResponse(result: GetListResult): ListDetailResponse {
       tmdbId: item.tmdbId,
       title: item.title,
       ...(item.frenchTitle !== undefined ? { frenchTitle: item.frenchTitle } : {}),
+      ...(item.seasonNumber !== undefined ? { seasonNumber: item.seasonNumber } : {}),
+      ...(item.viewing !== undefined ? { viewing: item.viewing } : {}),
       posterPath: item.posterPath,
       position: item.position,
       addedAt: item.addedAt.toISOString(),
@@ -185,7 +187,7 @@ export class ListsController {
   @ApiResponse({
     status: 404,
     type: ListsProblemDetailsDto,
-    description: "No such list (code LIST_NOT_FOUND), or no such show/movie (code MEDIA_NOT_FOUND).",
+    description: "No such list (code LIST_NOT_FOUND), or no such film, series, or season (code MEDIA_NOT_FOUND).",
   })
   @ApiResponse({ status: 503, type: ListsProblemDetailsDto, description: 'TMDB is unreachable.' })
   async addListItem(
@@ -197,9 +199,7 @@ export class ListsController {
     const { record, created } = await this.addListItemUseCase.executeDetailed({
       userId,
       listId: params.listId,
-      tmdbId: body.tmdbId,
-      mediaType: body.mediaType,
-      ...(body.frenchTitle !== undefined ? { frenchTitle: body.frenchTitle } : {}),
+      ...body,
     });
     response.status(created ? HttpStatus.CREATED : HttpStatus.OK);
     return listItemResponseSchema.parse({
@@ -208,6 +208,7 @@ export class ListsController {
       tmdbId: body.tmdbId,
       title: record.title ?? '',
       ...(record.frenchTitle != null ? { frenchTitle: record.frenchTitle } : {}),
+      ...(record.seasonNumber !== undefined ? { seasonNumber: record.seasonNumber } : {}),
       posterPath: record.posterPath ?? null,
       position: record.position,
       addedAt: record.addedAt.toISOString(),

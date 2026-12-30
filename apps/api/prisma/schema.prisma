@@ -279,6 +279,7 @@ model Season {
   show     Show      @relation(fields: [showId], references: [id], onDelete: Cascade)
   episodes Episode[]
   ratings  Rating[]
+  listItems ListItem[]
 
   @@unique([showId, seasonNumber])
   @@map("seasons")
@@ -434,13 +435,13 @@ model List {
   @@map("lists")
 }
 
-/// A list item targets exactly one of show/movie — enforced by a CHECK
-/// constraint added by hand in the initial migration.
+/// A list item targets exactly one film, complete show, or season (SQL CHECK).
 model ListItem {
   id          String   @id @default(uuid(7)) @db.Uuid
   listId      String   @map("list_id") @db.Uuid
   showId      String?  @map("show_id") @db.Uuid
   movieId     String?  @map("movie_id") @db.Uuid
+  seasonId    String?  @map("season_id") @db.Uuid
   frenchTitle String?  @map("french_title") @db.VarChar(512)
   position    Int      @default(0)
   addedAt     DateTime @default(now()) @map("added_at") @db.Timestamptz(3)
@@ -448,9 +449,12 @@ model ListItem {
   list  List   @relation(fields: [listId], references: [id], onDelete: Cascade)
   show  Show?  @relation(fields: [showId], references: [id], onDelete: Cascade)
   movie Movie? @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  season Season? @relation(fields: [seasonId], references: [id], onDelete: Cascade)
 
   @@unique([listId, showId])
   @@unique([listId, movieId])
+  @@unique([listId, seasonId])
+  @@index([seasonId])
   @@index([listId])
   @@map("list_items")
 }

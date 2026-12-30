@@ -331,7 +331,7 @@ describe('PrismaListsRepository (integration)', () => {
         { itemId: itemA.record.id, position: 1 },
       ]);
 
-      const items = await repository.findListItemsForList(list.id);
+      const items = await repository.findListItemsForList(list.id, list.userId);
       expect(items.map((item) => item.itemId)).toEqual([itemB.record.id, itemA.record.id]);
     });
 
@@ -349,7 +349,7 @@ describe('PrismaListsRepository (integration)', () => {
         ]),
       ).rejects.toThrow();
 
-      const items = await repository.findListItemsForList(list.id);
+      const items = await repository.findListItemsForList(list.id, list.userId);
       expect(items.find((row) => row.itemId === item.record.id)?.position).toBe(0);
     });
   });

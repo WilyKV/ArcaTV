@@ -8,6 +8,7 @@ import {
   listItemIdParamSchema,
   reorderListItemsSchema,
   searchCatalogQuerySchema,
+  tmdbIdSchema,
   trackedItemIdParamSchema,
   updateTrackedItemStatusSchema,
 } from '@arcatv/shared';
@@ -15,6 +16,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
+import { GetShowAggregateUseCase } from '../catalog/application/use-cases/get-show-aggregate.use-case.js';
 import { SearchCatalogUseCase } from '../catalog/application/use-cases/search-catalog.use-case.js';
 import { TmdbUnavailableError } from '../catalog/domain/errors.js';
 import { AddListItemUseCase } from '../lists/application/use-cases/add-list-item.use-case.js';
@@ -26,6 +28,7 @@ import { ReorderListItemsUseCase } from '../lists/application/use-cases/reorder-
 import {
   DuplicateListNameError, ListItemNotFoundError, ListMediaNotFoundError, ListNotFoundError,
   ListProviderUnavailableError, ListReorderInvalidError,
+  ListSeasonTargetError,
 } from '../lists/domain/errors.js';
 import { CreateTrackedItemUseCase } from '../tracking/application/use-cases/create-tracked-item.use-case.js';
 import { ListLibraryUseCase } from '../tracking/application/use-cases/list-library.use-case.js';
@@ -44,7 +47,8 @@ function errorLabel(error: unknown): string {
     error instanceof TmdbUnavailableError || error instanceof ListNotFoundError || error instanceof ListItemNotFoundError ||
     error instanceof DuplicateListNameError || error instanceof ListMediaNotFoundError || error instanceof ListReorderInvalidError ||
     error instanceof ListProviderUnavailableError || error instanceof TrackedItemNotFoundError ||
-    error instanceof TrackingMediaNotFoundError || error instanceof TrackingProviderUnavailableError
+    error instanceof TrackingMediaNotFoundError || error instanceof TrackingProviderUnavailableError ||
+    error instanceof ListSeasonTargetError
   ) {
     return error.code + ': ' + error.message;
   }
@@ -64,6 +68,7 @@ async function reply(operation: () => Promise<object>): Promise<CallToolResult> 
 export class McpTools {
   constructor(
     private readonly catalog: SearchCatalogUseCase,
+    private readonly showAggregate: GetShowAggregateUseCase,
     private readonly library: ListLibraryUseCase,
     private readonly track: CreateTrackedItemUseCase,
     private readonly changeStatus: UpdateTrackedItemStatusUseCase,
@@ -113,6 +118,22 @@ export class McpTools {
       };
     }));
 
+    server.registerTool('list_show_seasons', {
+      description: 'List the seasons of a series by its show tmdbId from search_titles. Use a seasonNumber with add_marathon_title to add just that season.',
+      inputSchema: z.object({ tmdbId: tmdbIdSchema }).strict(),
+      annotations: { ...readOnly, openWorldHint: true },
+    }, ({ tmdbId }) => reply(async () => {
+      const result = await this.showAggregate.execute(tmdbId);
+      if (result.status === 'not_found') throw new ListMediaNotFoundError();
+      if (result.status === 'provider_error') throw new TmdbUnavailableError(result.retryable);
+      return {
+        tmdbId, title: result.aggregate.show.title,
+        seasons: result.aggregate.seasons.map(({ season, episodes }) => ({
+          seasonNumber: season.seasonNumber, title: season.title, episodeCount: episodes.length,
+        })),
+      };
+    }));
+
     server.registerTool('list_marathons', {
       description: 'List the connected account’s private marathons and their IDs.',
       inputSchema: z.object({}).strict(),
@@ -123,15 +144,15 @@ export class McpTools {
     }));
 
     server.registerTool('get_marathon', {
-      description: 'Read one private marathon by listId. Returns its titles in viewing order and their item IDs.',
+      description: 'Read one private marathon by listId. Returns films, series and seasons in viewing order with their item IDs.',
       inputSchema: listIdParamSchema,
       annotations: readOnly,
     }, ({ listId }) => reply(async () => {
       const { list, items } = await this.getList.execute({ userId, listId });
       return {
         id: list.id, name: list.name, description: list.description,
-        items: items.map(({ itemId, mediaType, tmdbId, title, frenchTitle, position }) => ({
-          itemId, mediaType, tmdbId, title: frenchTitle ?? title, position,
+        items: items.map(({ itemId, mediaType, tmdbId, title, frenchTitle, position, seasonNumber, viewing }) => ({
+          itemId, mediaType, tmdbId, title: frenchTitle ?? title, position, seasonNumber, viewing,
         })),
       };
     }));
@@ -171,15 +192,14 @@ export class McpTools {
     }));
 
     server.registerTool('add_marathon_title', {
-      description: 'Append one title to a marathon owned by the connected account. Use a matching mediaType and tmdbId from search_titles. An existing title keeps its position.',
+      description: 'Append a film, full series, or one season to a private marathon. Use the tmdbId from search_titles and optional seasonNumber from list_show_seasons for a series. Repeating the same entry keeps its position.',
       inputSchema: itemInput,
       annotations: { ...nonDestructive, idempotentHint: true, openWorldHint: true },
-    }, ({ listId, tmdbId, mediaType, frenchTitle }) => reply(async () => {
-      const result = await this.addItem.executeDetailed({
-        userId, listId, tmdbId, mediaType, ...(frenchTitle === undefined ? {} : { frenchTitle }),
-      });
+    }, (input) => reply(async () => {
+      const result = await this.addItem.executeDetailed({ userId, ...input });
       return {
-        itemId: result.record.id, tmdbId, mediaType, title: result.record.frenchTitle ?? result.record.title,
+        itemId: result.record.id, tmdbId: input.tmdbId, mediaType: input.mediaType,
+        title: result.record.frenchTitle ?? result.record.title, seasonNumber: result.record.seasonNumber,
         position: result.record.position, created: result.created,
       };
     }));

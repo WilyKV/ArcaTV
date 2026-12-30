@@ -1,7 +1,7 @@
-import type { ListItemMediaType } from '@arcatv/shared';
+import type { AddListItem } from '@arcatv/shared';
 
 import { assertOwnedList } from '../assert-owned-list.js';
-import { ListMediaNotFoundError, ListProviderUnavailableError } from '../../domain/errors.js';
+import { ListMediaNotFoundError, ListProviderUnavailableError, ListSeasonTargetError } from '../../domain/errors.js';
 import type { ListItemRecord, ListRecord } from '../list.js';
 
 /**
@@ -35,7 +35,7 @@ export interface AddListItemListPort {
 }
 
 export interface AddListItemRepositoryPort {
-  create(input: { listId: string; showId?: string; movieId?: string; frenchTitle?: string }): Promise<{
+  create(input: { listId: string; showId?: string; movieId?: string; frenchTitle?: string; seasonNumber?: number }): Promise<{
     record: ListItemRecord;
     created: boolean;
   }>;
@@ -48,12 +48,9 @@ export interface AddListItemUseCaseDeps {
   getMovieDetails: GetMovieDetailsPort;
 }
 
-export interface AddListItemInput {
+export interface AddListItemInput extends AddListItem {
   userId: string;
   listId: string;
-  tmdbId: number;
-  mediaType: ListItemMediaType;
-  frenchTitle?: string;
 }
 
 export interface AddListItemDetailedResult {
@@ -83,6 +80,7 @@ export class AddListItemUseCase {
     if (input.mediaType === 'show') {
       return this.executeForShow(input);
     }
+    if (input.seasonNumber !== undefined) throw new ListSeasonTargetError();
     return this.executeForMovie(input);
   }
 
@@ -95,6 +93,7 @@ export class AddListItemUseCase {
       listId: input.listId,
       showId: result.showId,
       ...(input.frenchTitle !== undefined ? { frenchTitle: input.frenchTitle } : {}),
+      ...(input.seasonNumber !== undefined ? { seasonNumber: input.seasonNumber } : {}),
     });
   }
 

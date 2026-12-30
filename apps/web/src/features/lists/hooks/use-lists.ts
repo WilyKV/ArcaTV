@@ -26,7 +26,7 @@ export function useLists(): UseQueryResult<ListListsResponse> {
 }
 
 export function useList(listId: string): UseQueryResult<ListDetailResponse> {
-  return useQuery({ queryKey: ['lists', listId], queryFn: () => getList(listId) });
+  return useQuery({ queryKey: ['lists', listId], queryFn: () => getList(listId), refetchOnMount: 'always' });
 }
 
 export function useCreateList(): UseMutationResult<ListResponse, Error, CreateList> {

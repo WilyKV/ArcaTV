@@ -4,7 +4,7 @@ import { assistantTokenInfoSchema } from './assistant-token.contract.js';
 import { emailSchema, displayNameSchema } from './auth.contract.js';
 import { tmdbIdSchema } from './catalog.contract.js';
 import { favoriteMediaTypeSchema } from './favorites.contract.js';
-import { listCoverImageSchema, listItemFrenchTitleSchema, listItemMediaTypeSchema } from './lists.contract.js';
+import { listCoverImageSchema, listItemFrenchTitleSchema, listItemMediaTypeSchema, listSeasonNumberSchema } from './lists.contract.js';
 import { ratingScoreSchema, ratingTargetSchema } from './ratings.contract.js';
 import { trackedItemMediaTypeSchema } from './tracking.contract.js';
 import { trackStatusSchema } from '../enums/track-status.enum.js';
@@ -88,6 +88,7 @@ export const accountExportListItemSchema = z
     mediaType: listItemMediaTypeSchema,
     tmdbId: tmdbIdSchema,
     frenchTitle: listItemFrenchTitleSchema.optional(),
+    seasonNumber: listSeasonNumberSchema.optional(),
     position: z.number().int().nonnegative(),
   })
   .strict();

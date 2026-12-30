@@ -234,6 +234,7 @@ const DEFAULT_TMDB_API_BASE_URL = 'https://api.themoviedb.org/3';
     { provide: CATALOG_TARGET_LOCATOR, useExisting: PrismaCatalogCacheRepository },
   ],
   exports: [
+    GetShowAggregateUseCase,
     ResolveMediaByExternalIdUseCase,
     ResolveMediaByTitleUseCase,
     GetOrSyncShowUseCase,

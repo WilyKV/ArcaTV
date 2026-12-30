@@ -14,15 +14,16 @@ export interface ListRecord {
 }
 
 /**
- * The application layer's shared shape for a `ListItem` row. `showId`/
- * `movieId` are mutually exclusive (exactly one set), mirroring the
- * `ListItem` Prisma model's own CHECK constraint.
+ * The application layer's shared shape for a `ListItem` row. The database
+ * enforces exactly one of `showId`, `movieId` and `seasonId`.
  */
 export interface ListItemRecord {
   id: string;
   listId: string;
   showId: string | null;
   movieId: string | null;
+  seasonId?: string | null;
+  seasonNumber?: number;
   position: number;
   addedAt: Date;
   /**
