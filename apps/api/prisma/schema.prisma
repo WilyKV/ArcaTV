@@ -94,6 +94,8 @@ model User {
 
   refreshTokens  RefreshToken[]
   assistantTokens AssistantToken[]
+  assistantOAuthRequests AssistantOAuthRequest[]
+  assistantOAuthGrants   AssistantOAuthGrant[]
   trackedItems   TrackedItem[]
   episodeWatches EpisodeWatch[]
   ratings        Rating[]
@@ -143,6 +145,75 @@ model AssistantToken {
 
   @@index([userId])
   @@map("assistant_tokens")
+}
+
+model AssistantOAuthClient {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  redirectUri String   @unique @map("redirect_uri") @db.VarChar(240)
+  name        String   @db.VarChar(60)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  requests AssistantOAuthRequest[]
+  grants   AssistantOAuthGrant[]
+
+  @@map("assistant_oauth_clients")
+}
+
+model AssistantOAuthRequest {
+  digest         String   @id @db.Char(64)
+  browserDigest  String   @map("browser_digest") @db.Char(64)
+  clientId       String   @map("client_id") @db.Uuid
+  redirectUri    String   @map("redirect_uri") @db.VarChar(240)
+  audience       String   @db.VarChar(300)
+  state          String?  @db.VarChar(512)
+  challenge      String   @db.Char(43)
+  canWrite       Boolean  @map("can_write")
+  grantedAccess  String?  @map("granted_access") @db.VarChar(5)
+  userId         String?  @map("user_id") @db.Uuid
+  sessionVersion Int?     @map("session_version")
+  codeDigest     String?  @unique @map("code_digest") @db.Char(64)
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz(3)
+
+  client AssistantOAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user   User?                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@index([userId])
+  @@map("assistant_oauth_requests")
+}
+
+model AssistantOAuthGrant {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  clientId        String   @map("client_id") @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  access          String   @db.VarChar(5)
+  audience        String   @db.VarChar(300)
+  sessionVersion  Int      @map("session_version")
+  accessDigest    String   @unique @map("access_digest") @db.Char(64)
+  accessExpiresAt DateTime @map("access_expires_at") @db.Timestamptz(3)
+  expiresAt       DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  client        AssistantOAuthClient   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user          User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens AssistantOAuthRefresh[]
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("assistant_oauth_grants")
+}
+
+model AssistantOAuthRefresh {
+  digest    String    @id @db.Char(64)
+  grantId   String    @map("grant_id") @db.Uuid
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+
+  grant AssistantOAuthGrant @relation(fields: [grantId], references: [id], onDelete: Cascade)
+
+  @@index([grantId])
+  @@index([expiresAt])
+  @@map("assistant_oauth_refresh")
 }
 
 model RefreshToken {

@@ -116,6 +116,7 @@ export const accountExportSchema = z
     favorites: z.array(accountExportFavoriteSchema),
     lists: z.array(accountExportListSchema),
     assistantTokens: z.array(assistantTokenInfoSchema.omit({ id: true })).optional(),
+    assistantConnections: z.array(assistantTokenInfoSchema.omit({ id: true })).optional(),
     comments: z.array(z.object({
       mediaType: trackedItemMediaTypeSchema,
       tmdbId: tmdbIdSchema,

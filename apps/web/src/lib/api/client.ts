@@ -33,8 +33,12 @@ export function resolveApiUrl(base: string, path: string): URL {
   return new URL(`${base}${path}`, window.location.origin);
 }
 
+export function publicApiUrl(path: string): URL {
+  return resolveApiUrl(API_BASE_URL, path);
+}
+
 function buildUrl(path: string, query: RequestOptions['query']): string {
-  const url = resolveApiUrl(API_BASE_URL, path);
+  const url = publicApiUrl(path);
   if (query === undefined) return url.toString();
 
   for (const [key, value] of Object.entries(query)) {

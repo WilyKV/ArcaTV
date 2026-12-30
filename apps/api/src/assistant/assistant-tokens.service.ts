@@ -1,26 +1,15 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { assistantAccessSchema, assistantTokenInfoSchema, type AssistantAccess, type AssistantTokenInfo } from '@arcatv/shared';
 
-import { CloudAccessPolicy } from '../account/domain/cloud-access-policy.js';
-import { EmailAllowlistPolicy } from '../account/domain/email-allowlist-policy.js';
 import { PrismaService } from '../common/prisma/prisma.service.js';
+import { AssistantAccountsService, assistantAccountSelect } from './assistant-accounts.service.js';
 
 const TOKEN_PREFIX = 'arct_mcp_';
 const TOKEN_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 
-const accountSelect = { id: true, email: true, isAdmin: true, deletedAt: true, sessionVersion: true } as const;
 const tokenMetadataSelect = { id: true, label: true, access: true, createdAt: true, expiresAt: true } as const;
-
-interface AssistantAccount {
-  id: string;
-  email: string;
-  isAdmin: boolean;
-  deletedAt: Date | null;
-  sessionVersion: number;
-}
 
 export interface AssistantPrincipal {
   readonly userId: string;
@@ -41,18 +30,13 @@ function serialize(row: { id: string; label: string; access: string; createdAt: 
 
 @Injectable()
 export class AssistantTokensService {
-  private readonly allowedEmails: EmailAllowlistPolicy;
-
   constructor(
     private readonly prisma: PrismaService,
-    private readonly cloudAccess: CloudAccessPolicy,
-    config: ConfigService,
-  ) {
-    this.allowedEmails = EmailAllowlistPolicy.fromCsv(config.get<string>('AUTH_ALLOWED_EMAILS'));
-  }
+    private readonly accounts: AssistantAccountsService,
+  ) {}
 
   async list(userId: string): Promise<AssistantTokenInfo[]> {
-    const account = await this.requireAccount(userId);
+    const account = await this.accounts.requireAccount(userId);
     const rows = await this.prisma.assistantToken.findMany({
       where: { userId, sessionVersion: account.sessionVersion, expiresAt: { gt: new Date() } },
       select: tokenMetadataSelect,
@@ -62,7 +46,7 @@ export class AssistantTokensService {
   }
 
   async create(userId: string, input: { label: string; access: AssistantAccess }): Promise<AssistantTokenInfo & { token: string }> {
-    const account = await this.requireAccount(userId);
+    const account = await this.accounts.requireAccount(userId);
     const token = TOKEN_PREFIX + randomBytes(32).toString('base64url');
     const row = await this.prisma.assistantToken.create({
       data: {
@@ -88,24 +72,14 @@ export class AssistantTokensService {
 
     const row = await this.prisma.assistantToken.findUnique({
       where: { digest: digest(token) },
-      select: { access: true, expiresAt: true, sessionVersion: true, user: { select: accountSelect } },
+      select: { access: true, expiresAt: true, sessionVersion: true, user: { select: assistantAccountSelect } },
     });
     if (row === null || row.expiresAt <= new Date() || row.sessionVersion !== row.user.sessionVersion ||
-        !this.isEligible(row.user)) {
+        !this.accounts.isEligible(row.user)) {
       throw new UnauthorizedException('Invalid or expired assistant token');
     }
 
     return { userId: row.user.id, access: assistantAccessSchema.parse(row.access) };
   }
 
-  private isEligible(account: AssistantAccount): boolean {
-    return account.deletedAt === null && this.allowedEmails.isAllowed(account.email) &&
-      this.cloudAccess.isCloudEnabled(account.email, account.isAdmin);
-  }
-
-  private async requireAccount(userId: string): Promise<AssistantAccount> {
-    const account = await this.prisma.user.findUnique({ where: { id: userId }, select: accountSelect });
-    if (account === null || !this.isEligible(account)) throw new ForbiddenException('Assistant access requires cloud storage');
-    return account;
-  }
 }

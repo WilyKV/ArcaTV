@@ -307,20 +307,21 @@
   "settings": {
     "assistant": {
       "title": "AI assistants (MCP)",
-      "intro": "Connect an assistant to your synced library and marathons. Each token expires after 30 days and can be revoked here.",
-      "label": "Connection name",
-      "permissions": "Permissions",
+      "intro": "Add this address in your MCP client, then sign in to your ArcaTV account and confirm the permissions.",
       "read": "Read only",
       "write": "Read and write",
-      "create": "Create token",
-      "secretHint": "Copy this token into your MCP client. It is shown only once.",
-      "token": "MCP token",
-      "copy": "Copy",
-      "hide": "Hide",
-      "copied": "Token copied.",
       "expires": "Expires {{date}}",
       "revoke": "Revoke",
-      "revokeNamed": "Revoke the {{name}} connection"
+      "revokeNamed": "Revoke the {{name}} connection",
+      "noConnections": "No connected assistants.",
+      "linked": "Connected {{date}}",
+      "consentTitle": "Authorize an ArcaTV connection",
+      "consentIntro": "{{client}} can read your synced library and marathons and search for titles.",
+      "allowWrite": "Also allow changes to the library and marathons.",
+      "authorize": "Confirm connection",
+      "deny": "Deny",
+      "cloudRequired": "MCP connections are available to accounts with a synced library.",
+      "consentError": "The request has expired or could not be approved. Restart the connection in your assistant."
     },
     "title": "Account settings",
     "storage": {

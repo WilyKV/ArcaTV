@@ -13,6 +13,7 @@ import { ListsPage } from './features/lists/ListsPage.js';
 import { MovieFichePage } from './features/media/MovieFichePage.js';
 import { ShowFichePage } from './features/media/ShowFichePage.js';
 import { MorePage } from './features/more/MorePage.js';
+import { AssistantConsentPage } from './features/settings/AssistantConsentPage.js';
 import { SettingsPage } from './features/settings/SettingsPage.js';
 import { invitationTokenSchema, type CatalogSearchType } from '@arcatv/shared';
 
@@ -213,6 +214,15 @@ const settingsRoute = createRoute({
   component: SettingsPage,
 });
 
+const assistantConsentRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: '/assistant/autoriser/$requestId',
+  component: () => {
+    const { requestId } = assistantConsentRoute.useParams();
+    return <AssistantConsentPage key={requestId} requestId={requestId} />;
+  },
+});
+
 const adminRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: '/admin',
@@ -225,6 +235,9 @@ const loginRoute = createRoute({
   validateSearch: parseLoginSearch,
   beforeLoad: ({ context, search }) => {
     if (context.auth.status === 'authenticated') {
+      if (search.redirect !== undefined && /^\/assistant\/autoriser\/[A-Za-z0-9_-]{43}$/.test(search.redirect)) {
+        redirect({ href: search.redirect, throw: true });
+      }
       redirect({ to: search.redirect === '/supprimer-compte' ? '/supprimer-compte' : '/library', throw: true });
     }
   },
@@ -279,6 +292,7 @@ export const routeTree = rootRoute.addChildren([
     moviesRoute,
     moreRoute,
     settingsRoute,
+    assistantConsentRoute,
     adminRoute,
   ]),
   loginRoute,

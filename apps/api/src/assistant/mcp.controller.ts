@@ -1,11 +1,14 @@
-import { All, Controller, ForbiddenException, Req, Res, UseGuards } from '@nestjs/common';
+import { All, Controller, ForbiddenException, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { InvalidTokenError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { Request, Response } from 'express';
 
 import { Public } from '../common/auth/public.decorator.js';
-import { AssistantTokensService } from './assistant-tokens.service.js';
+import { AssistantOAuthService, isAssistantOAuthToken } from './assistant-oauth.service.js';
+import { AssistantOAuthConfig, OAUTH_RESOURCE_METADATA_PATH } from './oauth.config.js';
+import { AssistantTokensService, type AssistantPrincipal } from './assistant-tokens.service.js';
 import { McpTools } from './mcp-tools.js';
 
 @Controller('mcp')
@@ -13,6 +16,8 @@ export class McpController {
   constructor(
     private readonly tokens: AssistantTokensService,
     private readonly tools: McpTools,
+    private readonly oauth: AssistantOAuthService,
+    private readonly oauthConfig: AssistantOAuthConfig,
     private readonly config: ConfigService,
   ) {}
 
@@ -37,8 +42,9 @@ export class McpController {
       throw new ForbiddenException('Invalid origin');
     }
 
-    response.setHeader('WWW-Authenticate', 'Bearer realm="ArcaTV MCP"');
-    const principal = await this.tokens.authenticate(request.headers.authorization);
+    response.setHeader('WWW-Authenticate',
+      'Bearer realm="ArcaTV MCP", resource_metadata="' + this.oauthConfig.issuer + OAUTH_RESOURCE_METADATA_PATH + '"');
+    const principal = await this.authenticate(request.headers.authorization);
     response.removeHeader('WWW-Authenticate');
 
     // Stateless MCP does not open a GET stream or maintain deletable sessions.
@@ -58,6 +64,17 @@ export class McpController {
       await transport.handleRequest(request, response, request.body);
     } finally {
       await server.close();
+    }
+  }
+
+  private async authenticate(header: string | undefined): Promise<AssistantPrincipal> {
+    const token = /^Bearer ([A-Za-z0-9_-]+)$/i.exec(header ?? '')?.[1];
+    if (token === undefined || !isAssistantOAuthToken(token)) return this.tokens.authenticate(header);
+    try {
+      return (await this.oauth.verifyAccessToken(token)).extra;
+    } catch (error) {
+      if (!(error instanceof InvalidTokenError)) throw error;
+      throw new UnauthorizedException('Invalid or expired OAuth access token');
     }
   }
 }
