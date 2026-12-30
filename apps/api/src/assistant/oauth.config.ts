@@ -32,8 +32,8 @@ export class AssistantOAuthConfig {
     this.uiOrigin = parseOrigin(origins.split(',')[0]!.trim());
     const production = config.get<string>('NODE_ENV') === 'production';
     const port = config.get<number>('API_PORT_INTERNAL') ?? 3000;
-    this.issuer = parseOrigin(config.get<string>('MCP_PUBLIC_ORIGIN') ??
-      (production ? this.uiOrigin : 'http://localhost:' + String(port)));
+    const configuredIssuer = config.get<string>('MCP_PUBLIC_ORIGIN')?.trim();
+    this.issuer = parseOrigin(configuredIssuer || (production ? this.uiOrigin : 'http://localhost:' + String(port)));
     if (production && !this.issuer.startsWith('https://')) throw new Error('Production OAuth issuer requires HTTPS');
     this.resource = this.issuer + MCP_PATH;
   }
