@@ -307,20 +307,21 @@
   "settings": {
     "assistant": {
       "title": "Assistants IA (MCP)",
-      "intro": "Connectez un assistant à votre bibliothèque synchronisée et à vos marathons. Chaque jeton expire après 30 jours et peut être révoqué ici.",
-      "label": "Nom de la connexion",
-      "permissions": "Permissions",
+      "intro": "Dans ton client MCP, ajoute cette adresse puis connecte-toi à ton compte ArcaTV pour confirmer les permissions.",
       "read": "Lecture seule",
       "write": "Lecture et modification",
-      "create": "Créer un jeton",
-      "secretHint": "Copiez ce jeton dans votre client MCP. Il est affiché une seule fois.",
-      "token": "Jeton MCP",
-      "copy": "Copier",
-      "hide": "Masquer",
-      "copied": "Jeton copié.",
       "expires": "Expire le {{date}}",
       "revoke": "Révoquer",
-      "revokeNamed": "Révoquer la connexion {{name}}"
+      "revokeNamed": "Révoquer la connexion {{name}}",
+      "noConnections": "Aucun assistant connecté.",
+      "linked": "Connecté le {{date}}",
+      "consentTitle": "Autoriser une connexion à ArcaTV",
+      "consentIntro": "{{client}} pourra consulter ta médiathèque synchronisée, rechercher des titres et lire tes marathons.",
+      "allowWrite": "Autoriser aussi les modifications de la médiathèque et des marathons.",
+      "authorize": "Confirmer la connexion",
+      "deny": "Refuser",
+      "cloudRequired": "La connexion MCP est disponible pour les comptes qui synchronisent leur médiathèque.",
+      "consentError": "La demande a expiré ou ne peut pas être validée. Relance la connexion dans ton assistant."
     },
     "title": "Réglages du compte",
     "storage": {

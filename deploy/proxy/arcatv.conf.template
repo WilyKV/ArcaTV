@@ -30,6 +30,7 @@ map $uri $arcatv_csp {
 
 map $uri $arcatv_upstream {
     ~^/api/ api:3000;
+    ~^/\.well-known/oauth-(authorization-server|protected-resource)(/api/v1/mcp)?$ api:3000;
     default web:3000;
 }
 

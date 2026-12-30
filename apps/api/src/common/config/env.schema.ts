@@ -18,6 +18,7 @@ export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_PORT_INTERNAL: z.coerce.number().int().positive().default(3000),
   CORS_ORIGIN: z.string().min(1).default('http://localhost:5181'),
+  MCP_PUBLIC_ORIGIN: optionalString(z.string().url()),
   DATABASE_URL: optionalString(z.string().min(1)),
   JWT_ACCESS_SECRET: optionalString(z.string().min(32)),
   TOTP_ENCRYPTION_KEY: optionalString(z.string().regex(/^[0-9a-f]{64}$/iu)),

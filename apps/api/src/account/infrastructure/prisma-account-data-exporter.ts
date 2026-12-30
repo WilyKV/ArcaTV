@@ -73,7 +73,7 @@ export class PrismaAccountDataExporter implements AccountDataExporterPort {
   constructor(private readonly prisma: PrismaService) {}
 
   async exportForUser(userId: string): Promise<AccountExport> {
-    const [account, trackedItems, watchedEpisodes, ratings, favorites, lists, comments, outgoingFollows, imports, assistantTokens] = await Promise.all([
+    const [account, trackedItems, watchedEpisodes, ratings, favorites, lists, comments, outgoingFollows, imports, assistantTokens, assistantConnections] = await Promise.all([
       this.exportAccount(userId),
       this.exportTrackedItems(userId),
       this.exportWatchedEpisodes(userId),
@@ -86,6 +86,11 @@ export class PrismaAccountDataExporter implements AccountDataExporterPort {
       this.prisma.assistantToken.findMany({
         where: { userId },
         select: { label: true, access: true, createdAt: true, expiresAt: true },
+        orderBy: { createdAt: 'asc' },
+      }),
+      this.prisma.assistantOAuthGrant.findMany({
+        where: { userId },
+        select: { client: { select: { name: true } }, access: true, createdAt: true, expiresAt: true },
         orderBy: { createdAt: 'asc' },
       }),
     ]);
@@ -104,6 +109,12 @@ export class PrismaAccountDataExporter implements AccountDataExporterPort {
       ...(assistantTokens.length === 0 ? {} : {
         assistantTokens: assistantTokens.map(({ label, access, createdAt, expiresAt }) => ({
           label, access: assistantAccessSchema.parse(access),
+          createdAt: createdAt.toISOString(), expiresAt: expiresAt.toISOString(),
+        })),
+      }),
+      ...(assistantConnections.length === 0 ? {} : {
+        assistantConnections: assistantConnections.map(({ client, access, createdAt, expiresAt }) => ({
+          label: client.name, access: assistantAccessSchema.parse(access),
           createdAt: createdAt.toISOString(), expiresAt: expiresAt.toISOString(),
         })),
       }),

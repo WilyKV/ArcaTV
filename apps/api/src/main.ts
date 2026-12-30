@@ -9,6 +9,7 @@ import { Logger } from 'nestjs-pino';
 import { cleanupOpenApiDoc, ZodValidationPipe } from 'nestjs-zod';
 
 import { AppModule } from './app.module.js';
+import { mountAssistantOAuth } from './assistant/oauth-http.js';
 import { configureSecurityHeaders } from './common/security/security-headers.js';
 import { ProblemDetailsFilter } from './common/filters/problem-details.filter.js';
 import { flattenUnionQueryParameters } from './common/openapi/flatten-union-query-parameters.js';
@@ -41,6 +42,8 @@ async function bootstrap(): Promise<void> {
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
   });
+
+  mountAssistantOAuth(app);
 
   app.setGlobalPrefix('api');
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
