@@ -600,7 +600,8 @@
     "progressPartial": "Calculé sur les films et épisodes renseignés.",
     "share": "Partager",
     "shareTitle": "Partager ce marathon",
-    "shareExplanation": "Toute personne ayant le lien peut voir le nom, la description, l’ordre des titres et la durée. Tes données de visionnage restent privées.",
+    "shareExplanation": "Toute personne ayant le lien peut voir le nom, la description, l’ordre des titres, les affiches et la durée. Tes données de visionnage restent privées.",
+    "includePublicCover": "Partager aussi l’image de couverture",
     "publishShare": "Créer un lien public",
     "publicLink": "Lien public",
     "copyLink": "Copier le lien",
@@ -906,7 +907,7 @@
     "title": "Confidentialité et données",
     "sharing": {
       "title": "Marathons partagés",
-      "body": "Si tu crées un lien public, ArcaTV enregistre sur son serveur une version du marathon avec son nom, sa description, ses titres et sa durée. Les personnes qui ont le lien peuvent la lire sans compte. Tes notes, ton historique et ta progression restent privés. Tu peux désactiver le lien. Les copies déjà enregistrées par d’autres comptes restent dans leur propre espace."
+      "body": "Si tu crées un lien public, ArcaTV enregistre sur son serveur une version du marathon avec son nom, sa description, ses titres, sa durée et sa couverture si tu choisis de l’inclure. Les personnes qui ont le lien peuvent la lire sans compte et voir les affiches du catalogue. Tes notes, ton historique et ta progression restent privés. Tu peux désactiver le lien. Les copies déjà enregistrées par d’autres comptes restent dans leur propre espace."
     },
     "credits": "Sources du catalogue",
     "justwatch": "Données de disponibilité fournies par JustWatch via TMDB.",

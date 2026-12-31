@@ -13,6 +13,7 @@ import { mountAssistantOAuth } from './assistant/oauth-http.js';
 import { configureSecurityHeaders } from './common/security/security-headers.js';
 import { ProblemDetailsFilter } from './common/filters/problem-details.filter.js';
 import { flattenUnionQueryParameters } from './common/openapi/flatten-union-query-parameters.js';
+import { mountMarathonShareBodyParser } from './lists/sharing/marathon-share-http.js';
 
 async function bootstrap(): Promise<void> {
   const production = process.env['NODE_ENV'] === 'production';
@@ -44,6 +45,7 @@ async function bootstrap(): Promise<void> {
   });
 
   mountAssistantOAuth(app);
+  mountMarathonShareBodyParser(app);
 
   app.setGlobalPrefix('api');
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });

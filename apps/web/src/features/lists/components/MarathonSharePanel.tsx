@@ -17,15 +17,18 @@ export function MarathonSharePanel({ list }: { readonly list: ListDetailResponse
   const queryKey = ['lists', list.id, 'public-share', storageModeStore.get().userId];
   const share = useQuery({ queryKey, queryFn: () => getMarathonShareStatus(list.id), retry: false });
   const [copyState, setCopyState] = useState<'copied' | 'manual' | null>(null);
+  const [coverChoice, setCoverChoice] = useState<boolean>();
+  const includeCover = Boolean(list.coverImage && (coverChoice ?? share.data?.includesCover));
   const mutation = useMutation({
     mutationFn: async (action: 'publish' | 'revoke') => {
-      if (action === 'publish') return publishMarathonShare(list);
+      if (action === 'publish') return publishMarathonShare(list, includeCover);
       await revokeMarathonShare(list.id);
       return { shareId: null };
     },
     onSuccess: (value) => {
       queryClient.setQueryData(queryKey, value);
       setCopyState(null);
+      setCoverChoice(undefined);
     },
   });
   const shareId = share.data?.shareId;
@@ -64,14 +67,23 @@ export function MarathonSharePanel({ list }: { readonly list: ListDetailResponse
         </div>
       )}
       {!share.isPending && !share.isError && (
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          {url && <a className="inline-flex min-h-11 items-center px-2 text-sm text-sky-300 underline" href={url} target="_blank" rel="noreferrer">{t('lists.previewLink')}</a>}
-          <Button type="button" isLoading={mutation.isPending && mutation.variables === 'publish'} disabled={mutation.isPending}
-            className={url ? 'bg-slate-800' : ''} onClick={() => mutation.mutate('publish')}>
-            {t(url ? 'lists.updateShare' : 'lists.publishShare')}
-          </Button>
-          {url && <button className="min-h-11 rounded-md px-2 text-sm text-rose-300 hover:bg-slate-800"
-            type="button" disabled={mutation.isPending} onClick={() => mutation.mutate('revoke')}>{t('lists.revokeShare')}</button>}
+        <div className="mt-3 space-y-3">
+          {list.coverImage && (
+            <label className="flex min-h-10 items-center gap-2 text-sm text-slate-200">
+              <input type="checkbox" className="size-4 shrink-0 accent-sky-400" checked={includeCover}
+                disabled={mutation.isPending} onChange={(event) => setCoverChoice(event.currentTarget.checked)} />
+              {t('lists.includePublicCover')}
+            </label>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {url && <a className="inline-flex min-h-11 items-center px-2 text-sm text-sky-300 underline" href={url} target="_blank" rel="noreferrer">{t('lists.previewLink')}</a>}
+            <Button type="button" isLoading={mutation.isPending && mutation.variables === 'publish'} disabled={mutation.isPending}
+              className={url ? 'bg-slate-800' : ''} onClick={() => mutation.mutate('publish')}>
+              {t(url ? 'lists.updateShare' : 'lists.publishShare')}
+            </Button>
+            {url && <button className="min-h-11 rounded-md px-2 text-sm text-rose-300 hover:bg-slate-800"
+              type="button" disabled={mutation.isPending} onClick={() => mutation.mutate('revoke')}>{t('lists.revokeShare')}</button>}
+          </div>
         </div>
       )}
     </section>

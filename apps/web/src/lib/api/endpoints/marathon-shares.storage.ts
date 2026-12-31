@@ -1,18 +1,19 @@
-import type { ListDetailResponse } from '@arcatv/shared';
+import type { ListDetailResponse, MarathonShareStatus } from '@arcatv/shared';
 
 import { storageModeStore } from '../../storage/storage-mode.js';
 import { copyLocalSharedMarathon, markLocalListShare } from '../../storage/local/lists-local-store.js';
 import { copySharedMarathonToCloud, deleteMarathonShare, getSharedMarathon, putMarathonShare } from './marathon-shares.api.js';
 
-export async function publishMarathonShare(list: ListDetailResponse): Promise<{ shareId: string | null }> {
+export async function publishMarathonShare(list: ListDetailResponse, includeCover: boolean): Promise<MarathonShareStatus> {
   const { mode, userId } = storageModeStore.get();
-  if (mode === 'cloud') return putMarathonShare(list.id, { source: 'cloud' });
+  if (mode === 'cloud') return putMarathonShare(list.id, { source: 'cloud', includeCover });
   if (!userId) throw new Error('You must sign in to share a marathon.');
 
   const share = await putMarathonShare(list.id, {
     source: 'local',
     name: list.name,
     description: list.description,
+    ...(includeCover && list.coverImage ? { coverImage: list.coverImage } : {}),
     items: list.items.map(({ mediaType, tmdbId, seasonNumber }) => ({
       mediaType, tmdbId, ...(seasonNumber !== undefined ? { seasonNumber } : {}),
     })),

@@ -1,6 +1,6 @@
-import { BadRequestException, Body, Controller, Delete, Get, Header, HttpCode, HttpStatus, Param, Post, Put, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Header, HttpCode, HttpStatus, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
-import { listIdParamSchema, marathonShareIdSchema, publishMarathonShareSchema, type SharedMarathon } from '@arcatv/shared';
+import { listIdParamSchema, marathonShareIdSchema, publishMarathonShareSchema, type MarathonShareStatus, type SharedMarathon } from '@arcatv/shared';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 
@@ -19,16 +19,17 @@ export class MarathonShareManagementController {
 
   @Get()
   @Header('Cache-Control', 'no-store')
-  status(@CurrentUser() userId: string, @Param() { listId }: SharedSourceParam): Promise<{ shareId: string | null }> {
-    return this.shares.status(userId, listId);
+  status(@CurrentUser() userId: string, @Param() { listId }: SharedSourceParam, @Query('images') images?: string): Promise<MarathonShareStatus> {
+    return this.shares.status(userId, listId, images === 'true');
   }
 
   @Put()
   @Header('Cache-Control', 'no-store')
-  publish(@CurrentUser() userId: string, @Param() { listId }: SharedSourceParam, @Body() input: unknown): Promise<{ shareId: string }> {
+  async publish(@CurrentUser() userId: string, @Param() { listId }: SharedSourceParam, @Body() input: unknown, @Query('images') images?: string): Promise<MarathonShareStatus> {
     const parsed = publishMarathonShareSchema.safeParse(input);
     if (!parsed.success) throw new BadRequestException('Invalid marathon share.');
-    return this.shares.publish(userId, listId, parsed.data);
+    const result = await this.shares.publish(userId, listId, parsed.data);
+    return images === 'true' ? result : { shareId: result.shareId };
   }
 
   @Delete()
@@ -49,8 +50,8 @@ export class PublicMarathonSharesController {
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Header('Cache-Control', 'no-store')
   @Header('X-Robots-Tag', 'noindex, nofollow')
-  read(@Param() { shareId }: ShareIdParam): Promise<SharedMarathon> {
-    return this.shares.read(shareId);
+  read(@Param() { shareId }: ShareIdParam, @Query('images') images?: string): Promise<SharedMarathon> {
+    return this.shares.read(shareId, images === 'true');
   }
 
   @Post(':shareId/copy')

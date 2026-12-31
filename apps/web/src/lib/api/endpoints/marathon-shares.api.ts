@@ -1,13 +1,13 @@
-import { marathonShareCopySchema, marathonShareStatusSchema, sharedMarathonSchema, type PublishMarathonShare } from '@arcatv/shared';
+import { marathonShareCopySchema, marathonShareStatusSchema, sharedMarathonSchema, type MarathonShareStatus, type PublishMarathonShare } from '@arcatv/shared';
 
 import { apiRequest, apiRequestParsed } from '../client.js';
 
-export function getMarathonShareStatus(listId: string): Promise<{ shareId: string | null }> {
-  return apiRequestParsed(marathonShareStatusSchema, `/lists/${listId}/share`, { auth: true });
+export function getMarathonShareStatus(listId: string): Promise<MarathonShareStatus> {
+  return apiRequestParsed(marathonShareStatusSchema, `/lists/${listId}/share`, { auth: true, query: { images: 'true' } });
 }
 
-export function putMarathonShare(listId: string, input: PublishMarathonShare): Promise<{ shareId: string | null }> {
-  return apiRequestParsed(marathonShareStatusSchema, `/lists/${listId}/share`, { auth: true, method: 'PUT', body: input });
+export function putMarathonShare(listId: string, input: PublishMarathonShare): Promise<MarathonShareStatus> {
+  return apiRequestParsed(marathonShareStatusSchema, `/lists/${listId}/share`, { auth: true, method: 'PUT', body: input, query: { images: 'true' } });
 }
 
 export async function deleteMarathonShare(listId: string): Promise<void> {
@@ -15,7 +15,7 @@ export async function deleteMarathonShare(listId: string): Promise<void> {
 }
 
 export function getSharedMarathon(shareId: string) {
-  return apiRequestParsed(sharedMarathonSchema, `/marathon-shares/${shareId}`);
+  return apiRequestParsed(sharedMarathonSchema, `/marathon-shares/${shareId}`, { auth: false, query: { images: 'true' } });
 }
 
 export function copySharedMarathonToCloud(shareId: string): Promise<{ listId: string }> {
