@@ -49,7 +49,7 @@
       "multer": "2.5.0",
       "lodash": "^4.18.1",
       "qs": "6.17.2",
-      "js-yaml": "4.3.2",
+      "js-yaml": "4.3.3",
       "file-type": "^21.3.4",
       "body-parser": "2.4.0",
       "proxy-addr": "2.0.8",
