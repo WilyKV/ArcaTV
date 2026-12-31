@@ -100,6 +100,15 @@ describe('lists-local-store', () => {
     expect(items.map((item) => item.seasonNumber)).toEqual([0, undefined]);
     expect(items[0]?.viewing).toMatchObject({ status: 'COMPLETED', knownMinutes: 45, watchedUnits: 1, totalUnits: 1 });
     expect(items[1]?.viewing).toMatchObject({ status: 'WATCHING', knownMinutes: 90, watchedUnits: 1, totalUnits: 2 });
+    const next = await lists.createLocalList(USER, { name: 'Saison suivante' });
+    await lists.addLocalListItem(USER, next.id, { tmdbId: 1399, mediaType: 'show', seasonNumber: 1 });
+    catalogApiMocks.getCatalogSummary.mockClear();
+    const summary = await lists.listLocalLists(USER, true);
+    expect(summary.items.map((row) => row.progress)).toEqual([
+      { watchedUnits: 2, totalUnits: 3, partial: false },
+      { watchedUnits: 0, totalUnits: 1, partial: false },
+    ]);
+    expect(catalogApiMocks.getCatalogSummary).toHaveBeenCalledExactlyOnceWith([1399], []);
   });
 
   it('removes an item (404 on unknown item) and renames/deletes a list', async () => {

@@ -48,7 +48,7 @@ import {
   createRoute,
   createRouter,
 } from '@tanstack/react-router';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { JSX } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -67,6 +67,7 @@ interface UseListsResult {
 interface UseCreateListResult {
   readonly mutate: (input: { name: string; description?: string }, options: { onSuccess: (list: ListResponse) => void }) => void;
   readonly isPending: boolean;
+  readonly reset: () => void;
 }
 
 interface UseDeleteListResult {
@@ -76,11 +77,13 @@ interface UseDeleteListResult {
 
 const useListsMock = vi.hoisted(() => vi.fn<() => UseListsResult>());
 const useCreateListMock = vi.hoisted(() => vi.fn<() => UseCreateListResult>());
+const useRenameListMock = vi.hoisted(() => vi.fn<(_listId: string) => UseCreateListResult>());
 const useDeleteListMock = vi.hoisted(() => vi.fn<() => UseDeleteListResult>());
 
 vi.mock('../../../src/features/lists/hooks/use-lists.js', () => ({
   useLists: useListsMock,
   useCreateList: useCreateListMock,
+  useRenameList: useRenameListMock,
   useDeleteList: useDeleteListMock,
 }));
 
@@ -139,13 +142,16 @@ function errorState(): UseListsResult {
 
 describe('ListsPage', () => {
   let createListMutate: ReturnType<typeof vi.fn<UseCreateListResult['mutate']>>;
+  let renameListMutate: ReturnType<typeof vi.fn<UseCreateListResult['mutate']>>;
   let deleteListMutate: ReturnType<typeof vi.fn<UseDeleteListResult['mutate']>>;
 
   beforeEach(() => {
     createListMutate = vi.fn<UseCreateListResult['mutate']>();
+    renameListMutate = vi.fn<UseCreateListResult['mutate']>();
     deleteListMutate = vi.fn<UseDeleteListResult['mutate']>();
     useListsMock.mockReturnValue(successState([]));
-    useCreateListMock.mockReturnValue({ mutate: createListMutate, isPending: false });
+    useCreateListMock.mockReturnValue({ mutate: createListMutate, isPending: false, reset: vi.fn() });
+    useRenameListMock.mockReturnValue({ mutate: renameListMutate, isPending: false, reset: vi.fn() });
     useDeleteListMock.mockReturnValue({ mutate: deleteListMutate, isPending: false });
   });
 
@@ -226,17 +232,45 @@ describe('ListsPage', () => {
     expect(deleteListMutate).toHaveBeenCalledWith(listA.id);
   });
 
-  it('should render the create-list form with a name field and a submit button', async () => {
+  it('opens the creation dialog from the header and leaves no form at the bottom', async () => {
     renderListsPage();
+    const trigger = await screen.findByRole('button', { name: i18n.t('lists.newMarathon') });
+    expect(screen.queryByLabelText(i18n.t('lists.nameLabel'))).not.toBeInTheDocument();
+    await userEvent.click(trigger);
+    const dialog = await screen.findByRole('dialog', { name: i18n.t('lists.newMarathon') });
+    expect(within(dialog).getByLabelText(i18n.t('lists.nameLabel'))).toHaveFocus();
+    expect(within(dialog).getByRole('button', { name: i18n.t('lists.create') })).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: i18n.t('lists.cancel') }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
 
-    expect(await screen.findByLabelText(i18n.t('lists.nameLabel'))).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: i18n.t('lists.create') })).toBeInTheDocument();
+  it('shows progress for each card and edits the selected marathon in place', async () => {
+    useListsMock.mockReturnValue(successState([{ ...listA, progress: { totalUnits: 4, watchedUnits: 3, partial: false } }, listB]));
+    renameListMutate.mockImplementation((_input, options) => options.onSuccess(listB));
+    const user = userEvent.setup();
+    const router = renderListsPage();
+
+    expect(await screen.findByRole('progressbar')).toHaveAttribute('aria-valuenow', '75');
+    await user.click(screen.getByRole('button', { name: i18n.t('lists.editNamedMarathon', { name: listB.name }) }));
+    expect(useRenameListMock).toHaveBeenLastCalledWith(listB.id);
+    const dialog = await screen.findByRole('dialog', { name: i18n.t('lists.editMarathon') });
+    const name = within(dialog).getByLabelText(i18n.t('lists.nameLabel'));
+    expect(name).toHaveValue(listB.name);
+    expect(within(dialog).getByLabelText(i18n.t('lists.descriptionLabel'))).toHaveValue(listB.description);
+    await user.clear(name);
+    await user.type(name, 'Renamed');
+    await user.click(within(dialog).getByRole('button', { name: i18n.t('lists.saveMarathon') }));
+    expect(renameListMutate.mock.calls[0]?.[0]).toEqual({ name: 'Renamed', description: listB.description });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/lists');
   });
 
   it('should call useCreateList().mutate with only the name when the description is left empty', async () => {
     const user = userEvent.setup();
     renderListsPage();
 
+    await user.click(await screen.findByRole('button', { name: i18n.t('lists.newMarathon') }));
     await user.type(await screen.findByLabelText(i18n.t('lists.nameLabel')), 'New List');
     await user.click(screen.getByRole('button', { name: i18n.t('lists.create') }));
 
@@ -247,6 +281,7 @@ describe('ListsPage', () => {
     const user = userEvent.setup();
     renderListsPage();
 
+    await user.click(await screen.findByRole('button', { name: i18n.t('lists.newMarathon') }));
     await user.type(await screen.findByLabelText(i18n.t('lists.nameLabel')), 'New List');
     await user.type(screen.getByLabelText(i18n.t('lists.descriptionLabel')), 'A short description');
     await user.click(screen.getByRole('button', { name: i18n.t('lists.create') }));
@@ -261,6 +296,7 @@ describe('ListsPage', () => {
     const user = userEvent.setup();
     renderListsPage();
 
+    await user.click(await screen.findByRole('button', { name: i18n.t('lists.newMarathon') }));
     const nameInput = await screen.findByLabelText(i18n.t('lists.nameLabel'));
     await user.type(nameInput, 'New List');
     await user.click(screen.getByRole('button', { name: i18n.t('lists.create') }));
@@ -272,6 +308,7 @@ describe('ListsPage', () => {
     const user = userEvent.setup();
     renderListsPage();
 
+    await user.click(await screen.findByRole('button', { name: i18n.t('lists.newMarathon') }));
     await screen.findByLabelText(i18n.t('lists.nameLabel'));
     await user.click(screen.getByRole('button', { name: i18n.t('lists.create') }));
 
@@ -283,6 +320,7 @@ describe('ListsPage', () => {
     const user = userEvent.setup();
     renderListsPage();
 
+    await user.click(await screen.findByRole('button', { name: i18n.t('lists.newMarathon') }));
     await user.type(await screen.findByLabelText(i18n.t('lists.nameLabel')), '   ');
     await user.click(screen.getByRole('button', { name: i18n.t('lists.create') }));
 

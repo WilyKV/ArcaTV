@@ -11,7 +11,7 @@ import { PrismaClient } from '@prisma/client';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { ZodValidationPipe } from 'nestjs-zod';
 import request from 'supertest';
-import { accountExportSchema, assistantTokenListSchema, createdAssistantTokenSchema, listDetailResponseSchema, listResponseSchema } from '@arcatv/shared';
+import { accountExportSchema, assistantTokenListSchema, createdAssistantTokenSchema, listDetailResponseSchema, listListsResponseSchema, listResponseSchema } from '@arcatv/shared';
 
 import { AppModule } from '../src/app.module.js';
 import { TmdbHttpClient } from '../src/catalog/infrastructure/tmdb-http-client.js';
@@ -251,6 +251,14 @@ describe('Personal MCP access', () => {
       expect(items[0]?.viewing).toEqual({ status: 'WATCHING', totalUnits: 2, watchedUnits: 1, knownMinutes: 85, missingDurationCount: 0 });
       expect(items[1]?.viewing).toMatchObject({ status: 'COMPLETED', watchedUnits: 1, knownMinutes: 116 });
       expect(items[2]?.viewing).toMatchObject({ status: 'PLANNED', watchedUnits: 0, missingDurationCount: 1 });
+      const summary = await http().get('/api/v1/lists?progress=true').set(auth(ownerSession)).expect(200);
+      expect(listListsResponseSchema.parse(summary.body).items.find((item) => item.id === listId)?.progress)
+        .toEqual({ totalUnits: 4, watchedUnits: 2, partial: false });
+      const withoutProgress = await http().get('/api/v1/lists').set(auth(ownerSession)).expect(200);
+      expect(listListsResponseSchema.parse(withoutProgress.body).items.every((item) => item.progress === undefined)).toBe(true);
+      const otherSummary = await http().get('/api/v1/lists?progress=true').set(auth(otherSession)).expect(200);
+      expect(listListsResponseSchema.parse(otherSummary.body).items.map((item) => item.id)).not.toContain(listId);
+      await http().get('/api/v1/lists?progress=invalid').set(auth(ownerSession)).expect(400);
       expect((await http().get('/api/v1/lists/' + listId).set(auth(otherSession))).status).toBe(404);
       const mcpDetail = await client.callTool({ name: 'get_marathon', arguments: { listId } });
       expect(mcpDetail.isError).not.toBe(true);

@@ -86,6 +86,7 @@ interface UseReorderListItemsResult {
 interface UseRenameListResult {
   readonly mutate: (input: RenameInput) => void;
   readonly isPending: boolean;
+  readonly reset: () => void;
 }
 
 const useListMock = vi.hoisted(() => vi.fn<(listId: string) => UseListResult>());
@@ -205,7 +206,7 @@ function idleReorderMutation(mutate: (orderedItemIds: string[]) => void = vi.fn(
 }
 
 function idleRenameMutation(mutate: (input: RenameInput) => void = vi.fn()): UseRenameListResult {
-  return { mutate, isPending: false };
+  return { mutate, isPending: false, reset: vi.fn() };
 }
 
 describe('ListDetailPage', () => {
@@ -244,7 +245,7 @@ describe('ListDetailPage', () => {
   });
 
   it('should call useRemoveListItem, useReorderListItems and useRenameList with the listId route param', async () => {
-    useListMock.mockReturnValue(pendingState());
+    useListMock.mockReturnValue(successState(buildList([])));
     useRemoveListItemMock.mockReturnValue(idleRemoveMutation());
     useReorderListItemsMock.mockReturnValue(idleReorderMutation());
     useRenameListMock.mockReturnValue(idleRenameMutation());
@@ -506,7 +507,7 @@ describe('ListDetailPage', () => {
       await user.type(nameInput, 'Renamed List');
       await user.click(screen.getByRole('button', { name: i18n.t('lists.saveMarathon') }));
 
-      await waitFor(() => expect(mutate).toHaveBeenCalledWith({ name: 'Renamed List' }));
+      await waitFor(() => expect(mutate.mock.calls[0]?.[0]).toEqual({ name: 'Renamed List' }));
     });
 
     it('should not call mutate and should show a validation alert when the new name is emptied', async () => {

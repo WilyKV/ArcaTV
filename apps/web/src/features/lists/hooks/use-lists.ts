@@ -21,8 +21,12 @@ import {
   reorderListItems,
 } from '../../../lib/api/endpoints/lists.storage.js';
 
-export function useLists(): UseQueryResult<ListListsResponse> {
-  return useQuery({ queryKey: ['lists'], queryFn: listLists });
+export function useLists(includeProgress = false): UseQueryResult<ListListsResponse> {
+  return useQuery({
+    queryKey: includeProgress ? ['lists', 'with-progress'] : ['lists'],
+    queryFn: () => (includeProgress ? listLists(true) : listLists()),
+    ...(includeProgress ? { refetchOnMount: 'always' as const } : {}),
+  });
 }
 
 export function useList(listId: string): UseQueryResult<ListDetailResponse> {
@@ -69,7 +73,7 @@ export function useAddListItem(listId: string): UseMutationResult<ListItemRespon
   return useMutation({
     mutationFn: (input: AddListItem) => addListItem(listId, input),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['lists', listId] });
+      void queryClient.invalidateQueries({ queryKey: ['lists'] });
       void queryClient.invalidateQueries({ queryKey: ['lists'] });
     },
   });

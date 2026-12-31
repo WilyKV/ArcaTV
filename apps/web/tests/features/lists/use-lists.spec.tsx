@@ -368,7 +368,7 @@ describe('use-lists', () => {
       await waitFor(() => expect(listsApiMocks.addListItem).toHaveBeenCalledWith(LIST_ID, input));
     });
 
-    it('should invalidate both the ["lists", listId] and ["lists"] query caches on success', async () => {
+    it('invalidates the summary and detail queries using the shared lists prefix', async () => {
       listsApiMocks.addListItem.mockResolvedValue(sampleItem);
       const queryClient = newQueryClient();
       const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
@@ -376,8 +376,7 @@ describe('use-lists', () => {
       const { result } = renderHook(() => useAddListItem(LIST_ID), { wrapper: createWrapper(queryClient) });
       result.current.mutate(input);
 
-      await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['lists', LIST_ID] }));
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['lists'] });
+      await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['lists'] }));
     });
 
     it('should not invalidate any cache when the mutation fails', async () => {

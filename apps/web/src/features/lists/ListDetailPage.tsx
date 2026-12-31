@@ -1,17 +1,16 @@
 import { useParams } from '@tanstack/react-router';
-import { useState, type FormEvent, type JSX } from 'react';
+import { useState, type JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { renameListSchema, MAX_LIST_NAME_LENGTH, type ListDetailResponse, type ListItemResponse, type RenameList } from '@arcatv/shared';
+import type { ListDetailResponse, ListItemResponse } from '@arcatv/shared';
 
 import { Button } from '../../components/ui/Button.js';
 import { EmptyState } from '../../components/ui/EmptyState.js';
 import { ErrorBanner } from '../../components/ui/ErrorBanner.js';
-import { Field } from '../../components/ui/Field.js';
 import { PosterImage } from '../../components/ui/PosterImage.js';
 import { Spinner } from '../../components/ui/Spinner.js';
 import { MarathonCover } from './components/MarathonCover.js';
-import { MarathonCoverField } from './components/MarathonCoverField.js';
+import { MarathonEditorDialog } from './components/MarathonEditorDialog.js';
 import { MarathonTitlePicker } from './components/MarathonTitlePicker.js';
 import { MarathonOverview } from './components/MarathonOverview.js';
 import { ApiError } from '../../lib/api/errors.js';
@@ -162,83 +161,26 @@ function ListItemsSection({ busy, items, onRemove, onReorder }: ListItemsSection
   );
 }
 
-interface RenameFormProps {
-  readonly list: ListDetailResponse;
-  readonly saving: boolean;
-  readonly onRename: (input: RenameList) => void;
-  readonly onClose: () => void;
-}
-
-function RenameForm({ list, saving, onRename, onClose }: RenameFormProps): JSX.Element {
-  const { t } = useTranslation();
-  const [name, setName] = useState(list.name);
-  const [coverImage, setCoverImage] = useState<string | null | undefined>();
-  const [preparingCover, setPreparingCover] = useState(false);
-  const [nameError, setNameError] = useState<string | undefined>(undefined);
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    if (preparingCover || saving) return;
-    const result = renameListSchema.safeParse({
-      name,
-      ...(list.description === null ? {} : { description: list.description }),
-      ...(coverImage === undefined ? {} : { coverImage }),
-    });
-    if (!result.success) {
-      setNameError(result.error.flatten().fieldErrors.name?.[0] ?? t('errors.generic'));
-      return;
-    }
-    setNameError(undefined);
-    onRename(result.data);
-  }
-
-  return (
-      <form id="marathon-edit" onSubmit={handleSubmit} noValidate className="flex flex-col gap-3 rounded-xl border border-slate-700 bg-slate-900 p-4">
-        <Field
-          id="list-rename-name"
-          label={t('lists.nameLabel')}
-          value={name}
-          maxLength={MAX_LIST_NAME_LENGTH}
-          onChange={(event) => setName(event.target.value)}
-          error={nameError}
-        />
-        <MarathonCoverField
-          id="list-edit-cover"
-          image={coverImage === undefined ? list.coverImage : coverImage}
-          preparing={preparingCover}
-          disabled={saving}
-          onPreparing={setPreparingCover}
-          onChange={setCoverImage}
-        />
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" isLoading={saving} disabled={preparingCover}>{t('lists.saveMarathon')}</Button>
-          <button type="button" className={itemActionClass} onClick={onClose}>{t('lists.closePicker')}</button>
-        </div>
-      </form>
-  );
-}
-
 interface ListDetailContentProps {
   readonly busy: boolean;
   readonly list: ListDetailResponse;
   readonly onRemove: (itemId: string) => void;
   readonly onReorder: (orderedItemIds: string[]) => void;
-  readonly onRename: (input: RenameList) => void;
-  readonly saving: boolean;
 }
 
-function ListDetailContent({ busy, list, onRemove, onReorder, onRename, saving }: ListDetailContentProps): JSX.Element {
+function ListDetailContent({ busy, list, onRemove, onReorder }: ListDetailContentProps): JSX.Element {
   const { t } = useTranslation();
   const [showPicker, setShowPicker] = useState(false);
   const [editing, setEditing] = useState(false);
+  const renameList = useRenameList(list.id);
 
   return (
     <>
       <header className="flex flex-col gap-3 rounded-2xl border border-sky-900/80 bg-linear-to-br from-sky-950 via-slate-900 to-slate-950 px-5 py-6 sm:px-7">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <a href="/lists" className="w-fit text-sm text-sky-300 underline">{t('lists.back')}</a>
-          <button type="button" className={itemActionClass} aria-expanded={editing}
-            aria-controls={editing ? 'marathon-edit' : undefined} onClick={() => setEditing(!editing)}>
+          <button type="button" className={itemActionClass} aria-haspopup="dialog"
+            onClick={() => { renameList.reset(); setEditing(true); }}>
             <span aria-hidden="true">✎</span>{t('lists.editMarathon')}
           </button>
         </div>
@@ -253,9 +195,12 @@ function ListDetailContent({ busy, list, onRemove, onReorder, onRename, saving }
             {!showPicker && <Button type="button" onClick={() => setShowPicker(true)}>{t('lists.addTitles')}</Button>}
           </div>
         </div>
-        {editing && <RenameForm list={list} saving={saving} onRename={onRename} onClose={() => setEditing(false)} />}
         <MarathonOverview items={list.items} />
       </header>
+      {editing && (
+        <MarathonEditorDialog mode="edit" list={list} saving={renameList.isPending} failed={renameList.isError}
+          onDismiss={() => setEditing(false)} onSave={(input) => renameList.mutate(input, { onSuccess: () => setEditing(false) })} />
+      )}
       {showPicker && <MarathonTitlePicker listId={list.id} listName={list.name} items={list.items} onClose={() => setShowPicker(false)} />}
       <ListItemsSection busy={busy} items={list.items} onRemove={onRemove} onReorder={onReorder} />
     </>
@@ -269,13 +214,12 @@ export function ListDetailPage(): JSX.Element {
   const { data, isPending, isError, error } = useList(listId);
   const removeItem = useRemoveListItem(listId);
   const reorderItems = useReorderListItems(listId);
-  const renameList = useRenameList(listId);
 
   return (
     <div className="flex flex-col gap-6">
       {isPending && <Spinner />}
       {isError && <ErrorBanner message={t(errorMessageKey(error))} />}
-      {(removeItem.isError || reorderItems.isError || renameList.isError) && <ErrorBanner message={t('errors.generic')} />}
+      {(removeItem.isError || reorderItems.isError) && <ErrorBanner message={t('errors.generic')} />}
       {!isPending && !isError && data !== undefined && (
         <ListDetailContent
           key={data.id}
@@ -283,8 +227,6 @@ export function ListDetailPage(): JSX.Element {
           busy={removeItem.isPending || reorderItems.isPending}
           onRemove={(itemId) => removeItem.mutate(itemId)}
           onReorder={(orderedItemIds) => reorderItems.mutate(orderedItemIds)}
-          saving={renameList.isPending}
-          onRename={(input) => renameList.mutate(input)}
         />
       )}
     </div>

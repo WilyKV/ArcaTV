@@ -83,7 +83,7 @@ function listReader(
       provide: ListListsUseCase,
       inject: [PrismaListsRepository],
       useFactory: (repository: PrismaListsRepository): ListListsUseCase =>
-        new ListListsUseCase({ listsReader: { findAllForUser: (userId) => repository.findListsForUser(userId) } }),
+        new ListListsUseCase({ listsReader: { findAllForUser: (userId, includeProgress) => repository.findListsForUser(userId, includeProgress) } }),
     },
     {
       provide: GetListUseCase,

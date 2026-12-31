@@ -1,4 +1,4 @@
-import type { ListItemViewing } from './contracts/lists.contract.js';
+import type { ListItemViewing, ListProgress } from './contracts/lists.contract.js';
 
 interface ViewingUnit {
   runtimeMinutes: number | null;
@@ -16,4 +16,22 @@ export function countMarathonViewing(units: readonly ViewingUnit[]): Omit<ListIt
     else missingDurationCount++;
   }
   return { totalUnits: units.length, watchedUnits, knownMinutes, missingDurationCount };
+}
+
+export function summarizeMarathonProgress(viewing: readonly (Pick<ListItemViewing, 'totalUnits' | 'watchedUnits'> | undefined)[]): ListProgress {
+  const progress: ListProgress = { totalUnits: 0, watchedUnits: 0, partial: false };
+  for (const item of viewing) {
+    if (!item || item.totalUnits === 0) {
+      progress.partial = true;
+      continue;
+    }
+    progress.totalUnits += item.totalUnits;
+    progress.watchedUnits += item.watchedUnits;
+  }
+  return progress;
+}
+
+export function marathonWatchedPercent({ watchedUnits, totalUnits }: ListProgress): number | null {
+  if (totalUnits === 0) return null;
+  return watchedUnits >= totalUnits ? 100 : Math.floor(100 * watchedUnits / totalUnits);
 }
