@@ -4,6 +4,7 @@ import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { MarathonCover } from './MarathonCover.js';
+import { useMarathonDuration } from '../hooks/use-marathon-duration.js';
 
 export function MarathonCard({ list, deleting, onEdit, onDelete }: {
   readonly list: ListResponse;
@@ -15,6 +16,7 @@ export function MarathonCard({ list, deleting, onEdit, onDelete }: {
   const progress = list.progress;
   const percent = progress ? marathonWatchedPercent(progress) : null;
   const complete = percent === 100 && !progress?.partial;
+  const duration = useMarathonDuration(list.duration);
   const editLabel = t('lists.editNamedMarathon', { name: list.name });
 
   return (
@@ -25,7 +27,10 @@ export function MarathonCard({ list, deleting, onEdit, onDelete }: {
         <div className="flex flex-1 flex-col gap-2 px-4 pt-4 pb-3">
           <span className="text-lg font-semibold break-words group-hover:text-sky-100">{list.name}</span>
           {list.description && <span className="line-clamp-2 text-sm text-slate-400">{list.description}</span>}
-          <span className="mt-auto pt-1 text-sm text-slate-400">{t('lists.itemCount', { count: list.itemCount })}</span>
+          <div className="mt-auto flex flex-wrap items-baseline gap-x-3 gap-y-1 pt-1 text-sm text-slate-400">
+            <span>{t('lists.itemCount', { count: list.itemCount })}</span>
+            {duration && <span className="text-xs font-medium text-sky-200">{duration}</span>}
+          </div>
         </div>
       </Link>
       <button type="button" title={editLabel} aria-label={editLabel} aria-haspopup="dialog" onClick={onEdit}

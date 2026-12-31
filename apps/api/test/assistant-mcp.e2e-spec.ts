@@ -11,7 +11,7 @@ import { PrismaClient } from '@prisma/client';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { ZodValidationPipe } from 'nestjs-zod';
 import request from 'supertest';
-import { accountExportSchema, assistantTokenListSchema, createdAssistantTokenSchema, listDetailResponseSchema, listListsResponseSchema, listResponseSchema } from '@arcatv/shared';
+import { accountExportSchema, assistantTokenListSchema, createdAssistantTokenSchema, listDetailResponseSchema, listListsResponseSchema, listResponseSchema, marathonShareCopySchema, marathonShareStatusSchema, sharedMarathonSchema } from '@arcatv/shared';
 
 import { AppModule } from '../src/app.module.js';
 import { TmdbHttpClient } from '../src/catalog/infrastructure/tmdb-http-client.js';
@@ -254,6 +254,10 @@ describe('Personal MCP access', () => {
       const summary = await http().get('/api/v1/lists?progress=true').set(auth(ownerSession)).expect(200);
       expect(listListsResponseSchema.parse(summary.body).items.find((item) => item.id === listId)?.progress)
         .toEqual({ totalUnits: 4, watchedUnits: 2, partial: false });
+      expect(listListsResponseSchema.parse(summary.body).items.every((item) => item.duration === undefined)).toBe(true);
+      const withDuration = await http().get('/api/v1/lists?progress=true&duration=true').set(auth(ownerSession)).expect(200);
+      expect(listListsResponseSchema.parse(withDuration.body).items.find((item) => item.id === listId)?.duration)
+        .toEqual({ knownMinutes: 201, partial: true });
       const withoutProgress = await http().get('/api/v1/lists').set(auth(ownerSession)).expect(200);
       expect(listListsResponseSchema.parse(withoutProgress.body).items.every((item) => item.progress === undefined)).toBe(true);
       const otherSummary = await http().get('/api/v1/lists?progress=true').set(auth(otherSession)).expect(200);
@@ -286,5 +290,82 @@ describe('Personal MCP access', () => {
     await prisma.assistantToken.update({ where: { id: writeTokenId }, data: { expiresAt: new Date(now.getTime() + 60_000) } });
     await prisma.user.update({ where: { email: OWNER_EMAIL }, data: { sessionVersion: { increment: 1 } } });
     await http().get('/api/v1/mcp').set(auth(writeToken)).expect(401);
+  });
+
+  it('only publishes explicitly, omits private viewing data, and makes a separate ordered copy', async () => {
+    const show = await prisma.show.create({
+      data: { tmdbId: 3105, title: 'Une saga', metadataSyncedAt: new Date(), seasons: { create: {
+        seasonNumber: 1, episodes: { create: { episodeNumber: 1, runtimeMinutes: 45 } },
+      } } },
+    });
+    const episode = await prisma.episode.findFirstOrThrow({ where: { season: { showId: show.id } } });
+    const owner = await prisma.user.findUniqueOrThrow({ where: { email: OWNER_EMAIL } });
+    await prisma.episodeWatch.create({ data: { userId: owner.id, episodeId: episode.id } });
+    // Restore the owner session after the token-revocation test above.
+    const signedIn = await http().post('/api/v1/auth/login').send({ email: OWNER_EMAIL, password: PASSWORD }).expect(200);
+    const session = (signedIn.body as { accessToken: string }).accessToken;
+    const created = await http().post('/api/v1/lists').set(auth(session)).send({ name: 'Soirée ouverte', description: 'Un film puis une saison.' }).expect(201);
+    const { id } = listResponseSchema.parse(created.body);
+    const management = '/api/v1/lists/' + id + '/share';
+    await http().post('/api/v1/lists/' + id + '/items').set(auth(session)).send({ mediaType: 'movie', tmdbId: 106 }).expect(201);
+    await http().post('/api/v1/lists/' + id + '/items').set(auth(session)).send({ mediaType: 'show', tmdbId: 3105, seasonNumber: 1 }).expect(201);
+    await http().get('/api/v1/marathon-shares/' + id).expect(404);
+    await http().get(management).expect(401);
+    expect(marathonShareStatusSchema.parse((await http().get(management).set(auth(session)).expect(200)).body).shareId).toBeNull();
+    await http().put(management).set(auth(otherSession)).send({ source: 'cloud' }).expect(404);
+    const published = await http().put(management).set(auth(session)).send({ source: 'cloud' }).expect(200);
+    const { shareId } = marathonShareStatusSchema.parse(published.body);
+    expect(shareId).not.toBeNull();
+    const path = '/api/v1/marathon-shares/' + shareId;
+    const publicResponse = await http().get(path).expect(200).expect('Cache-Control', 'no-store');
+    const snapshot = sharedMarathonSchema.parse(publicResponse.body);
+    expect(snapshot).toEqual({
+      name: 'Soirée ouverte', description: 'Un film puis une saison.', duration: { knownMinutes: 161, partial: false },
+      items: [
+        { mediaType: 'movie', tmdbId: 106, title: 'Back to the Future' },
+        { mediaType: 'show', tmdbId: 3105, title: 'Une saga', seasonNumber: 1 },
+      ],
+    });
+    await http().post(path + '/copy').expect(401);
+    await http().post('/api/v1/lists').set(auth(otherSession)).send({ name: snapshot.name }).expect(201);
+    const copy = await http().post(path + '/copy').set(auth(otherSession)).expect(201);
+    const { listId } = marathonShareCopySchema.parse(copy.body);
+    expect(listId).not.toBe(id);
+    expect(marathonShareCopySchema.parse((await http().post(path + '/copy').set(auth(otherSession)).expect(201)).body).listId).toBe(listId);
+    const copied = listDetailResponseSchema.parse((await http().get('/api/v1/lists/' + listId).set(auth(otherSession)).expect(200)).body);
+    expect(copied.name).toBe(snapshot.name + ' (2)');
+    expect(copied.items.map(({ mediaType, seasonNumber, viewing }) => [mediaType, seasonNumber, viewing?.watchedUnits]))
+      .toEqual([['movie', undefined, 0], ['show', 1, 0]]);
+    await http().patch('/api/v1/lists/' + listId).set(auth(otherSession)).send({ name: 'Copie privée' }).expect(200);
+    expect(sharedMarathonSchema.parse((await http().get(path)).body).name).toBe(snapshot.name);
+    await http().delete(management).set(auth(otherSession)).expect(204);
+    await http().get(path).expect(200);
+    await http().delete(management).set(auth(session)).expect(204);
+    await http().get(path).expect(404);
+    await http().get('/api/v1/lists/' + listId).set(auth(otherSession)).expect(200);
+    const second = marathonShareStatusSchema.parse((await http().put(management).set(auth(session)).send({ source: 'cloud' }).expect(200)).body);
+    expect(second.shareId).not.toBe(shareId);
+    await http().delete('/api/v1/lists/' + id).set(auth(session)).expect(204);
+    await http().get('/api/v1/marathon-shares/' + second.shareId).expect(404);
+  });
+
+  it('lets a local account publish selected catalog titles and revokes its links on account erasure', async () => {
+    const local = await login('marathon-local@example.test');
+    await prisma.movie.create({ data: { tmdbId: 3107, title: 'Le film local', runtimeMinutes: 95 } });
+    const listId = '00000000-0000-4000-8000-000000003107';
+    const management = '/api/v1/lists/' + listId + '/share';
+    const publication = {
+      source: 'local', name: 'Liste locale', description: null, items: [{ mediaType: 'movie', tmdbId: 3107 }],
+    };
+    await http().put(management).set(auth(local)).send({ ...publication, watchedUnits: 1 }).expect(400);
+    const { shareId } = marathonShareStatusSchema.parse((await http().put(management).set(auth(local)).send(publication).expect(200)).body);
+    const path = '/api/v1/marathon-shares/' + shareId;
+    const snapshot = sharedMarathonSchema.parse((await http().get(path).expect(200)).body);
+    expect(snapshot.duration.knownMinutes).toBe(95);
+    const exported = accountExportSchema.parse((await http().get('/api/v1/auth/me/export').set(auth(local)).expect(200)).body);
+    expect(exported.sharedMarathons).toEqual([snapshot]);
+    await http().post(path + '/copy').set(auth(local)).expect(403);
+    await http().delete('/api/v1/auth/me').set(auth(local)).send({ password: PASSWORD }).expect(204);
+    await http().get(path).expect(404);
   });
 });

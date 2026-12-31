@@ -16,11 +16,8 @@ import { trackStatusSchema } from '../enums/track-status.enum.js';
  *
  *  - Strict user isolation: NONE of these schemas ever carry a `userId`
  *    field — see favorites.contract.ts's identical decision.
- *  - `isPublic`/public sharing is explicitly OUT OF SCOPE (deferred to v2):
- *    there is no `isPublic` field anywhere in this contract (the DB column
- *    exists per prisma/schema.prisma but always defaults to/stays `false` —
- *    it is never read from OR written to by any schema below), and no public
- *    read route exists for lists at all.
+ *  - The list itself stays private. A published snapshot uses the distinct
+ *    marathon-share contract and never carries an owner's viewing data.
  *  - List name uniqueness is CASE-INSENSITIVE per user (NOTE FOR THE
  *    GREEN-PHASE DEVELOPER: this requires a Prisma migration — see
  *    create-list.use-case.spec.ts and lists.integration-spec.ts's doc
@@ -113,7 +110,17 @@ const listProgressSchema = z.object({
 
 export type ListProgress = z.infer<typeof listProgressSchema>;
 
-export const listListsQuerySchema = z.object({ progress: z.literal('true').optional() }).strict();
+export const listDurationSchema = z.object({
+  knownMinutes: z.number().int().nonnegative(),
+  partial: z.boolean(),
+}).strict();
+
+export type ListDuration = z.infer<typeof listDurationSchema>;
+
+export const listListsQuerySchema = z.object({
+  progress: z.literal('true').optional(),
+  duration: z.literal('true').optional(),
+}).strict();
 
 /**
  * Summary shape for `GET /api/v1/lists` (one row per list) and the envelope
@@ -130,6 +137,7 @@ export const listResponseSchema = z
     coverImage: listCoverImageSchema.optional(),
     itemCount: z.number().int().nonnegative(),
     progress: listProgressSchema.optional(),
+    duration: listDurationSchema.optional(),
     createdAt: z.string().datetime(),
     updatedAt: z.string().datetime(),
   })

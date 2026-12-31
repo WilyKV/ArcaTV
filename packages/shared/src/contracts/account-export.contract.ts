@@ -5,6 +5,7 @@ import { emailSchema, displayNameSchema } from './auth.contract.js';
 import { tmdbIdSchema } from './catalog.contract.js';
 import { favoriteMediaTypeSchema } from './favorites.contract.js';
 import { listCoverImageSchema, listItemFrenchTitleSchema, listItemMediaTypeSchema, listSeasonNumberSchema } from './lists.contract.js';
+import { sharedMarathonSchema } from './marathon-share.contract.js';
 import { ratingScoreSchema, ratingTargetSchema } from './ratings.contract.js';
 import { trackedItemMediaTypeSchema } from './tracking.contract.js';
 import { trackStatusSchema } from '../enums/track-status.enum.js';
@@ -116,6 +117,7 @@ export const accountExportSchema = z
     ratings: z.array(accountExportRatingSchema),
     favorites: z.array(accountExportFavoriteSchema),
     lists: z.array(accountExportListSchema),
+    sharedMarathons: z.array(sharedMarathonSchema).optional(),
     assistantTokens: z.array(assistantTokenInfoSchema.omit({ id: true })).optional(),
     assistantConnections: z.array(assistantTokenInfoSchema.omit({ id: true })).optional(),
     comments: z.array(z.object({

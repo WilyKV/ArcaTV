@@ -14,7 +14,9 @@
  * identically to the cloud path.
  */
 import {
+  availableMarathonCopyName,
   listCoverImageSchema,
+  summarizeMarathonDuration,
   summarizeMarathonProgress,
   type AddListItem,
   type CreateList,
@@ -23,6 +25,7 @@ import {
   type ListListsResponse,
   type ListResponse,
   type RenameList,
+  type SharedMarathon,
 } from '@arcatv/shared';
 
 import { ApiError } from '../../api/errors.js';
@@ -37,6 +40,8 @@ interface LocalList {
   createdAt: string;
   updatedAt: string;
   items: ListItemResponse[];
+  copiedFromShareId?: string;
+  hasPublishedShare?: boolean;
 }
 
 const STORAGE_PREFIX = 'arcatv:lists:';
@@ -117,11 +122,42 @@ export async function listLocalLists(userId: string, includeProgress = false): P
   let start = 0;
   const items = lists.map((list) => {
     const end = start + list.items.length;
-    const progress = summarizeMarathonProgress(viewedItems.slice(start, end).map((item) => item.viewing));
+    const viewing = viewedItems.slice(start, end).map((item) => item.viewing);
     start = end;
-    return { ...toSummary(list), progress };
+    return { ...toSummary(list), progress: summarizeMarathonProgress(viewing), duration: summarizeMarathonDuration(viewing) };
   });
   return { items };
+}
+
+export function hasLocalListShare(userId: string, listId: string): boolean {
+  return requireList(readAll(userId), listId).hasPublishedShare === true;
+}
+
+export function markLocalListShare(userId: string, listId: string, published: boolean): void {
+  const lists = readAll(userId);
+  if (!lists.some((list) => list.id === listId)) return;
+  writeAll(userId, lists.map((list) => list.id === listId ? { ...list, hasPublishedShare: published } : list));
+}
+
+export function copyLocalSharedMarathon(userId: string, shareId: string, snapshot: SharedMarathon): { listId: string } {
+  const lists = readAll(userId);
+  const existing = lists.find((list) => list.copiedFromShareId === shareId);
+  if (existing) return { listId: existing.id };
+
+  const now = new Date().toISOString();
+  const list: LocalList = {
+    id: crypto.randomUUID(),
+    name: availableMarathonCopyName(snapshot.name, lists.map((item) => item.name)),
+    description: snapshot.description,
+    createdAt: now,
+    updatedAt: now,
+    copiedFromShareId: shareId,
+    items: snapshot.items.map((item, position) => ({
+      ...item, id: crypto.randomUUID(), position, addedAt: now, posterPath: null,
+    })),
+  };
+  writeAll(userId, [...lists, list]);
+  return { listId: list.id };
 }
 
 export async function getLocalList(userId: string, listId: string): Promise<ListDetailResponse> {

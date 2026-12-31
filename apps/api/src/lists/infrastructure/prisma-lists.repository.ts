@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { countMarathonViewing, summarizeMarathonProgress, TrackStatus, type ListItemViewing } from '@arcatv/shared';
+import { countMarathonViewing, summarizeMarathonDuration, summarizeMarathonProgress, TrackStatus, type ListItemViewing } from '@arcatv/shared';
 import { Prisma, type PrismaClient } from '@prisma/client';
 
 import type { ListItemRow } from '../application/use-cases/get-list.use-case.js';
-import type { ListSummaryRow } from '../application/use-cases/list-lists.use-case.js';
+import type { ListSummaryRow, ListViewingOptions } from '../application/use-cases/list-lists.use-case.js';
 import type { ListItemRecord, ListRecord } from '../application/list.js';
 import { DuplicateListNameError, ListItemInvariantViolationError, ListMediaNotFoundError } from '../domain/errors.js';
 import { deriveEffectiveStatus } from '../../tracking/domain/derive-effective-status.policy.js';
@@ -194,7 +194,7 @@ export class PrismaListsRepository {
   }
 
   /** `itemCount` via Prisma's `_count` relation aggregate — no N+1. */
-  async findListsForUser(userId: string, includeProgress = false): Promise<ListSummaryRow[]> {
+  async findListsForUser(userId: string, { includeProgress, includeDuration }: ListViewingOptions = {}): Promise<ListSummaryRow[]> {
     const lists = this.prisma.list.findMany({
       where: { userId },
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
@@ -202,7 +202,7 @@ export class PrismaListsRepository {
     });
     const [rows, viewingByList] = await Promise.all([
       lists,
-      includeProgress ? this.findViewingForUser(userId) : undefined,
+      includeProgress || includeDuration ? this.findViewingForUser(userId) : undefined,
     ]);
     return rows.map((row) => ({
       listId: row.id,
@@ -210,7 +210,8 @@ export class PrismaListsRepository {
       description: row.description,
       ...(row.coverImage != null ? { coverImage: row.coverImage } : {}),
       itemCount: row._count.items,
-      ...(viewingByList ? { progress: summarizeMarathonProgress(viewingByList.get(row.id) ?? []) } : {}),
+      ...(includeProgress ? { progress: summarizeMarathonProgress(viewingByList?.get(row.id) ?? []) } : {}),
+      ...(includeDuration ? { duration: summarizeMarathonDuration(viewingByList?.get(row.id) ?? []) } : {}),
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     }));

@@ -1,0 +1,55 @@
+import { z } from 'zod';
+
+import { tmdbIdSchema } from './catalog.contract.js';
+import { listDurationSchema, listItemMediaTypeSchema, listSeasonNumberSchema, MAX_LIST_DESCRIPTION_LENGTH, MAX_LIST_NAME_LENGTH } from './lists.contract.js';
+
+export const MAX_SHARED_MARATHON_ITEMS = 500;
+export const marathonShareIdSchema = z.string().uuid();
+const sharedNameSchema = z.string().trim().min(1).max(MAX_LIST_NAME_LENGTH);
+const sharedDescriptionSchema = z.string().trim().max(MAX_LIST_DESCRIPTION_LENGTH).nullable();
+
+const shareTargetSchema = z.object({
+  mediaType: listItemMediaTypeSchema,
+  tmdbId: tmdbIdSchema,
+  seasonNumber: listSeasonNumberSchema.optional(),
+}).strict();
+
+export type MarathonShareTarget = z.infer<typeof shareTargetSchema>;
+
+const sharedItemSchema = shareTargetSchema.extend({
+  title: z.string().min(1).max(512),
+});
+
+export const sharedMarathonSchema = z.object({
+  name: sharedNameSchema,
+  description: sharedDescriptionSchema,
+  duration: listDurationSchema,
+  items: z.array(sharedItemSchema).max(MAX_SHARED_MARATHON_ITEMS),
+}).strict();
+
+export type SharedMarathon = z.infer<typeof sharedMarathonSchema>;
+
+export const publishMarathonShareSchema = z.discriminatedUnion('source', [
+  z.object({ source: z.literal('cloud') }).strict(),
+  z.object({
+    source: z.literal('local'),
+    name: sharedNameSchema,
+    description: sharedDescriptionSchema,
+    items: z.array(shareTargetSchema).max(MAX_SHARED_MARATHON_ITEMS),
+  }).strict(),
+]);
+
+export type PublishMarathonShare = z.infer<typeof publishMarathonShareSchema>;
+export const marathonShareStatusSchema = z.object({ shareId: marathonShareIdSchema.nullable() }).strict();
+export const marathonShareCopySchema = z.object({ listId: z.string().uuid() }).strict();
+
+/** Keeps the original name if available and never overwrites an unrelated list. */
+export function availableMarathonCopyName(name: string, names: readonly string[]): string {
+  const taken = new Set(names.map((value) => value.toLowerCase()));
+  let candidate = name;
+  for (let number = 2; taken.has(candidate.toLowerCase()); number++) {
+    const suffix = ` (${number})`;
+    candidate = name.slice(0, MAX_LIST_NAME_LENGTH - suffix.length).trimEnd() + suffix;
+  }
+  return candidate;
+}

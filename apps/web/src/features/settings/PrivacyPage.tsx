@@ -14,7 +14,7 @@ export function PrivacyPage(): JSX.Element {
     <main className={pageClass}>
       <Link to="/" className={linkClass}>ArcaTV</Link>
       <h1 className="text-2xl font-bold">{t('privacy.title')}</h1>
-      {(['account', 'history', 'providers', 'rights'] as const).map((topic) => (
+      {(['account', 'history', 'sharing', 'providers', 'rights'] as const).map((topic) => (
         <section key={topic} className="space-y-2">
           <h2 className="text-lg font-semibold">{t(`privacy.${topic}.title`)}</h2>
           <p className="text-slate-300">{t(`privacy.${topic}.body`)}</p>
