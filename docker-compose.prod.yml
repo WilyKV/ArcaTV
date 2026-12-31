@@ -82,6 +82,7 @@ services:
     environment:
       # The proxy entrypoint validates these before it accepts traffic.
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
+      TRUSTED_EDGE_HOSTNAME: ${TRUSTED_EDGE_HOSTNAME:-}
       TRUSTED_EDGE_ADDRESSES: ${TRUSTED_EDGE_ADDRESSES:-}
       CLOUDFLARE_TUNNEL_PEER: ${CLOUDFLARE_TUNNEL_PEER:-}
     restart: unless-stopped

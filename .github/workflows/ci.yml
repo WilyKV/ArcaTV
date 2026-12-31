@@ -128,3 +128,4 @@ jobs:
           docker build --pull --file Dockerfile.proxy --tag arcatv-proxy:ci .
           docker run --rm -e PUBLIC_ORIGIN=https://arcatv.example.test \
             -e TRUSTED_EDGE_ADDRESSES=127.0.0.1 arcatv-proxy:ci nginx -t
+          sh deploy/proxy/test-ingress.sh

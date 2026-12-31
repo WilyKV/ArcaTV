@@ -1,11 +1,6 @@
-include /etc/nginx/arcatv-realip.inc;
+include /etc/nginx/arcatv-ingress.conf;
 real_ip_header X-Forwarded-For;
 real_ip_recursive on;
-
-geo $realip_remote_addr $trusted_ingress {
-    default 0;
-    include /etc/nginx/arcatv-ingress.inc;
-}
 
 geo $remote_addr $trusted_cloudflare_tunnel {
     default 0;
