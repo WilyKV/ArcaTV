@@ -33,9 +33,11 @@ JSON attendu) : avec ce routage explicite par préfixe, `/api/v1/...` ne peut
 plus tomber sur `web`.
 
 Le service `proxy` est construit avec `Dockerfile.proxy`. Le modèle NGINX et
-le script d’amorçage sont intégrés à l’image. `TRUSTED_EDGE_ADDRESSES` doit
-contenir les adresses réelles des proxys d’entrée. Le proxy ignore les clients
-qui tentent de s’y connecter directement et refuse les entrées hors de cette liste.
+le script d’amorçage sont intégrés à l’image. Pour Coolify, indique le nom DNS
+du proxy d’entrée sur le réseau de l’application, par exemple
+`coolify-proxy.<réseau-de-l-application>`. ArcaTV vérifie régulièrement les
+adresses de ce nom pour suivre les changements après un redémarrage. Si le
+nom ne se résout pas, l’entrée est refusée jusqu’au retour du proxy.
 
 ## a-bis. Base de données
 
@@ -74,7 +76,8 @@ Dans l'onglet **Environment Variables** de la ressource Coolify, définir (voir 
 > - `AUTH_ALLOWED_EMAILS` contient les adresses autorisées. Les nouveaux comptes exigent aussi un lien d’invitation signé pour leur adresse. Les administrateurs avec la double authentification créent ces liens depuis l’application.
 > - `VITE_ARCATV_SOURCE_URL` et `VITE_ARCATV_CONTACT_URL` activent les liens de source et de contact sur la page publique. Utiliser un lien vers la révision du code correspondant au déploiement.
 > - `PUBLIC_ORIGIN` détermine l’origine HTTPS de la redirection.
-> - `TRUSTED_EDGE_ADDRESSES` contient les IP ou plages CIDR restreintes des proxys d’entrée qui assainissent les en-têtes `X-Forwarded-*`.
+> - `TRUSTED_EDGE_HOSTNAME` contient le nom DNS du proxy d’entrée sur le réseau qui transporte les requêtes vers ArcaTV. Dans Coolify, vérifie le nom de réseau indiqué par le label `traefik.docker.network` du service `proxy`.
+> - `TRUSTED_EDGE_ADDRESSES` sert aux installations où les proxys d’entrée utilisent des IP ou plages CIDR fixes. Elle est utilisée quand `TRUSTED_EDGE_HOSTNAME` est vide.
 > - Si un tunnel Cloudflare transmet les requêtes à Traefik en HTTP, `CLOUDFLARE_TUNNEL_PEER` indique l’IP source exacte et réservée à ce tunnel. ArcaTV vérifie aussi le proxy d’entrée avant de tenir compte du protocole indiqué par Cloudflare. Laisse la variable vide pour une terminaison TLS qui transmet déjà `X-Forwarded-Proto`.
 > - `VITE_API_BASE_URL` : **build arg** du service `web`, figé au build. Vaut
 >   `/api/v1` (RELATIF) par défaut — grâce au `proxy` à origine unique, le

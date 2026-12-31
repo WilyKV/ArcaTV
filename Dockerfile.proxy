@@ -4,3 +4,4 @@ RUN apk upgrade --no-cache
 ENV NGINX_ENVSUBST_FILTER="^PUBLIC_ORIGIN$"
 COPY deploy/proxy/arcatv.conf.template /etc/nginx/templates/default.conf.template
 COPY --chmod=755 deploy/proxy/15-arcatv-edge.sh /docker-entrypoint.d/15-arcatv-edge.sh
+COPY --chmod=755 deploy/proxy/arcatv-ingress.sh /usr/local/bin/arcatv-ingress
