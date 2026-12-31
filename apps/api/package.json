@@ -36,6 +36,7 @@
     "@nestjs/throttler": "^6.5.0",
     "@prisma/client": "5.22.0",
     "argon2": "^0.41.1",
+    "express": "5.2.1",
     "fflate": "^0.8.3",
     "helmet": "^7.1.0",
     "nestjs-pino": "^4.4.0",

@@ -11,11 +11,12 @@ import { PrismaClient } from '@prisma/client';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { ZodValidationPipe } from 'nestjs-zod';
 import request from 'supertest';
-import { accountExportSchema, assistantTokenListSchema, createdAssistantTokenSchema, listDetailResponseSchema, listListsResponseSchema, listResponseSchema, marathonShareCopySchema, marathonShareStatusSchema, sharedMarathonSchema } from '@arcatv/shared';
+import { accountExportSchema, assistantTokenListSchema, createdAssistantTokenSchema, listDetailResponseSchema, listListsResponseSchema, listResponseSchema, marathonShareCopySchema, marathonShareStatusSchema, MAX_SHARED_MARATHON_ITEMS, sharedMarathonSchema } from '@arcatv/shared';
 
 import { AppModule } from '../src/app.module.js';
 import { TmdbHttpClient } from '../src/catalog/infrastructure/tmdb-http-client.js';
 import { ProblemDetailsFilter } from '../src/common/filters/problem-details.filter.js';
+import { mountMarathonShareBodyParser } from '../src/lists/sharing/marathon-share-http.js';
 
 const PASSWORD = 'Test-Only-Horse-43!';
 const OWNER_EMAIL = 'assistant-owner@example.test';
@@ -95,6 +96,7 @@ describe('Personal MCP access', () => {
       .compile();
 
     app = moduleRef.createNestApplication();
+    mountMarathonShareBodyParser(app);
     app.setGlobalPrefix('api');
     app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
     app.useGlobalPipes(new ZodValidationPipe());
@@ -371,12 +373,17 @@ describe('Personal MCP access', () => {
 
   it('lets a local account publish selected catalog titles and revokes its links on account erasure', async () => {
     const local = await login('marathon-local@example.test');
-    const coverImage = 'data:image/jpeg;base64,/9j/2Q==';
-    await prisma.movie.create({ data: { tmdbId: 3107, title: 'Le film local', runtimeMinutes: 95 } });
+    const coverBytes = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(68_900), Buffer.from([0xff, 0xd9])]);
+    const coverImage = 'data:image/jpeg;base64,' + coverBytes.toString('base64');
+    const movies = Array.from({ length: MAX_SHARED_MARATHON_ITEMS }, (_, index) => ({
+      tmdbId: 3107 + index, title: 'Film local ' + index, runtimeMinutes: 95,
+    }));
+    await prisma.movie.createMany({ data: movies });
     const listId = '00000000-0000-4000-8000-000000003107';
     const management = '/api/v1/lists/' + listId + '/share';
     const publication = {
-      source: 'local', name: 'Liste locale', description: null, items: [{ mediaType: 'movie', tmdbId: 3107 }],
+      source: 'local', name: 'Liste locale', description: null,
+      items: movies.map(({ tmdbId }) => ({ mediaType: 'movie', tmdbId })),
     };
     await http().put(management).set(auth(local)).send({ ...publication, watchedUnits: 1 }).expect(400);
     const published = await http().put(management + '?images=true').set(auth(local))
@@ -385,7 +392,8 @@ describe('Personal MCP access', () => {
     expect(includesCover).toBe(true);
     const path = '/api/v1/marathon-shares/' + shareId;
     const snapshot = sharedMarathonSchema.parse((await http().get(path + '?images=true').expect(200)).body);
-    expect(snapshot.duration.knownMinutes).toBe(95);
+    expect(snapshot.duration.knownMinutes).toBe(95 * movies.length);
+    expect(snapshot.items).toHaveLength(movies.length);
     expect(snapshot.coverImage).toBe(coverImage);
     const exported = accountExportSchema.parse((await http().get('/api/v1/auth/me/export').set(auth(local)).expect(200)).body);
     expect(exported.sharedMarathons).toEqual([snapshot]);
