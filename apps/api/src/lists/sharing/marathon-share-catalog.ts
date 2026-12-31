@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { countMarathonViewing, summarizeMarathonDuration, type MarathonShareTarget, type SharedMarathon } from '@arcatv/shared';
+import { countMarathonViewing, sharedPosterPathSchema, summarizeMarathonDuration, type MarathonShareTarget, type SharedMarathon } from '@arcatv/shared';
 
 import { PrismaService } from '../../common/prisma/prisma.service.js';
 
@@ -14,6 +14,40 @@ function viewingUnits(episodes: readonly { airDate: Date | null; runtimeMinutes:
 @Injectable()
 export class MarathonShareCatalog {
   constructor(private readonly prisma: PrismaService) {}
+
+  async withPosters(items: SharedMarathon['items']): Promise<SharedMarathon['items']> {
+    if (items.length === 0) return items;
+    const showIds = new Set<number>();
+    const movieIds = new Set<number>();
+    const seasons = new Set<number>();
+    for (const item of items) {
+      (item.mediaType === 'show' ? showIds : movieIds).add(item.tmdbId);
+      if (item.seasonNumber !== undefined) seasons.add(item.seasonNumber);
+    }
+
+    const [shows, movies] = await Promise.all([
+      this.prisma.show.findMany({
+        where: { tmdbId: { in: [...showIds] } },
+        select: { tmdbId: true, posterPath: true, seasons: {
+          where: { seasonNumber: { in: [...seasons] } },
+          select: { seasonNumber: true, posterPath: true },
+        } },
+      }),
+      this.prisma.movie.findMany({
+        where: { tmdbId: { in: [...movieIds] } }, select: { tmdbId: true, posterPath: true },
+      }),
+    ]);
+    const showById = new Map(shows.map((show) => [show.tmdbId, show]));
+    const movieById = new Map(movies.map((movie) => [movie.tmdbId, movie.posterPath]));
+    return items.map((item) => {
+      const show = item.mediaType === 'show' ? showById.get(item.tmdbId) : undefined;
+      const season = show?.seasons.find(({ seasonNumber }) => seasonNumber === item.seasonNumber);
+      const seriesPath = sharedPosterPathSchema.safeParse(show?.posterPath).data;
+      const posterPath = item.mediaType === 'movie' ? sharedPosterPathSchema.safeParse(movieById.get(item.tmdbId)).data
+        : sharedPosterPathSchema.safeParse(season?.posterPath).data ?? seriesPath;
+      return posterPath === undefined ? item : { ...item, posterPath };
+    });
+  }
 
   async resolve(entries: readonly MarathonShareTarget[]): Promise<{
     items: SharedMarathon['items'];

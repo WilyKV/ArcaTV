@@ -600,7 +600,8 @@
     "progressPartial": "Based on the films and episodes with available data.",
     "share": "Share",
     "shareTitle": "Share this marathon",
-    "shareExplanation": "Anyone with the link can see the name, description, viewing order and duration. Your viewing data stays private.",
+    "shareExplanation": "Anyone with the link can see the name, description, viewing order, posters and duration. Your viewing data stays private.",
+    "includePublicCover": "Also share the cover image",
     "publishShare": "Create a public link",
     "publicLink": "Public link",
     "copyLink": "Copy link",
@@ -905,7 +906,7 @@
   "privacy": {
     "sharing": {
       "title": "Shared marathons",
-      "body": "When you create a public link, ArcaTV saves a version of the marathon with its name, description, titles and duration on its server. Anyone with the link can read it without an account. Ratings, watch history and progress stay private. You can disable the link. Copies saved by other accounts remain in their own libraries."
+      "body": "When you create a public link, ArcaTV saves a version of the marathon with its name, description, titles, duration and cover if you choose to include it. Anyone with the link can read it and view the catalog posters without an account. Ratings, watch history and progress stay private. You can disable the link. Copies saved by other accounts remain in their own libraries."
     },
     "title": "Privacy and data",
     "credits": "Catalogue sources",

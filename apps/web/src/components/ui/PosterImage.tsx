@@ -1,10 +1,11 @@
-import type { JSX } from 'react';
+import { useState, type JSX } from 'react';
 
 import { posterUrl } from '../../lib/media/poster.js';
 
 export interface PosterImageProps {
   readonly posterPath: string | null;
   readonly alt: string;
+  readonly lazy?: boolean;
 }
 
 /**
@@ -12,10 +13,11 @@ export interface PosterImageProps {
  * placeholder (`role="img"` + `aria-label`) when there is no poster path —
  * never a broken image icon.
  */
-export function PosterImage({ posterPath, alt }: PosterImageProps): JSX.Element {
+export function PosterImage({ posterPath, alt, lazy = false }: PosterImageProps): JSX.Element {
+  const [unavailable, setUnavailable] = useState<string>();
   const src = posterUrl(posterPath);
 
-  if (src === null) {
+  if (src === null || src === unavailable) {
     return (
       <div
         role="img"
@@ -27,5 +29,6 @@ export function PosterImage({ posterPath, alt }: PosterImageProps): JSX.Element 
     );
   }
 
-  return <img src={src} alt={alt} className="aspect-[2/3] w-full rounded-md object-cover" />;
+  return <img src={src} alt={alt} loading={lazy ? 'lazy' : undefined} decoding="async" referrerPolicy="no-referrer"
+    onError={() => setUnavailable(src)} className="aspect-[2/3] w-full rounded-md object-cover" />;
 }

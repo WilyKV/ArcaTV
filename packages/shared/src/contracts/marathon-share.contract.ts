@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { tmdbIdSchema } from './catalog.contract.js';
-import { listDurationSchema, listItemMediaTypeSchema, listSeasonNumberSchema, MAX_LIST_DESCRIPTION_LENGTH, MAX_LIST_NAME_LENGTH } from './lists.contract.js';
+import { listCoverImageSchema, listDurationSchema, listItemMediaTypeSchema, listSeasonNumberSchema, MAX_LIST_DESCRIPTION_LENGTH, MAX_LIST_NAME_LENGTH } from './lists.contract.js';
 
 export const MAX_SHARED_MARATHON_ITEMS = 500;
 export const marathonShareIdSchema = z.string().uuid();
@@ -16,13 +16,17 @@ const shareTargetSchema = z.object({
 
 export type MarathonShareTarget = z.infer<typeof shareTargetSchema>;
 
+export const sharedPosterPathSchema = z.string().regex(/^\/[a-z\d_-]{1,200}\.(?:jpe?g|png|webp)$/iu);
+
 const sharedItemSchema = shareTargetSchema.extend({
   title: z.string().min(1).max(512),
+  posterPath: sharedPosterPathSchema.optional(),
 });
 
 export const sharedMarathonSchema = z.object({
   name: sharedNameSchema,
   description: sharedDescriptionSchema,
+  coverImage: listCoverImageSchema.optional(),
   duration: listDurationSchema,
   items: z.array(sharedItemSchema).max(MAX_SHARED_MARATHON_ITEMS),
 }).strict();
@@ -30,17 +34,22 @@ export const sharedMarathonSchema = z.object({
 export type SharedMarathon = z.infer<typeof sharedMarathonSchema>;
 
 export const publishMarathonShareSchema = z.discriminatedUnion('source', [
-  z.object({ source: z.literal('cloud') }).strict(),
+  z.object({ source: z.literal('cloud'), includeCover: z.boolean().optional() }).strict(),
   z.object({
     source: z.literal('local'),
     name: sharedNameSchema,
     description: sharedDescriptionSchema,
+    coverImage: listCoverImageSchema.optional(),
     items: z.array(shareTargetSchema).max(MAX_SHARED_MARATHON_ITEMS),
   }).strict(),
 ]);
 
 export type PublishMarathonShare = z.infer<typeof publishMarathonShareSchema>;
-export const marathonShareStatusSchema = z.object({ shareId: marathonShareIdSchema.nullable() }).strict();
+export const marathonShareStatusSchema = z.object({
+  shareId: marathonShareIdSchema.nullable(),
+  includesCover: z.boolean().optional(),
+}).strict();
+export type MarathonShareStatus = z.infer<typeof marathonShareStatusSchema>;
 export const marathonShareCopySchema = z.object({ listId: z.string().uuid() }).strict();
 
 /** Keeps the original name if available and never overwrites an unrelated list. */

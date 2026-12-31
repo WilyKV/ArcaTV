@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { availableMarathonCopyName, MAX_SHARED_MARATHON_ITEMS, sharedMarathonSchema, type PublishMarathonShare, type SharedMarathon } from '@arcatv/shared';
+import { availableMarathonCopyName, MAX_SHARED_MARATHON_ITEMS, sharedMarathonSchema, type MarathonShareStatus, type PublishMarathonShare, type SharedMarathon } from '@arcatv/shared';
 import { Prisma } from '@prisma/client';
 
 import { CloudAccessPolicy } from '../../account/domain/cloud-access-policy.js';
@@ -14,15 +14,18 @@ export class MarathonSharesService {
     private readonly cloudAccess: CloudAccessPolicy,
   ) {}
 
-  async status(userId: string, sourceId: string): Promise<{ shareId: string | null }> {
+  async status(userId: string, sourceId: string, withImages: boolean): Promise<MarathonShareStatus> {
     const share = await this.prisma.marathonShare.findUnique({
-      where: { userId_sourceId: { userId, sourceId } }, select: { id: true },
+      where: { userId_sourceId: { userId, sourceId } }, select: { id: true, snapshot: withImages },
     });
-    return { shareId: share?.id ?? null };
+    return {
+      shareId: share?.id ?? null,
+      ...(withImages ? { includesCover: share !== null && sharedMarathonSchema.parse(share.snapshot).coverImage !== undefined } : {}),
+    };
   }
 
-  async publish(userId: string, sourceId: string, input: PublishMarathonShare): Promise<{ shareId: string }> {
-    const source = input.source === 'cloud' ? await this.readOwnedSource(userId, sourceId) : input;
+  async publish(userId: string, sourceId: string, input: PublishMarathonShare): Promise<{ shareId: string; includesCover: boolean }> {
+    const source = input.source === 'cloud' ? await this.readOwnedSource(userId, sourceId, input.includeCover === true) : input;
     if (source.items.length > MAX_SHARED_MARATHON_ITEMS) throw new BadRequestException('Too many entries to share.');
     const cloudListId = input.source === 'cloud' ? sourceId : null;
     if (cloudListId === null && await this.prisma.list.findUnique({ where: { id: sourceId, userId }, select: { id: true } })) {
@@ -30,7 +33,10 @@ export class MarathonSharesService {
     }
 
     const { items, duration } = await this.catalog.resolve(source.items);
-    const snapshot = sharedMarathonSchema.parse({ name: source.name, description: source.description, items, duration });
+    const snapshot = sharedMarathonSchema.parse({
+      name: source.name, description: source.description, items, duration,
+      ...(source.coverImage != null ? { coverImage: source.coverImage } : {}),
+    });
     const where = { userId_sourceId: { userId, sourceId } };
     try {
       const share = await this.prisma.marathonShare.upsert({
@@ -39,7 +45,7 @@ export class MarathonSharesService {
         update: { snapshot, cloudListId },
         select: { id: true },
       });
-      return { shareId: share.id };
+      return { shareId: share.id, includesCover: snapshot.coverImage !== undefined };
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') throw new NotFoundException('Marathon not found.');
       throw error;
@@ -50,7 +56,18 @@ export class MarathonSharesService {
     await this.prisma.marathonShare.deleteMany({ where: { userId, sourceId } });
   }
 
-  async read(shareId: string): Promise<SharedMarathon> {
+  async read(shareId: string, withImages: boolean): Promise<SharedMarathon> {
+    const { coverImage, ...snapshot } = await this.readSnapshot(shareId);
+    // Older installed clients validate the original text-only response with a strict schema.
+    if (!withImages) return snapshot;
+    return {
+      ...snapshot,
+      items: await this.catalog.withPosters(snapshot.items),
+      ...(coverImage === undefined ? {} : { coverImage }),
+    };
+  }
+
+  private async readSnapshot(shareId: string): Promise<SharedMarathon> {
     const share = await this.prisma.marathonShare.findUnique({
       where: { id: shareId, owner: { deletedAt: null } },
       select: { snapshot: true },
@@ -66,7 +83,7 @@ export class MarathonSharesService {
     if (!account || !this.cloudAccess.isCloudEnabled(account.email, account.isAdmin)) {
       throw new ForbiddenException('Copy this marathon to local storage.');
     }
-    const snapshot = await this.read(shareId);
+    const snapshot = await this.readSnapshot(shareId);
     const where = { userId_copiedFromShareId: { userId, copiedFromShareId: shareId } };
     const existing = await this.prisma.list.findUnique({ where, select: { id: true } });
     if (existing) return { listId: existing.id };
@@ -80,6 +97,7 @@ export class MarathonSharesService {
             userId, copiedFromShareId: shareId,
             name: availableMarathonCopyName(snapshot.name, names.map(({ name }) => name)),
             description: snapshot.description,
+            ...(snapshot.coverImage !== undefined ? { coverImage: snapshot.coverImage } : {}),
             ...(targets.length > 0 ? { items: { createMany: { data: targets.map((target, position) => ({ ...target, position })) } } } : {}),
           },
           select: { id: true },
@@ -94,10 +112,10 @@ export class MarathonSharesService {
     throw new ConflictException('Unable to reserve a name for the copy.');
   }
 
-  private async readOwnedSource(userId: string, id: string) {
+  private async readOwnedSource(userId: string, id: string, includeCover: boolean) {
     const list = await this.prisma.list.findUnique({
       where: { id, userId },
-      select: { name: true, description: true, items: {
+      select: { name: true, description: true, coverImage: includeCover, items: {
         take: MAX_SHARED_MARATHON_ITEMS + 1,
         orderBy: [{ position: 'asc' }, { id: 'asc' }],
         select: {
@@ -111,6 +129,7 @@ export class MarathonSharesService {
     return {
       name: list.name,
       description: list.description,
+      coverImage: includeCover ? list.coverImage : null,
       items: list.items.map((item) => {
         if (item.movie) return { mediaType: 'movie' as const, tmdbId: item.movie.tmdbId };
         if (item.season) return { mediaType: 'show' as const, tmdbId: item.season.show.tmdbId, seasonNumber: item.season.seasonNumber };

@@ -149,11 +149,12 @@ export function copyLocalSharedMarathon(userId: string, shareId: string, snapsho
     id: crypto.randomUUID(),
     name: availableMarathonCopyName(snapshot.name, lists.map((item) => item.name)),
     description: snapshot.description,
+    ...(snapshot.coverImage !== undefined ? { coverImage: snapshot.coverImage } : {}),
     createdAt: now,
     updatedAt: now,
     copiedFromShareId: shareId,
     items: snapshot.items.map((item, position) => ({
-      ...item, id: crypto.randomUUID(), position, addedAt: now, posterPath: null,
+      ...item, id: crypto.randomUUID(), position, addedAt: now, posterPath: item.posterPath ?? null,
     })),
   };
   writeAll(userId, [...lists, list]);

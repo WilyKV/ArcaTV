@@ -293,9 +293,10 @@ describe('Personal MCP access', () => {
   });
 
   it('only publishes explicitly, omits private viewing data, and makes a separate ordered copy', async () => {
+    const coverImage = 'data:image/jpeg;base64,/9j/2Q==';
     const show = await prisma.show.create({
-      data: { tmdbId: 3105, title: 'Une saga', metadataSyncedAt: new Date(), seasons: { create: {
-        seasonNumber: 1, episodes: { create: { episodeNumber: 1, runtimeMinutes: 45 } },
+      data: { tmdbId: 3105, title: 'Une saga', posterPath: '/serie.jpg', metadataSyncedAt: new Date(), seasons: { create: {
+        seasonNumber: 1, posterPath: '/saison.jpg', episodes: { create: { episodeNumber: 1, runtimeMinutes: 45 } },
       } } },
     });
     const episode = await prisma.episode.findFirstOrThrow({ where: { season: { showId: show.id } } });
@@ -304,7 +305,8 @@ describe('Personal MCP access', () => {
     // Restore the owner session after the token-revocation test above.
     const signedIn = await http().post('/api/v1/auth/login').send({ email: OWNER_EMAIL, password: PASSWORD }).expect(200);
     const session = (signedIn.body as { accessToken: string }).accessToken;
-    const created = await http().post('/api/v1/lists').set(auth(session)).send({ name: 'Soirée ouverte', description: 'Un film puis une saison.' }).expect(201);
+    const created = await http().post('/api/v1/lists').set(auth(session))
+      .send({ name: 'Soirée ouverte', description: 'Un film puis une saison.', coverImage }).expect(201);
     const { id } = listResponseSchema.parse(created.body);
     const management = '/api/v1/lists/' + id + '/share';
     await http().post('/api/v1/lists/' + id + '/items').set(auth(session)).send({ mediaType: 'movie', tmdbId: 106 }).expect(201);
@@ -326,6 +328,21 @@ describe('Personal MCP access', () => {
         { mediaType: 'show', tmdbId: 3105, title: 'Une saga', seasonNumber: 1 },
       ],
     });
+    await prisma.movie.update({ where: { tmdbId: 106 }, data: { posterPath: '/film.jpg' } });
+    const images = path + '?images=true';
+    const readWithImages = async () => sharedMarathonSchema.parse((await http().get(images).expect(200)).body);
+    const illustratedSnapshot = await readWithImages();
+    expect(illustratedSnapshot).toEqual({
+      ...snapshot,
+      items: snapshot.items.map((item, index) => ({ ...item, posterPath: index === 0 ? '/film.jpg' : '/saison.jpg' })),
+    });
+    const refresh = (includeCover: boolean) => http().put(management + '?images=true')
+      .set(auth(session)).send({ source: 'cloud', includeCover }).expect(200);
+    expect(marathonShareStatusSchema.parse((await refresh(true)).body)).toEqual({ shareId, includesCover: true });
+    const status = await http().get(management + '?images=true').set(auth(session)).expect(200);
+    expect(marathonShareStatusSchema.parse(status.body)).toEqual({ shareId, includesCover: true });
+    expect(await readWithImages()).toEqual({ ...illustratedSnapshot, coverImage });
+    expect(sharedMarathonSchema.parse((await http().get(path).expect(200)).body)).toEqual(snapshot);
     await http().post(path + '/copy').expect(401);
     await http().post('/api/v1/lists').set(auth(otherSession)).send({ name: snapshot.name }).expect(201);
     const copy = await http().post(path + '/copy').set(auth(otherSession)).expect(201);
@@ -334,8 +351,11 @@ describe('Personal MCP access', () => {
     expect(marathonShareCopySchema.parse((await http().post(path + '/copy').set(auth(otherSession)).expect(201)).body).listId).toBe(listId);
     const copied = listDetailResponseSchema.parse((await http().get('/api/v1/lists/' + listId).set(auth(otherSession)).expect(200)).body);
     expect(copied.name).toBe(snapshot.name + ' (2)');
+    expect(copied.coverImage).toBe(coverImage);
     expect(copied.items.map(({ mediaType, seasonNumber, viewing }) => [mediaType, seasonNumber, viewing?.watchedUnits]))
       .toEqual([['movie', undefined, 0], ['show', 1, 0]]);
+    expect(marathonShareStatusSchema.parse((await refresh(false)).body)).toEqual({ shareId, includesCover: false });
+    expect(await readWithImages()).toEqual(illustratedSnapshot);
     await http().patch('/api/v1/lists/' + listId).set(auth(otherSession)).send({ name: 'Copie privée' }).expect(200);
     expect(sharedMarathonSchema.parse((await http().get(path)).body).name).toBe(snapshot.name);
     await http().delete(management).set(auth(otherSession)).expect(204);
@@ -351,6 +371,7 @@ describe('Personal MCP access', () => {
 
   it('lets a local account publish selected catalog titles and revokes its links on account erasure', async () => {
     const local = await login('marathon-local@example.test');
+    const coverImage = 'data:image/jpeg;base64,/9j/2Q==';
     await prisma.movie.create({ data: { tmdbId: 3107, title: 'Le film local', runtimeMinutes: 95 } });
     const listId = '00000000-0000-4000-8000-000000003107';
     const management = '/api/v1/lists/' + listId + '/share';
@@ -358,10 +379,14 @@ describe('Personal MCP access', () => {
       source: 'local', name: 'Liste locale', description: null, items: [{ mediaType: 'movie', tmdbId: 3107 }],
     };
     await http().put(management).set(auth(local)).send({ ...publication, watchedUnits: 1 }).expect(400);
-    const { shareId } = marathonShareStatusSchema.parse((await http().put(management).set(auth(local)).send(publication).expect(200)).body);
+    const published = await http().put(management + '?images=true').set(auth(local))
+      .send({ ...publication, coverImage }).expect(200);
+    const { shareId, includesCover } = marathonShareStatusSchema.parse(published.body);
+    expect(includesCover).toBe(true);
     const path = '/api/v1/marathon-shares/' + shareId;
-    const snapshot = sharedMarathonSchema.parse((await http().get(path).expect(200)).body);
+    const snapshot = sharedMarathonSchema.parse((await http().get(path + '?images=true').expect(200)).body);
     expect(snapshot.duration.knownMinutes).toBe(95);
+    expect(snapshot.coverImage).toBe(coverImage);
     const exported = accountExportSchema.parse((await http().get('/api/v1/auth/me/export').set(auth(local)).expect(200)).body);
     expect(exported.sharedMarathons).toEqual([snapshot]);
     await http().post(path + '/copy').set(auth(local)).expect(403);

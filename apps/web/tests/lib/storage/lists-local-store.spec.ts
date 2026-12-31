@@ -38,7 +38,8 @@ describe('lists-local-store', () => {
   it('copies a public snapshot once per account without inheriting a viewing state', async () => {
     const snapshot = {
       name: 'Cinéma', description: null, duration: { knownMinutes: 45, partial: false },
-      items: [{ mediaType: 'show' as const, tmdbId: 1399, seasonNumber: 1, title: 'Une série' }],
+      coverImage: 'data:image/jpeg;base64,/9j/2Q==',
+      items: [{ mediaType: 'show' as const, tmdbId: 1399, seasonNumber: 1, title: 'Une série', posterPath: '/season.jpg' }],
     };
     const shareId = 'c0ffee00-1000-4000-8000-000000000001';
     await lists.createLocalList(USER, { name: snapshot.name });
@@ -46,7 +47,8 @@ describe('lists-local-store', () => {
     expect(lists.copyLocalSharedMarathon(USER, shareId, snapshot)).toEqual(copy);
     const list = await lists.getLocalList(USER, copy.listId);
     expect(list.name).toBe('Cinéma (2)');
-    expect(list.items).toMatchObject([{ seasonNumber: 1, title: 'Une série', position: 0 }]);
+    expect(list.coverImage).toBe(snapshot.coverImage);
+    expect(list.items).toMatchObject([{ seasonNumber: 1, title: 'Une série', position: 0, posterPath: '/season.jpg' }]);
     expect(list.items[0]?.viewing).toBeUndefined();
     expect((await lists.listLocalLists('other-account')).items).toHaveLength(0);
   });
