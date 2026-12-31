@@ -8,6 +8,7 @@ import {
   HttpStatus,
   Patch,
   Post,
+  Query,
   Req,
   Res,
   UseFilters,
@@ -222,8 +223,11 @@ export class AccountController {
   // 'me' — no routing ambiguity between the two.
   @Get('me/export')
   @Header('Cache-Control', 'no-store')
-  async exportMe(@CurrentUser() userId: string): Promise<AccountExport> {
-    return this.exportAccountDataUseCase.execute(userId);
+  async exportMe(@CurrentUser() userId: string, @Query('shareProgress') progress?: string): Promise<AccountExport> {
+    const data = await this.exportAccountDataUseCase.execute(userId);
+    if (progress === 'true' || data.sharedMarathons === undefined) return data;
+    // Keep downloadable exports usable from versions with the original strict share schema.
+    return { ...data, sharedMarathons: data.sharedMarathons.map(({ ownerProgress: _ownerProgress, ...share }) => share) };
   }
 
   // No @Public() here either: permanent erasure must only ever be reachable

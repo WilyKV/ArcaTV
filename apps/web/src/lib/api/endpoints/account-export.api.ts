@@ -10,5 +10,5 @@ import { apiRequestParsed } from '../client.js';
  * server-side) so everyone can download their data.
  */
 export async function exportAccountData(): Promise<AccountExport> {
-  return apiRequestParsed(accountExportSchema, '/auth/me/export', { auth: true });
+  return apiRequestParsed(accountExportSchema, '/auth/me/export', { auth: true, query: { shareProgress: 'true' } });
 }

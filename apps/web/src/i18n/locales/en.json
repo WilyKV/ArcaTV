@@ -600,8 +600,10 @@
     "progressPartial": "Based on the films and episodes with available data.",
     "share": "Share",
     "shareTitle": "Share this marathon",
-    "shareExplanation": "Anyone with the link can see the name, description, viewing order, posters and duration. Your viewing data stays private.",
+    "shareExplanation": "Anyone with the link can see the name, description, viewing order, posters and duration.",
     "includePublicCover": "Also share the cover image",
+    "includePublicProgress": "Share my progress",
+    "shareProgressHint": "Anyone with the link will see your progress at the time of publishing. Update the share to refresh or remove it.",
     "publishShare": "Create a public link",
     "publicLink": "Public link",
     "copyLink": "Copy link",
@@ -614,6 +616,16 @@
     "shareError": "The share could not be updated. Try again in a moment.",
     "shareUnavailable": "This shared marathon is unavailable.",
     "sharedMarathon": "Shared marathon · Read only",
+    "publicOwnerProgress": "Creator’s progress",
+    "publicPersonalProgress": "My progress",
+    "publicChecklistCount": "{{watched}} of {{total}} titles watched",
+    "publicChecklistHint": "Check off the titles you’ve watched. Your progress stays in this browser.",
+    "publicChecklistStorageError": "Your browser could not save your progress. It’s available until you close this page.",
+    "publicMarkWatchedTitle": "Mark “{{title}}” ({{kind}}) as watched",
+    "publicSeen": "Watched",
+    "publicUnseen": "Unwatched",
+    "publicInProgress": "In progress",
+    "publicOwnerItem": "Creator · {{state}}",
     "copyMarathon": "Copy to my marathons",
     "copyMarathonError": "This marathon could not be copied. Check that the link is still active.",
     "signInToCopy": "Sign in to copy",
@@ -906,7 +918,7 @@
   "privacy": {
     "sharing": {
       "title": "Shared marathons",
-      "body": "When you create a public link, ArcaTV saves a version of the marathon with its name, description, titles, duration and cover if you choose to include it. Anyone with the link can read it and view the catalog posters without an account. Ratings, watch history and progress stay private. You can disable the link. Copies saved by other accounts remain in their own libraries."
+      "body": "When you create a public link, ArcaTV saves a version of the marathon on its server. Anyone with the link can see its titles, duration and catalog posters without an account. You can choose to include your cover and progress for this marathon. Update the share to remove these details or disable the link. Your detailed watch history and ratings stay private. Personal progress marked on the public page stays in each visitor’s browser. Copies saved by other accounts remain in their own libraries."
     },
     "title": "Privacy and data",
     "credits": "Catalogue sources",

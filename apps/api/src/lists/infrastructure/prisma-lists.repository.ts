@@ -331,10 +331,11 @@ export class PrismaListsRepository {
     return this.prisma.listItem.count({ where: { listId } });
   }
 
-  async findListItemsForList(listId: string, userId: string): Promise<ListItemRow[]> {
+  async findListItemsForList(listId: string, userId: string, take?: number): Promise<ListItemRow[]> {
     const rows = await this.prisma.listItem.findMany({
       where: { listId, list: { userId } },
       orderBy: [{ position: 'asc' }, { id: 'asc' }],
+      ...(take === undefined ? {} : { take }),
       include: viewingInclude(userId),
     });
     return rows.map((row) => ({ ...this.toListItemRow(row), viewing: toListItemViewing(row) }));

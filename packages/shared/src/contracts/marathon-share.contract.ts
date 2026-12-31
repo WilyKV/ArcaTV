@@ -18,6 +18,15 @@ export type MarathonShareTarget = z.infer<typeof shareTargetSchema>;
 
 export const sharedPosterPathSchema = z.string().regex(/^\/[a-z\d_-]{1,200}\.(?:jpe?g|png|webp)$/iu);
 
+const sharedViewingCountSchema = z.number().int().nonnegative().max(2_147_483_647);
+const sharedViewingSchema = z.object({
+  totalUnits: sharedViewingCountSchema,
+  watchedUnits: sharedViewingCountSchema,
+}).strict().refine(({ watchedUnits, totalUnits }) => watchedUnits <= totalUnits);
+
+const sharedOwnerProgressSchema = z.array(sharedViewingSchema.nullable()).max(MAX_SHARED_MARATHON_ITEMS);
+export type SharedMarathonViewing = z.infer<typeof sharedViewingSchema>;
+
 const sharedItemSchema = shareTargetSchema.extend({
   title: z.string().min(1).max(512),
   posterPath: sharedPosterPathSchema.optional(),
@@ -29,25 +38,28 @@ export const sharedMarathonSchema = z.object({
   coverImage: listCoverImageSchema.optional(),
   duration: listDurationSchema,
   items: z.array(sharedItemSchema).max(MAX_SHARED_MARATHON_ITEMS),
-}).strict();
+  ownerProgress: sharedOwnerProgressSchema.optional(),
+}).strict().refine(({ items, ownerProgress }) => ownerProgress === undefined || ownerProgress.length === items.length);
 
 export type SharedMarathon = z.infer<typeof sharedMarathonSchema>;
 
 export const publishMarathonShareSchema = z.discriminatedUnion('source', [
-  z.object({ source: z.literal('cloud'), includeCover: z.boolean().optional() }).strict(),
+  z.object({ source: z.literal('cloud'), includeCover: z.boolean().optional(), includeProgress: z.boolean().optional() }).strict(),
   z.object({
     source: z.literal('local'),
     name: sharedNameSchema,
     description: sharedDescriptionSchema,
     coverImage: listCoverImageSchema.optional(),
     items: z.array(shareTargetSchema).max(MAX_SHARED_MARATHON_ITEMS),
-  }).strict(),
+    ownerProgress: sharedOwnerProgressSchema.optional(),
+  }).strict().refine(({ items, ownerProgress }) => ownerProgress === undefined || ownerProgress.length === items.length),
 ]);
 
 export type PublishMarathonShare = z.infer<typeof publishMarathonShareSchema>;
 export const marathonShareStatusSchema = z.object({
   shareId: marathonShareIdSchema.nullable(),
   includesCover: z.boolean().optional(),
+  includesProgress: z.boolean().optional(),
 }).strict();
 export type MarathonShareStatus = z.infer<typeof marathonShareStatusSchema>;
 export const marathonShareCopySchema = z.object({ listId: z.string().uuid() }).strict();
