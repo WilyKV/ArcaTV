@@ -294,14 +294,16 @@ describe('Personal MCP access', () => {
     await http().get('/api/v1/mcp').set(auth(writeToken)).expect(401);
   });
 
-  it('only publishes explicitly, omits private viewing data, and makes a separate ordered copy', async () => {
+  it('shares progress only by choice and makes a separate ordered copy without the owner’s viewing data', async () => {
     const coverImage = 'data:image/jpeg;base64,/9j/2Q==';
     const show = await prisma.show.create({
       data: { tmdbId: 3105, title: 'Une saga', posterPath: '/serie.jpg', metadataSyncedAt: new Date(), seasons: { create: {
-        seasonNumber: 1, posterPath: '/saison.jpg', episodes: { create: { episodeNumber: 1, runtimeMinutes: 45 } },
+        seasonNumber: 1, posterPath: '/saison.jpg', episodes: { create: [
+          { episodeNumber: 1, runtimeMinutes: 45 }, { episodeNumber: 2, runtimeMinutes: 30 },
+        ] },
       } } },
     });
-    const episode = await prisma.episode.findFirstOrThrow({ where: { season: { showId: show.id } } });
+    const episode = await prisma.episode.findFirstOrThrow({ where: { season: { showId: show.id }, episodeNumber: 1 } });
     const owner = await prisma.user.findUniqueOrThrow({ where: { email: OWNER_EMAIL } });
     await prisma.episodeWatch.create({ data: { userId: owner.id, episodeId: episode.id } });
     // Restore the owner session after the token-revocation test above.
@@ -316,7 +318,7 @@ describe('Personal MCP access', () => {
     await http().get('/api/v1/marathon-shares/' + id).expect(404);
     await http().get(management).expect(401);
     expect(marathonShareStatusSchema.parse((await http().get(management).set(auth(session)).expect(200)).body).shareId).toBeNull();
-    await http().put(management).set(auth(otherSession)).send({ source: 'cloud' }).expect(404);
+    await http().put(management).set(auth(otherSession)).send({ source: 'cloud', includeProgress: true }).expect(404);
     const published = await http().put(management).set(auth(session)).send({ source: 'cloud' }).expect(200);
     const { shareId } = marathonShareStatusSchema.parse(published.body);
     expect(shareId).not.toBeNull();
@@ -324,7 +326,7 @@ describe('Personal MCP access', () => {
     const publicResponse = await http().get(path).expect(200).expect('Cache-Control', 'no-store');
     const snapshot = sharedMarathonSchema.parse(publicResponse.body);
     expect(snapshot).toEqual({
-      name: 'Soirée ouverte', description: 'Un film puis une saison.', duration: { knownMinutes: 161, partial: false },
+      name: 'Soirée ouverte', description: 'Un film puis une saison.', duration: { knownMinutes: 191, partial: false },
       items: [
         { mediaType: 'movie', tmdbId: 106, title: 'Back to the Future' },
         { mediaType: 'show', tmdbId: 3105, title: 'Une saga', seasonNumber: 1 },
@@ -338,13 +340,28 @@ describe('Personal MCP access', () => {
       ...snapshot,
       items: snapshot.items.map((item, index) => ({ ...item, posterPath: index === 0 ? '/film.jpg' : '/saison.jpg' })),
     });
-    const refresh = (includeCover: boolean) => http().put(management + '?images=true')
-      .set(auth(session)).send({ source: 'cloud', includeCover }).expect(200);
+    const readProgress = async () => sharedMarathonSchema.parse((await http().get(images + '&progress=true').expect(200)).body);
+    expect(await readProgress()).toEqual(illustratedSnapshot);
+    const refresh = (includeCover: boolean, includeProgress?: boolean) => http()
+      .put(management + (includeProgress === undefined ? '?images=true' : '?images=true&progress=true'))
+      .set(auth(session)).send({ source: 'cloud', includeCover, includeProgress }).expect(200);
     expect(marathonShareStatusSchema.parse((await refresh(true)).body)).toEqual({ shareId, includesCover: true });
     const status = await http().get(management + '?images=true').set(auth(session)).expect(200);
     expect(marathonShareStatusSchema.parse(status.body)).toEqual({ shareId, includesCover: true });
     expect(await readWithImages()).toEqual({ ...illustratedSnapshot, coverImage });
     expect(sharedMarathonSchema.parse((await http().get(path).expect(200)).body)).toEqual(snapshot);
+    expect(marathonShareStatusSchema.parse((await refresh(true, true)).body))
+      .toEqual({ shareId, includesCover: true, includesProgress: true });
+    const fullStatus = await http().get(management + '?images=true&progress=true').set(auth(session)).expect(200);
+    expect(marathonShareStatusSchema.parse(fullStatus.body)).toEqual({ shareId, includesCover: true, includesProgress: true });
+    const privateList = listDetailResponseSchema.parse((await http().get('/api/v1/lists/' + id).set(auth(session)).expect(200)).body);
+    const ownerProgress = privateList.items.map(({ viewing }) => ({
+      watchedUnits: viewing!.watchedUnits, totalUnits: viewing!.totalUnits,
+    }));
+    expect(ownerProgress[1]).toEqual({ watchedUnits: 1, totalUnits: 2 });
+    expect(await readProgress()).toEqual({ ...illustratedSnapshot, coverImage, ownerProgress });
+    expect(await readWithImages()).toEqual({ ...illustratedSnapshot, coverImage });
+    await http().put(path).set(auth(otherSession)).send({ ownerProgress }).expect(404);
     await http().post(path + '/copy').expect(401);
     await http().post('/api/v1/lists').set(auth(otherSession)).send({ name: snapshot.name }).expect(201);
     const copy = await http().post(path + '/copy').set(auth(otherSession)).expect(201);
@@ -356,8 +373,9 @@ describe('Personal MCP access', () => {
     expect(copied.coverImage).toBe(coverImage);
     expect(copied.items.map(({ mediaType, seasonNumber, viewing }) => [mediaType, seasonNumber, viewing?.watchedUnits]))
       .toEqual([['movie', undefined, 0], ['show', 1, 0]]);
-    expect(marathonShareStatusSchema.parse((await refresh(false)).body)).toEqual({ shareId, includesCover: false });
-    expect(await readWithImages()).toEqual(illustratedSnapshot);
+    expect(marathonShareStatusSchema.parse((await refresh(false, false)).body))
+      .toEqual({ shareId, includesCover: false, includesProgress: false });
+    expect(await readProgress()).toEqual(illustratedSnapshot);
     await http().patch('/api/v1/lists/' + listId).set(auth(otherSession)).send({ name: 'Copie privée' }).expect(200);
     expect(sharedMarathonSchema.parse((await http().get(path)).body).name).toBe(snapshot.name);
     await http().delete(management).set(auth(otherSession)).expect(204);
@@ -386,17 +404,24 @@ describe('Personal MCP access', () => {
       items: movies.map(({ tmdbId }) => ({ mediaType: 'movie', tmdbId })),
     };
     await http().put(management).set(auth(local)).send({ ...publication, watchedUnits: 1 }).expect(400);
-    const published = await http().put(management + '?images=true').set(auth(local))
-      .send({ ...publication, coverImage }).expect(200);
-    const { shareId, includesCover } = marathonShareStatusSchema.parse(published.body);
-    expect(includesCover).toBe(true);
+    await http().put(management).set(auth(local)).send({ ...publication, ownerProgress: [] }).expect(400);
+    const ownerProgress = movies.map((_, index) => ({ totalUnits: 1, watchedUnits: index === 0 ? 1 : 0 }));
+    await http().put(management).set(auth(local))
+      .send({ ...publication, ownerProgress: [{ totalUnits: 1, watchedUnits: 2 }, ...ownerProgress.slice(1)] }).expect(400);
+    const published = await http().put(management + '?images=true&progress=true').set(auth(local))
+      .send({ ...publication, coverImage, ownerProgress }).expect(200);
+    const { shareId, includesCover, includesProgress } = marathonShareStatusSchema.parse(published.body);
+    expect([includesCover, includesProgress]).toEqual([true, true]);
     const path = '/api/v1/marathon-shares/' + shareId;
-    const snapshot = sharedMarathonSchema.parse((await http().get(path + '?images=true').expect(200)).body);
+    const snapshot = sharedMarathonSchema.parse((await http().get(path + '?images=true&progress=true').expect(200)).body);
     expect(snapshot.duration.knownMinutes).toBe(95 * movies.length);
     expect(snapshot.items).toHaveLength(movies.length);
     expect(snapshot.coverImage).toBe(coverImage);
-    const exported = accountExportSchema.parse((await http().get('/api/v1/auth/me/export').set(auth(local)).expect(200)).body);
+    expect(snapshot.ownerProgress).toEqual(ownerProgress);
+    const exported = accountExportSchema.parse((await http().get('/api/v1/auth/me/export?shareProgress=true').set(auth(local)).expect(200)).body);
     expect(exported.sharedMarathons).toEqual([snapshot]);
+    const legacy = accountExportSchema.parse((await http().get('/api/v1/auth/me/export').set(auth(local)).expect(200)).body);
+    expect(legacy.sharedMarathons?.[0]?.ownerProgress).toBeUndefined();
     await http().post(path + '/copy').set(auth(local)).expect(403);
     await http().delete('/api/v1/auth/me').set(auth(local)).send({ password: PASSWORD }).expect(204);
     await http().get(path).expect(404);

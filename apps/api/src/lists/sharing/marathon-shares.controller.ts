@@ -19,17 +19,23 @@ export class MarathonShareManagementController {
 
   @Get()
   @Header('Cache-Control', 'no-store')
-  status(@CurrentUser() userId: string, @Param() { listId }: SharedSourceParam, @Query('images') images?: string): Promise<MarathonShareStatus> {
-    return this.shares.status(userId, listId, images === 'true');
+  status(@CurrentUser() userId: string, @Param() { listId }: SharedSourceParam,
+    @Query('images') images?: string, @Query('progress') progress?: string): Promise<MarathonShareStatus> {
+    return this.shares.status(userId, listId, { images: images === 'true', progress: progress === 'true' });
   }
 
   @Put()
   @Header('Cache-Control', 'no-store')
-  async publish(@CurrentUser() userId: string, @Param() { listId }: SharedSourceParam, @Body() input: unknown, @Query('images') images?: string): Promise<MarathonShareStatus> {
+  async publish(@CurrentUser() userId: string, @Param() { listId }: SharedSourceParam, @Body() input: unknown,
+    @Query('images') images?: string, @Query('progress') progress?: string): Promise<MarathonShareStatus> {
     const parsed = publishMarathonShareSchema.safeParse(input);
     if (!parsed.success) throw new BadRequestException('Invalid marathon share.');
     const result = await this.shares.publish(userId, listId, parsed.data);
-    return images === 'true' ? result : { shareId: result.shareId };
+    return {
+      shareId: result.shareId,
+      ...(images === 'true' ? { includesCover: result.includesCover } : {}),
+      ...(progress === 'true' ? { includesProgress: result.includesProgress } : {}),
+    };
   }
 
   @Delete()
@@ -50,8 +56,9 @@ export class PublicMarathonSharesController {
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Header('Cache-Control', 'no-store')
   @Header('X-Robots-Tag', 'noindex, nofollow')
-  read(@Param() { shareId }: ShareIdParam, @Query('images') images?: string): Promise<SharedMarathon> {
-    return this.shares.read(shareId, images === 'true');
+  read(@Param() { shareId }: ShareIdParam, @Query('images') images?: string,
+    @Query('progress') progress?: string): Promise<SharedMarathon> {
+    return this.shares.read(shareId, { images: images === 'true', progress: progress === 'true' });
   }
 
   @Post(':shareId/copy')

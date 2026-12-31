@@ -2,19 +2,30 @@ import type { ListDetailResponse, MarathonShareStatus } from '@arcatv/shared';
 
 import { storageModeStore } from '../../storage/storage-mode.js';
 import { copyLocalSharedMarathon, markLocalListShare } from '../../storage/local/lists-local-store.js';
+import { withLocalListViewing } from '../../storage/local/lists-local-viewing.js';
 import { copySharedMarathonToCloud, deleteMarathonShare, getSharedMarathon, putMarathonShare } from './marathon-shares.api.js';
 
-export async function publishMarathonShare(list: ListDetailResponse, includeCover: boolean): Promise<MarathonShareStatus> {
+export async function publishMarathonShare(list: ListDetailResponse, {
+  includeCover, includeProgress,
+}: { readonly includeCover: boolean; readonly includeProgress: boolean }): Promise<MarathonShareStatus> {
   const { mode, userId } = storageModeStore.get();
-  if (mode === 'cloud') return putMarathonShare(list.id, { source: 'cloud', includeCover });
+  if (mode === 'cloud') return putMarathonShare(list.id, { source: 'cloud', includeCover, includeProgress });
   if (!userId) throw new Error('You must sign in to share a marathon.');
+
+  const items = includeProgress ? await withLocalListViewing(userId, list.items) : list.items;
+  if (storageModeStore.get().userId !== userId) throw new Error('The active account changed.');
 
   const share = await putMarathonShare(list.id, {
     source: 'local',
     name: list.name,
     description: list.description,
     ...(includeCover && list.coverImage ? { coverImage: list.coverImage } : {}),
-    items: list.items.map(({ mediaType, tmdbId, seasonNumber }) => ({
+    ...(includeProgress ? {
+      ownerProgress: items.map(({ viewing }) => viewing
+        ? { totalUnits: viewing.totalUnits, watchedUnits: viewing.watchedUnits }
+        : null),
+    } : {}),
+    items: items.map(({ mediaType, tmdbId, seasonNumber }) => ({
       mediaType, tmdbId, ...(seasonNumber !== undefined ? { seasonNumber } : {}),
     })),
   });

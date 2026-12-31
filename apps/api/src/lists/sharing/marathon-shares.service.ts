@@ -1,10 +1,16 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { availableMarathonCopyName, MAX_SHARED_MARATHON_ITEMS, sharedMarathonSchema, type MarathonShareStatus, type PublishMarathonShare, type SharedMarathon } from '@arcatv/shared';
+import { availableMarathonCopyName, MAX_SHARED_MARATHON_ITEMS, sharedMarathonSchema, type MarathonShareStatus, type PublishMarathonShare, type SharedMarathon, type SharedMarathonViewing } from '@arcatv/shared';
 import { Prisma } from '@prisma/client';
 
 import { CloudAccessPolicy } from '../../account/domain/cloud-access-policy.js';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
+import { PrismaListsRepository } from '../infrastructure/prisma-lists.repository.js';
 import { MarathonShareCatalog } from './marathon-share-catalog.js';
+
+export interface MarathonShareFields {
+  readonly images: boolean;
+  readonly progress: boolean;
+}
 
 @Injectable()
 export class MarathonSharesService {
@@ -12,20 +18,25 @@ export class MarathonSharesService {
     private readonly prisma: PrismaService,
     private readonly catalog: MarathonShareCatalog,
     private readonly cloudAccess: CloudAccessPolicy,
+    private readonly lists: PrismaListsRepository,
   ) {}
 
-  async status(userId: string, sourceId: string, withImages: boolean): Promise<MarathonShareStatus> {
+  async status(userId: string, sourceId: string, fields: MarathonShareFields): Promise<MarathonShareStatus> {
     const share = await this.prisma.marathonShare.findUnique({
-      where: { userId_sourceId: { userId, sourceId } }, select: { id: true, snapshot: withImages },
+      where: { userId_sourceId: { userId, sourceId } }, select: { id: true, snapshot: fields.images || fields.progress },
     });
+    const snapshot = share && (fields.images || fields.progress) ? sharedMarathonSchema.parse(share.snapshot) : null;
     return {
       shareId: share?.id ?? null,
-      ...(withImages ? { includesCover: share !== null && sharedMarathonSchema.parse(share.snapshot).coverImage !== undefined } : {}),
+      ...(fields.images ? { includesCover: snapshot?.coverImage !== undefined } : {}),
+      ...(fields.progress ? { includesProgress: snapshot?.ownerProgress !== undefined } : {}),
     };
   }
 
-  async publish(userId: string, sourceId: string, input: PublishMarathonShare): Promise<{ shareId: string; includesCover: boolean }> {
-    const source = input.source === 'cloud' ? await this.readOwnedSource(userId, sourceId, input.includeCover === true) : input;
+  async publish(userId: string, sourceId: string, input: PublishMarathonShare): Promise<{
+    shareId: string; includesCover: boolean; includesProgress: boolean;
+  }> {
+    const source = input.source === 'cloud' ? await this.readOwnedSource(userId, sourceId, input) : input;
     if (source.items.length > MAX_SHARED_MARATHON_ITEMS) throw new BadRequestException('Too many entries to share.');
     const cloudListId = input.source === 'cloud' ? sourceId : null;
     if (cloudListId === null && await this.prisma.list.findUnique({ where: { id: sourceId, userId }, select: { id: true } })) {
@@ -36,6 +47,7 @@ export class MarathonSharesService {
     const snapshot = sharedMarathonSchema.parse({
       name: source.name, description: source.description, items, duration,
       ...(source.coverImage != null ? { coverImage: source.coverImage } : {}),
+      ...(source.ownerProgress !== undefined ? { ownerProgress: source.ownerProgress } : {}),
     });
     const where = { userId_sourceId: { userId, sourceId } };
     try {
@@ -45,7 +57,11 @@ export class MarathonSharesService {
         update: { snapshot, cloudListId },
         select: { id: true },
       });
-      return { shareId: share.id, includesCover: snapshot.coverImage !== undefined };
+      return {
+        shareId: share.id,
+        includesCover: snapshot.coverImage !== undefined,
+        includesProgress: snapshot.ownerProgress !== undefined,
+      };
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') throw new NotFoundException('Marathon not found.');
       throw error;
@@ -56,14 +72,14 @@ export class MarathonSharesService {
     await this.prisma.marathonShare.deleteMany({ where: { userId, sourceId } });
   }
 
-  async read(shareId: string, withImages: boolean): Promise<SharedMarathon> {
-    const { coverImage, ...snapshot } = await this.readSnapshot(shareId);
-    // Older installed clients validate the original text-only response with a strict schema.
-    if (!withImages) return snapshot;
+  async read(shareId: string, fields: MarathonShareFields): Promise<SharedMarathon> {
+    const { coverImage, ownerProgress, ...snapshot } = await this.readSnapshot(shareId);
+    // Installed clients validate their version of the response with a strict schema.
     return {
       ...snapshot,
-      items: await this.catalog.withPosters(snapshot.items),
-      ...(coverImage === undefined ? {} : { coverImage }),
+      items: fields.images ? await this.catalog.withPosters(snapshot.items) : snapshot.items,
+      ...(fields.images && coverImage !== undefined ? { coverImage } : {}),
+      ...(fields.progress && ownerProgress !== undefined ? { ownerProgress } : {}),
     };
   }
 
@@ -112,13 +128,15 @@ export class MarathonSharesService {
     throw new ConflictException('Unable to reserve a name for the copy.');
   }
 
-  private async readOwnedSource(userId: string, id: string, includeCover: boolean) {
+  private async readOwnedSource(userId: string, id: string, input: Extract<PublishMarathonShare, { source: 'cloud' }>) {
+    const includeCover = input.includeCover === true;
     const list = await this.prisma.list.findUnique({
       where: { id, userId },
       select: { name: true, description: true, coverImage: includeCover, items: {
         take: MAX_SHARED_MARATHON_ITEMS + 1,
         orderBy: [{ position: 'asc' }, { id: 'asc' }],
         select: {
+          id: true,
           show: { select: { tmdbId: true } },
           movie: { select: { tmdbId: true } },
           season: { select: { seasonNumber: true, show: { select: { tmdbId: true } } } },
@@ -126,15 +144,29 @@ export class MarathonSharesService {
       } },
     });
     if (!list) throw new NotFoundException('Marathon not found.');
+    if (list.items.length > MAX_SHARED_MARATHON_ITEMS) throw new BadRequestException('Too many entries to share.');
+    const ownerProgress = input.includeProgress
+      ? await this.readOwnedProgress(userId, id, list.items.map((item) => item.id))
+      : undefined;
     return {
       name: list.name,
       description: list.description,
       coverImage: includeCover ? list.coverImage : null,
+      ownerProgress,
       items: list.items.map((item) => {
         if (item.movie) return { mediaType: 'movie' as const, tmdbId: item.movie.tmdbId };
         if (item.season) return { mediaType: 'show' as const, tmdbId: item.season.show.tmdbId, seasonNumber: item.season.seasonNumber };
         return { mediaType: 'show' as const, tmdbId: item.show!.tmdbId };
       }),
     };
+  }
+
+  private async readOwnedProgress(userId: string, sourceId: string, itemIds: readonly string[]): Promise<(SharedMarathonViewing | null)[]> {
+    const rows = await this.lists.findListItemsForList(sourceId, userId, MAX_SHARED_MARATHON_ITEMS);
+    const viewing = new Map(rows.map(({ itemId, viewing }) => [itemId, viewing]));
+    return itemIds.map((id) => {
+      const progress = viewing.get(id);
+      return progress ? { watchedUnits: progress.watchedUnits, totalUnits: progress.totalUnits } : null;
+    });
   }
 }

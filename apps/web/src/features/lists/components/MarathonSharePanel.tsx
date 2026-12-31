@@ -18,10 +18,12 @@ export function MarathonSharePanel({ list }: { readonly list: ListDetailResponse
   const share = useQuery({ queryKey, queryFn: () => getMarathonShareStatus(list.id), retry: false });
   const [copyState, setCopyState] = useState<'copied' | 'manual' | null>(null);
   const [coverChoice, setCoverChoice] = useState<boolean>();
+  const [progressChoice, setProgressChoice] = useState<boolean>();
   const includeCover = Boolean(list.coverImage && (coverChoice ?? share.data?.includesCover));
+  const includeProgress = progressChoice ?? share.data?.includesProgress ?? false;
   const mutation = useMutation({
     mutationFn: async (action: 'publish' | 'revoke') => {
-      if (action === 'publish') return publishMarathonShare(list, includeCover);
+      if (action === 'publish') return publishMarathonShare(list, { includeCover, includeProgress });
       await revokeMarathonShare(list.id);
       return { shareId: null };
     },
@@ -29,6 +31,7 @@ export function MarathonSharePanel({ list }: { readonly list: ListDetailResponse
       queryClient.setQueryData(queryKey, value);
       setCopyState(null);
       setCoverChoice(undefined);
+      setProgressChoice(undefined);
     },
   });
   const shareId = share.data?.shareId;
@@ -75,6 +78,15 @@ export function MarathonSharePanel({ list }: { readonly list: ListDetailResponse
               {t('lists.includePublicCover')}
             </label>
           )}
+          <div className="flex min-h-10 items-start gap-2 text-sm text-slate-200">
+            <input id={fieldId + '-progress'} type="checkbox" className="mt-0.5 size-4 shrink-0 accent-sky-400" checked={includeProgress}
+              disabled={mutation.isPending} onChange={(event) => setProgressChoice(event.currentTarget.checked)}
+              aria-describedby={fieldId + '-progress-hint'} />
+            <div>
+              <label htmlFor={fieldId + '-progress'} className="block">{t('lists.includePublicProgress')}</label>
+              <p className="text-xs leading-5 text-slate-400" id={fieldId + '-progress-hint'}>{t('lists.shareProgressHint')}</p>
+            </div>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             {url && <a className="inline-flex min-h-11 items-center px-2 text-sm text-sky-300 underline" href={url} target="_blank" rel="noreferrer">{t('lists.previewLink')}</a>}
             <Button type="button" isLoading={mutation.isPending && mutation.variables === 'publish'} disabled={mutation.isPending}

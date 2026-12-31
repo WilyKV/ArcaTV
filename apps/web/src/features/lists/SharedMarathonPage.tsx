@@ -12,11 +12,12 @@ import { useAuth } from '../../context/AuthContext.js';
 import { getSharedMarathon } from '../../lib/api/endpoints/marathon-shares.api.js';
 import { copySharedMarathon } from '../../lib/api/endpoints/marathon-shares.storage.js';
 import { MarathonCover } from './components/MarathonCover.js';
+import { SharedMarathonChecklist } from './components/SharedMarathonChecklist.js';
 import { useMarathonDuration } from './hooks/use-marathon-duration.js';
 
 export function SharedMarathonPage(): JSX.Element {
   const { t } = useTranslation();
-  const { user } = useAuth();
+  const { user, status } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { shareId } = useParams({ from: '/marathon/$shareId' });
@@ -36,6 +37,7 @@ export function SharedMarathonPage(): JSX.Element {
   const marathon = shared.data;
   const duration = useMarathonDuration(marathon?.duration);
   const artwork = [...new Set(marathon?.items.flatMap((item) => item.posterPath ? [item.posterPath] : []) ?? [])].slice(0, 3);
+  const checklistKey = 'arcatv:public-marathon:' + shareId + ':' + (user?.id ?? 'guest');
 
   return (
     <main className="mx-auto min-h-dvh max-w-3xl space-y-5 px-4 py-8 text-slate-100 sm:px-7 sm:py-12">
@@ -77,26 +79,9 @@ export function SharedMarathonPage(): JSX.Element {
               )}
             </div>
           </header>
-          <ol className="space-y-2">
-            {marathon.items.map((item, index) => (
-              <li key={`${item.mediaType}:${item.tmdbId}:${item.seasonNumber ?? 'all'}`}
-                className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-900 p-3">
-                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sky-950 text-sm font-semibold tabular-nums text-sky-200">{index + 1}</span>
-                <div className="w-12 shrink-0 sm:w-16" aria-hidden="true">
-                  <PosterImage posterPath={item.posterPath ?? null} alt="" lazy />
-                </div>
-                <div className="min-w-0">
-                  <p className="font-medium break-words">{item.title}</p>
-                  <p className="text-xs text-slate-400">
-                    {item.mediaType === 'movie' ? t('media.filter.movies')
-                      : item.seasonNumber === undefined ? t('lists.wholeSeries')
-                        : t(item.seasonNumber === 0 ? 'media.episodes.specials' : 'media.season', { number: item.seasonNumber })}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ol>
-          {marathon.items.length === 0 && <p className="text-sm text-slate-400">{t('lists.emptyItems')}</p>}
+          {marathon.items.length > 0
+            ? <SharedMarathonChecklist key={checklistKey} storageKey={checklistKey} marathon={marathon} canTrack={status !== 'loading'} />
+            : <p className="text-sm text-slate-400">{t('lists.emptyItems')}</p>}
           <footer className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
             <a href="https://www.themoviedb.org/" rel="noreferrer">
               <img src="/tmdb-blue-short.svg" alt="The Movie Database" width={80} height={11} />
