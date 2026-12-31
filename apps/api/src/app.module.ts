@@ -54,7 +54,7 @@ import { TrackingModule } from './tracking/interface/tracking.module.js';
           req: (request: { id?: string | number; method?: string; url?: string }) => ({
             id: request.id,
             method: request.method,
-            url: request.url?.split('?', 1)[0],
+            url: request.url?.split('?', 1)[0]?.replace(/(\/marathon-shares\/)[^/]+/u, '$1[redacted]'),
           }),
           res: (response: { statusCode?: number }) => ({ statusCode: response.statusCode }),
         },

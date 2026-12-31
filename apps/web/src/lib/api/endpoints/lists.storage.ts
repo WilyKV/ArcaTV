@@ -19,12 +19,14 @@ import {
   createLocalList,
   deleteLocalList,
   getLocalList,
+  hasLocalListShare,
   listLocalLists,
   removeLocalListItem,
   renameLocalList,
   reorderLocalListItems,
 } from '../../storage/local/lists-local-store.js';
 import * as cloud from './lists.api.js';
+import { deleteMarathonShare } from './marathon-shares.api.js';
 
 const ANONYMOUS_USER_ID = 'anonymous';
 
@@ -53,8 +55,11 @@ export function renameList(listId: string, input: RenameList): Promise<ListRespo
   return isLocal() ? renameLocalList(currentUserId(), listId, input) : cloud.renameList(listId, input);
 }
 
-export function deleteList(listId: string): Promise<void> {
-  return isLocal() ? deleteLocalList(currentUserId(), listId) : cloud.deleteList(listId);
+export async function deleteList(listId: string): Promise<void> {
+  if (!isLocal()) return cloud.deleteList(listId);
+  const userId = currentUserId();
+  if (hasLocalListShare(userId, listId)) await deleteMarathonShare(listId);
+  await deleteLocalList(userId, listId);
 }
 
 export function addListItem(listId: string, input: AddListItem): Promise<ListItemResponse> {

@@ -7,6 +7,7 @@ export * from './catalog-collections.contract.js';
 export * from './tracking.contract.js';
 export * from './favorites.contract.js';
 export * from './lists.contract.js';
+export * from './marathon-share.contract.js';
 export * from './ratings.contract.js';
 export * from './profile.contract.js';
 export * from './account-export.contract.js';

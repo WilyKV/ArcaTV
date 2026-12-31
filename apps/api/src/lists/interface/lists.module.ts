@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
 
+import { AccountModule } from '../../account/interface/account.module.js';
 import { CatalogModule } from '../../catalog/interface/catalog.module.js';
 import { GetMovieDetailsUseCase } from '../../catalog/application/use-cases/get-movie-details.use-case.js';
 import { GetOrSyncShowUseCase } from '../../catalog/application/use-cases/get-or-sync-show.use-case.js';
@@ -16,6 +17,9 @@ import { RemoveListItemUseCase } from '../application/use-cases/remove-list-item
 import { RenameListUseCase } from '../application/use-cases/rename-list.use-case.js';
 import { ReorderListItemsUseCase } from '../application/use-cases/reorder-list-items.use-case.js';
 import { PrismaListsRepository } from '../infrastructure/prisma-lists.repository.js';
+import { MarathonShareCatalog } from '../sharing/marathon-share-catalog.js';
+import { MarathonShareManagementController, PublicMarathonSharesController } from '../sharing/marathon-shares.controller.js';
+import { MarathonSharesService } from '../sharing/marathon-shares.service.js';
 import { ListsController } from './lists.controller.js';
 
 /**
@@ -37,9 +41,11 @@ function listReader(
  * `GetMovieDetailsUseCase` exported by `CatalogModule`.
  */
 @Module({
-  imports: [PrismaModule, CatalogModule, ThrottlerModule.forRoot(THROTTLER_CONFIG)],
-  controllers: [ListsController],
+  imports: [PrismaModule, AccountModule, CatalogModule, ThrottlerModule.forRoot(THROTTLER_CONFIG)],
+  controllers: [ListsController, MarathonShareManagementController, PublicMarathonSharesController],
   providers: [
+    MarathonShareCatalog,
+    MarathonSharesService,
     {
       provide: PrismaListsRepository,
       inject: [PrismaService],
@@ -83,7 +89,7 @@ function listReader(
       provide: ListListsUseCase,
       inject: [PrismaListsRepository],
       useFactory: (repository: PrismaListsRepository): ListListsUseCase =>
-        new ListListsUseCase({ listsReader: { findAllForUser: (userId, includeProgress) => repository.findListsForUser(userId, includeProgress) } }),
+        new ListListsUseCase({ listsReader: { findAllForUser: (userId, viewing) => repository.findListsForUser(userId, viewing) } }),
     },
     {
       provide: GetListUseCase,

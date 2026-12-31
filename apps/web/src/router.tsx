@@ -15,7 +15,7 @@ import { ShowFichePage } from './features/media/ShowFichePage.js';
 import { MorePage } from './features/more/MorePage.js';
 import { AssistantConsentPage } from './features/settings/AssistantConsentPage.js';
 import { SettingsPage } from './features/settings/SettingsPage.js';
-import { invitationTokenSchema, type CatalogSearchType } from '@arcatv/shared';
+import { invitationTokenSchema, marathonShareIdSchema, type CatalogSearchType } from '@arcatv/shared';
 
 export interface RouterAuthContext {
   readonly status: 'authenticated' | 'unauthenticated';
@@ -238,10 +238,19 @@ const loginRoute = createRoute({
       if (search.redirect !== undefined && /^\/assistant\/autoriser\/[A-Za-z0-9_-]{43}$/.test(search.redirect)) {
         redirect({ href: search.redirect, throw: true });
       }
+      if (search.redirect?.startsWith('/marathon/') && marathonShareIdSchema.safeParse(search.redirect.slice('/marathon/'.length)).success) {
+        redirect({ href: search.redirect, throw: true });
+      }
       redirect({ to: search.redirect === '/supprimer-compte' ? '/supprimer-compte' : '/library', throw: true });
     }
   },
   component: LoginPage,
+});
+
+const sharedMarathonRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/marathon/$shareId',
+  component: lazyRouteComponent(() => import('./features/lists/SharedMarathonPage.js'), 'SharedMarathonPage'),
 });
 
 const registerRoute = createRoute({
@@ -296,6 +305,7 @@ export const routeTree = rootRoute.addChildren([
     adminRoute,
   ]),
   loginRoute,
+  sharedMarathonRoute,
   registerRoute,
   privacyRoute,
   accountDeletionRoute,

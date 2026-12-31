@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { assistantAccessSchema } from '@arcatv/shared';
+import { assistantAccessSchema, sharedMarathonSchema } from '@arcatv/shared';
 import type { Prisma } from '@prisma/client';
 import type {
   AccountExport,
@@ -73,7 +73,7 @@ export class PrismaAccountDataExporter implements AccountDataExporterPort {
   constructor(private readonly prisma: PrismaService) {}
 
   async exportForUser(userId: string): Promise<AccountExport> {
-    const [account, trackedItems, watchedEpisodes, ratings, favorites, lists, comments, outgoingFollows, imports, assistantTokens, assistantConnections] = await Promise.all([
+    const [account, trackedItems, watchedEpisodes, ratings, favorites, lists, comments, outgoingFollows, imports, assistantTokens, assistantConnections, shares] = await Promise.all([
       this.exportAccount(userId),
       this.exportTrackedItems(userId),
       this.exportWatchedEpisodes(userId),
@@ -93,6 +93,7 @@ export class PrismaAccountDataExporter implements AccountDataExporterPort {
         select: { client: { select: { name: true } }, access: true, createdAt: true, expiresAt: true },
         orderBy: { createdAt: 'asc' },
       }),
+      this.prisma.marathonShare.findMany({ where: { userId }, select: { snapshot: true } }),
     ]);
 
     return {
@@ -103,6 +104,7 @@ export class PrismaAccountDataExporter implements AccountDataExporterPort {
       ratings,
       favorites,
       lists,
+      ...(shares.length === 0 ? {} : { sharedMarathons: shares.map(({ snapshot }) => sharedMarathonSchema.parse(snapshot)) }),
       comments,
       outgoingFollows,
       imports,

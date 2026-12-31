@@ -119,7 +119,9 @@ export class ListsController {
   @Get()
   @ApiResponse({ status: 200, type: ListListsResponseDto, description: "The caller's lists (summary)." })
   async listLists(@CurrentUser() userId: string, @Query() query: ListListsQueryDto): Promise<ListListsResponse> {
-    const result = await this.listListsUseCase.execute({ userId, ...(query.progress === 'true' ? { includeProgress: true } : {}) });
+    const result = await this.listListsUseCase.execute({
+      userId, includeProgress: query.progress === 'true', includeDuration: query.duration === 'true',
+    });
     return listListsResponseSchema.parse({
       items: result.items.map((item) => ({
         id: item.id,
@@ -128,6 +130,7 @@ export class ListsController {
         ...(item.coverImage !== undefined ? { coverImage: item.coverImage } : {}),
         itemCount: item.itemCount,
         ...(item.progress !== undefined ? { progress: item.progress } : {}),
+        ...(item.duration !== undefined ? { duration: item.duration } : {}),
         createdAt: item.createdAt.toISOString(),
         updatedAt: item.updatedAt.toISOString(),
       })),

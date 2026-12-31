@@ -100,6 +100,7 @@ model User {
   episodeWatches EpisodeWatch[]
   ratings        Rating[]
   lists          List[]
+  marathonShares MarathonShare[]
   favorites      Favorite[]
   importJobs     ImportJob[]
   comments       Comment[]
@@ -425,14 +426,31 @@ model List {
   description String?
   coverImage  String?  @map("cover_image")
   isPublic    Boolean  @default(false) @map("is_public")
+  copiedFromShareId String? @map("copied_from_share_id") @db.Uuid
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   items ListItem[]
+  share MarathonShare?
 
   @@index([userId])
+  @@unique([userId, copiedFromShareId])
   @@map("lists")
+}
+
+model MarathonShare {
+  id      String  @id @default(uuid(4)) @db.Uuid
+  userId  String  @map("user_id") @db.Uuid
+  sourceId String @map("source_id") @db.Uuid
+  cloudListId String? @unique @map("cloud_list_id") @db.Uuid
+  snapshot Json
+
+  owner User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cloudList List? @relation(fields: [cloudListId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sourceId])
+  @@map("marathon_shares")
 }
 
 /// A list item targets exactly one film, complete show, or season (SQL CHECK).

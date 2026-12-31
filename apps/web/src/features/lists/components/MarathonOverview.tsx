@@ -1,33 +1,24 @@
-import { marathonWatchedPercent, summarizeMarathonProgress, type ListItemResponse } from '@arcatv/shared';
+import { marathonWatchedPercent, summarizeMarathonDuration, summarizeMarathonProgress, type ListItemResponse } from '@arcatv/shared';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ProgressBar } from '../../../components/ui/ProgressBar.js';
+import { useMarathonDuration } from '../hooks/use-marathon-duration.js';
 
 export function MarathonOverview({ items }: { readonly items: readonly ListItemResponse[] }): JSX.Element | null {
   const { t } = useTranslation();
+  const viewing = items.map((item) => item.viewing);
+  const duration = useMarathonDuration(summarizeMarathonDuration(viewing));
   if (items.length === 0) return null;
 
-  const totals = items.reduce((sum, item) => {
-    const viewing = item.viewing;
-    return {
-      minutes: sum.minutes + (viewing?.knownMinutes ?? 0),
-      incomplete: sum.incomplete || viewing === undefined || viewing.totalUnits === 0 || viewing.missingDurationCount > 0,
-    };
-  }, { minutes: 0, incomplete: false });
-  const progress = summarizeMarathonProgress(items.map((item) => item.viewing));
+  const progress = summarizeMarathonProgress(viewing);
   const percent = marathonWatchedPercent(progress);
-  const duration = totals.minutes === 0 ? t('lists.durationUnknown') : t(
-    totals.minutes < 60 ? 'lists.durationMinutes' : 'lists.durationHours',
-    { hours: Math.floor(totals.minutes / 60), minutes: totals.minutes % 60 },
-  );
-  const durationLabel = totals.incomplete && totals.minutes > 0 ? t('lists.durationMinimum', { duration }) : duration;
 
   return (
     <dl className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
       <div className="rounded-xl border border-slate-700/70 bg-slate-950/45 p-4">
         <dt className="text-sm text-slate-300">{t('lists.totalDuration')}</dt>
-        <dd className="mt-1 text-xl font-semibold text-slate-50">{durationLabel}</dd>
+        <dd className="mt-1 text-xl font-semibold text-slate-50">{duration ?? t('lists.durationUnknown')}</dd>
       </div>
       <div className="rounded-xl border border-slate-700/70 bg-slate-950/45 p-4">
         <dt className="text-sm text-slate-300">{t('lists.progress')}</dt>

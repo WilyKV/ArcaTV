@@ -13,6 +13,7 @@ import { MarathonCover } from './components/MarathonCover.js';
 import { MarathonEditorDialog } from './components/MarathonEditorDialog.js';
 import { MarathonTitlePicker } from './components/MarathonTitlePicker.js';
 import { MarathonOverview } from './components/MarathonOverview.js';
+import { MarathonSharePanel } from './components/MarathonSharePanel.js';
 import { ApiError } from '../../lib/api/errors.js';
 import { useList, useRemoveListItem, useRenameList, useReorderListItems } from './hooks/use-lists.js';
 
@@ -172,6 +173,7 @@ function ListDetailContent({ busy, list, onRemove, onReorder }: ListDetailConten
   const { t } = useTranslation();
   const [showPicker, setShowPicker] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const renameList = useRenameList(list.id);
 
   return (
@@ -179,10 +181,14 @@ function ListDetailContent({ busy, list, onRemove, onReorder }: ListDetailConten
       <header className="flex flex-col gap-3 rounded-2xl border border-sky-900/80 bg-linear-to-br from-sky-950 via-slate-900 to-slate-950 px-5 py-6 sm:px-7">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <a href="/lists" className="w-fit text-sm text-sky-300 underline">{t('lists.back')}</a>
-          <button type="button" className={itemActionClass} aria-haspopup="dialog"
-            onClick={() => { renameList.reset(); setEditing(true); }}>
-            <span aria-hidden="true">✎</span>{t('lists.editMarathon')}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={itemActionClass} aria-expanded={sharing}
+              aria-controls={sharing ? 'marathon-sharing' : undefined} onClick={() => setSharing(!sharing)}>{t('lists.share')}</button>
+            <button type="button" className={itemActionClass} aria-haspopup="dialog"
+              onClick={() => { renameList.reset(); setEditing(true); }}>
+              <span aria-hidden="true">✎</span>{t('lists.editMarathon')}
+            </button>
+          </div>
         </div>
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
           {list.coverImage && <MarathonCover image={list.coverImage} className="w-full rounded-xl sm:w-2/5 sm:max-w-sm sm:shrink-0" />}
@@ -196,6 +202,7 @@ function ListDetailContent({ busy, list, onRemove, onReorder }: ListDetailConten
           </div>
         </div>
         <MarathonOverview items={list.items} />
+        {sharing && <MarathonSharePanel list={list} />}
       </header>
       {editing && (
         <MarathonEditorDialog mode="edit" list={list} saving={renameList.isPending} failed={renameList.isError}

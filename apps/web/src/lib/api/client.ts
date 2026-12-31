@@ -6,7 +6,7 @@ import { tokenStore } from '../auth/token-store.js';
 const API_BASE_URL: string = import.meta.env['VITE_API_BASE_URL'] ?? 'http://localhost:3080/api/v1';
 
 export interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   query?: Record<string, string | number | undefined>;
   signal?: AbortSignal;
