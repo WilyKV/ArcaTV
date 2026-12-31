@@ -1,4 +1,4 @@
-import type { ListItemResponse } from '@arcatv/shared';
+import { marathonWatchedPercent, summarizeMarathonProgress, type ListItemResponse } from '@arcatv/shared';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -13,14 +13,10 @@ export function MarathonOverview({ items }: { readonly items: readonly ListItemR
     return {
       minutes: sum.minutes + (viewing?.knownMinutes ?? 0),
       incomplete: sum.incomplete || viewing === undefined || viewing.totalUnits === 0 || viewing.missingDurationCount > 0,
-      watched: sum.watched + (viewing?.watchedUnits ?? 0),
-      units: sum.units + (viewing?.totalUnits ?? 0),
-      missingProgress: sum.missingProgress || viewing === undefined || viewing.totalUnits === 0,
     };
-  }, { minutes: 0, incomplete: false, watched: 0, units: 0, missingProgress: false });
-  const percent = totals.units > 0
-    ? totals.watched === totals.units ? 100 : Math.min(99, Math.floor(100 * totals.watched / totals.units))
-    : null;
+  }, { minutes: 0, incomplete: false });
+  const progress = summarizeMarathonProgress(items.map((item) => item.viewing));
+  const percent = marathonWatchedPercent(progress);
   const duration = totals.minutes === 0 ? t('lists.durationUnknown') : t(
     totals.minutes < 60 ? 'lists.durationMinutes' : 'lists.durationHours',
     { hours: Math.floor(totals.minutes / 60), minutes: totals.minutes % 60 },
@@ -42,9 +38,9 @@ export function MarathonOverview({ items }: { readonly items: readonly ListItemR
                 <span className="text-xl font-semibold text-slate-50">{t('lists.watchedPercent', { percent })}</span>
                 <span className="text-sm text-slate-400">{t('lists.remainingPercent', { percent: 100 - percent })}</span>
               </div>
-              <ProgressBar value={totals.watched} max={totals.units} label={t('lists.progress')} />
-              <p className="text-xs text-slate-400">{t('lists.unitsWatched', { watched: totals.watched, total: totals.units })}</p>
-              {totals.missingProgress && <p className="text-xs text-slate-400">{t('lists.progressPartial')}</p>}
+              <ProgressBar value={progress.watchedUnits} max={progress.totalUnits} label={t('lists.progress')} />
+              <p className="text-xs text-slate-400">{t('lists.unitsWatched', { watched: progress.watchedUnits, total: progress.totalUnits })}</p>
+              {progress.partial && <p className="text-xs text-slate-400">{t('lists.progressPartial')}</p>}
             </>
           )}
         </dd>

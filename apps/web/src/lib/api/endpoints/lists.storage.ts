@@ -40,8 +40,9 @@ export function createList(input: CreateList): Promise<ListResponse> {
   return isLocal() ? createLocalList(currentUserId(), input) : cloud.createList(input);
 }
 
-export function listLists(): Promise<ListListsResponse> {
-  return isLocal() ? listLocalLists(currentUserId()) : cloud.listLists();
+export function listLists(includeProgress = false): Promise<ListListsResponse> {
+  if (!includeProgress) return isLocal() ? listLocalLists(currentUserId()) : cloud.listLists();
+  return isLocal() ? listLocalLists(currentUserId(), true) : cloud.listLists(true);
 }
 
 export function getList(listId: string): Promise<ListDetailResponse> {

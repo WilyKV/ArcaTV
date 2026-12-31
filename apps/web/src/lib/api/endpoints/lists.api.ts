@@ -31,8 +31,11 @@ export async function createList(input: CreateList): Promise<ListResponse> {
   });
 }
 
-export async function listLists(): Promise<ListListsResponse> {
-  return apiRequestParsed(listListsResponseSchema, '/lists', { auth: true });
+export async function listLists(includeProgress = false): Promise<ListListsResponse> {
+  return apiRequestParsed(listListsResponseSchema, '/lists', {
+    auth: true,
+    ...(includeProgress ? { query: { progress: 'true' } } : {}),
+  });
 }
 
 export async function getList(listId: string): Promise<ListDetailResponse> {

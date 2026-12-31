@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { countMarathonViewing, TrackStatus, type ListItemViewing } from '@arcatv/shared';
+import { countMarathonViewing, summarizeMarathonProgress, TrackStatus, type ListItemViewing } from '@arcatv/shared';
 import { Prisma, type PrismaClient } from '@prisma/client';
 
 import type { ListItemRow } from '../application/use-cases/get-list.use-case.js';
@@ -194,21 +194,41 @@ export class PrismaListsRepository {
   }
 
   /** `itemCount` via Prisma's `_count` relation aggregate — no N+1. */
-  async findListsForUser(userId: string): Promise<ListSummaryRow[]> {
-    const rows = await this.prisma.list.findMany({
+  async findListsForUser(userId: string, includeProgress = false): Promise<ListSummaryRow[]> {
+    const lists = this.prisma.list.findMany({
       where: { userId },
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       include: { _count: { select: { items: true } } },
     });
+    const [rows, viewingByList] = await Promise.all([
+      lists,
+      includeProgress ? this.findViewingForUser(userId) : undefined,
+    ]);
     return rows.map((row) => ({
       listId: row.id,
       name: row.name,
       description: row.description,
       ...(row.coverImage != null ? { coverImage: row.coverImage } : {}),
       itemCount: row._count.items,
+      ...(viewingByList ? { progress: summarizeMarathonProgress(viewingByList.get(row.id) ?? []) } : {}),
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     }));
+  }
+
+  private async findViewingForUser(userId: string): Promise<Map<string, ListItemViewing[]>> {
+    const items = await this.prisma.listItem.findMany({
+      where: { list: { userId } },
+      include: viewingInclude(userId),
+    });
+    const groups = new Map<string, ListItemViewing[]>();
+    for (const item of items) {
+      const viewing = toListItemViewing(item);
+      const group = groups.get(item.listId);
+      if (group) group.push(viewing);
+      else groups.set(item.listId, [viewing]);
+    }
+    return groups;
   }
 
   /**

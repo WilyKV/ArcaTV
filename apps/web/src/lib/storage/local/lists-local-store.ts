@@ -15,6 +15,7 @@
  */
 import {
   listCoverImageSchema,
+  summarizeMarathonProgress,
   type AddListItem,
   type CreateList,
   type ListDetailResponse,
@@ -108,9 +109,19 @@ function requireList(lists: LocalList[], listId: string): LocalList {
   return list;
 }
 
-// eslint-disable-next-line @typescript-eslint/require-await -- async so a synchronous throw surfaces as a rejected promise, matching the cloud client
-export async function listLocalLists(userId: string): Promise<ListListsResponse> {
-  return { items: readAll(userId).map(toSummary) };
+export async function listLocalLists(userId: string, includeProgress = false): Promise<ListListsResponse> {
+  const lists = readAll(userId);
+  if (!includeProgress) return { items: lists.map(toSummary) };
+
+  const viewedItems = await withLocalListViewing(userId, lists.flatMap((list) => list.items));
+  let start = 0;
+  const items = lists.map((list) => {
+    const end = start + list.items.length;
+    const progress = summarizeMarathonProgress(viewedItems.slice(start, end).map((item) => item.viewing));
+    start = end;
+    return { ...toSummary(list), progress };
+  });
+  return { items };
 }
 
 export async function getLocalList(userId: string, listId: string): Promise<ListDetailResponse> {

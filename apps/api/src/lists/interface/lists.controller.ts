@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Res, UseFilters, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, Res, UseFilters, UseGuards } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import {
@@ -29,6 +29,7 @@ import { ListDetailResponseDto } from './dto/list-detail-response.dto.js';
 import { ListIdParamDto } from './dto/list-id-param.dto.js';
 import { ListItemIdParamDto } from './dto/list-item-id-param.dto.js';
 import { ListListsResponseDto } from './dto/list-lists-response.dto.js';
+import { ListListsQueryDto } from './dto/list-lists-query.dto.js';
 import { ListResponseDto } from './dto/list-response.dto.js';
 import { ListsProblemDetailsDto } from './dto/lists-problem-details.dto.js';
 import { RenameListDto } from './dto/rename-list.dto.js';
@@ -117,8 +118,8 @@ export class ListsController {
 
   @Get()
   @ApiResponse({ status: 200, type: ListListsResponseDto, description: "The caller's lists (summary)." })
-  async listLists(@CurrentUser() userId: string): Promise<ListListsResponse> {
-    const result = await this.listListsUseCase.execute({ userId });
+  async listLists(@CurrentUser() userId: string, @Query() query: ListListsQueryDto): Promise<ListListsResponse> {
+    const result = await this.listListsUseCase.execute({ userId, ...(query.progress === 'true' ? { includeProgress: true } : {}) });
     return listListsResponseSchema.parse({
       items: result.items.map((item) => ({
         id: item.id,
@@ -126,6 +127,7 @@ export class ListsController {
         description: item.description,
         ...(item.coverImage !== undefined ? { coverImage: item.coverImage } : {}),
         itemCount: item.itemCount,
+        ...(item.progress !== undefined ? { progress: item.progress } : {}),
         createdAt: item.createdAt.toISOString(),
         updatedAt: item.updatedAt.toISOString(),
       })),

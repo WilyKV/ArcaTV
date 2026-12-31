@@ -105,6 +105,16 @@ export const listIdParamSchema = z
 
 export type ListIdParam = z.infer<typeof listIdParamSchema>;
 
+const listProgressSchema = z.object({
+  totalUnits: z.number().int().nonnegative(),
+  watchedUnits: z.number().int().nonnegative(),
+  partial: z.boolean(),
+}).strict();
+
+export type ListProgress = z.infer<typeof listProgressSchema>;
+
+export const listListsQuerySchema = z.object({ progress: z.literal('true').optional() }).strict();
+
 /**
  * Summary shape for `GET /api/v1/lists` (one row per list) and the envelope
  * of `POST`/`PATCH /api/v1/lists(/:listId)`. `itemCount` is a plain count
@@ -119,6 +129,7 @@ export const listResponseSchema = z
     description: z.string().nullable(),
     coverImage: listCoverImageSchema.optional(),
     itemCount: z.number().int().nonnegative(),
+    progress: listProgressSchema.optional(),
     createdAt: z.string().datetime(),
     updatedAt: z.string().datetime(),
   })
